@@ -171,7 +171,8 @@ _CSS = (
     ".ftr-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}"
     ".ftr-btm{flex-direction:column;align-items:flex-start}}"
     "@media print{:root{--bg:#fff;--bg-soft:#fff;--surface:#fff;--text:#000;--ink-2:#222;--muted:#444;--ans-bg:#fff}"
-    ".hdr,.cta,.pager,.crumb,.tags,.qjump,.ftr,.noprint{display:none!important}"
+    ".hdr-cta,.hdr-s,.cta,.pager,.crumb,.tags,.ftr,.noprint{display:none!important}"
+    ".hdr-nav,.qjump{display:none!important}"
     "body{background:#fff}.card,.hero-band{border:none;box-shadow:none;break-inside:avoid;padding:8px 0}"
     ".ans{border:1px solid #999;padding:8px}a{color:#000}}"
 )

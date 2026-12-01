@@ -125,16 +125,31 @@ function outageResponse() {
   const html =
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="color-scheme" content="light dark">' +
     '<meta name="robots" content="noindex">' +
     '<meta http-equiv="refresh" content="30"><title>服务暂时不可用 - 答岸</title>' +
-    "<style>body{margin:0;font-family:system-ui,sans-serif;background:#f6f7fb;color:#1f2430;" +
-    "display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center}" +
-    "@media (prefers-color-scheme:dark){body{background:#15181f;color:#e7eaf2}}" +
-    "main{padding:32px}h1{font-size:20px;margin:0 0 8px}p{margin:0 0 16px;font-size:14px;opacity:.8}" +
-    "a{color:#2e5bff;text-decoration:underline}@media (prefers-color-scheme:dark){a{color:#7c9aff}}</style>" +
-    '</head><body><main><h1>服务暂时不可用</h1>' +
-    "<p>正在恢复中，页面将在 30 秒后自动重试。</p>" +
-    '<p><a href="/">返回首页</a></p></main></body></html>';
+    '<link rel="icon" type="image/svg+xml" href="/lp-assets/logo.svg">' +
+    "<style>:root{--bg:#ffffff;--bg-soft:#f5f8fd;--border:rgba(15,23,42,.08);--text:#0f172a;--ink-2:#475569;--brand:#2e5bff;--brand-h:#1e44d9}" +
+    "@media(prefers-color-scheme:dark){:root{--bg:#0d111a;--bg-soft:#131926;--border:rgba(238,242,250,.09);--text:#eef2fa;--ink-2:#b4bfd4;--brand:#4f7aff;--brand-h:#6d91ff}.wm{filter:brightness(0) invert(1)}}" +
+    "*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;" +
+    "font-family:Inter,-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',system-ui,sans-serif;background:var(--bg);color:var(--text)}" +
+    ".box{width:100%;max-width:460px;padding:38px 30px;border-radius:24px;background:var(--bg-soft);border:1px solid var(--border);text-align:center}" +
+    ".brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;margin-bottom:22px}" +
+    ".logo{width:34px;height:28px;object-fit:contain;display:block}.wm{height:22px;width:auto;display:block;margin-top:2px}" +
+    ".code{font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--brand);margin:0 0 8px}" +
+    "h1{font-size:22px;font-weight:600;margin:0 0 10px}p{margin:0 0 24px;font-size:14.5px;line-height:1.65;color:var(--ink-2)}" +
+    ".acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}" +
+    ".btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 22px;border-radius:999px;font-size:14.5px;font-weight:500;text-decoration:none}" +
+    ".btn-p{background:var(--brand);color:#fff}.btn-p:hover{background:var(--brand-h)}" +
+    ".btn-s{background:var(--bg);color:var(--text);border:1px solid var(--border)}</style>" +
+    '</head><body><main class="box">' +
+    '<a class="brand" href="/" aria-label="答岸 首页">' +
+    '<img class="logo" src="/lp-assets/logo.svg" width="34" height="28" alt="" aria-hidden="true">' +
+    '<img class="wm" src="/lp-assets/daan-wordmark.svg" width="40" height="22" alt="答岸"></a>' +
+    '<p class="code">503</p><h1>服务暂时不可用</h1>' +
+    "<p>服务正在更新恢复中，页面将在 30 秒后自动重试。</p>" +
+    '<div class="acts"><a class="btn btn-p" href="/">回到官网首页</a>' +
+    '<a class="btn btn-s" href="/app/">打开答岸刷题</a></div></main></body></html>';
   const resp = new Response(html, {
     status: 503,
     headers: {
