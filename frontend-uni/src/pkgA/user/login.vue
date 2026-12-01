@@ -2,15 +2,15 @@
   <view class="page">
     <view class="auth-shell">
       <view class="hero">
-        <view class="hero-logo">
+        <view class="hero-brand">
           <image class="hero-logo-g" src="/static/brand/daan.svg" mode="aspectFit" aria-hidden="true" />
+          <image class="hero-wordmark" src="/static/brand/daan-wordmark.svg" mode="aspectFit" aria-label="答岸" />
         </view>
-        <text class="hero-t">答岸</text>
         <text class="hero-s">登录后错题、做题记录多端同步，本机记录自动合并</text>
         <view class="hero-pts">
-          <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">16 万+ 历年行测与申论真题库</text></view>
-          <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">艾宾浩斯复习调度 · 错题多端同步</text></view>
-          <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">AI 逐题精讲与模考能力评估</text></view>
+          <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">16 万+ 历年行测与申论真题 · 600+ 套整卷</text></view>
+          <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">电脑 / iPad 双栏与手机全端实时同步</text></view>
+          <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">花生十三六步法讲解与防遗忘错题本</text></view>
         </view>
       </view>
 
@@ -255,11 +255,10 @@ export default {
 .page { min-height: calc(100vh - var(--window-top, 0px)); display: flex; align-items: center; justify-content: center; background: var(--bg); padding: var(--sp-24) var(--page-x); box-sizing: border-box; }
 .auth-shell { width: 100%; max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-24); }
 .hero { padding: var(--sp-8) var(--sp-8) 0; text-align: center; display: flex; flex-direction: column; align-items: center; }
-/* logo 砖：字形原始 SVG 无内边距，直接 aspectFit 进 72px 会顶满砖沿；砖内留 12px 呼吸位 */
-.hero-logo { width: 72px; height: 72px; border-radius: var(--r-lg); margin-bottom: var(--sp-16); border: 1px solid var(--line); background: var(--card); display: flex; align-items: center; justify-content: center; }
-.hero-logo-g { width: 48px; height: 48px; }
-.hero-t { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 600; color: var(--ink); }
-.hero-s { margin-top: var(--sp-8); font-size: var(--fs-sub); color: var(--ink-2); max-width: 340px; line-height: var(--lh-sub); }
+.hero-brand { display: inline-flex; align-items: center; gap: 12px; margin-bottom: var(--sp-12); }
+.hero-logo-g { width: 42px; height: 35px; }
+.hero-wordmark { height: 28px; width: 47px; }
+.hero-s { margin-top: var(--sp-4); font-size: var(--fs-sub); color: var(--ink-2); max-width: 340px; line-height: var(--lh-sub); }
 .hero-pts { display: none; margin-top: var(--sp-24); flex-direction: column; gap: var(--sp-12); }
 .hero-pt { display: flex; align-items: center; gap: var(--sp-8); }
 .hero-pt-t { font-size: var(--fs-body); color: var(--ink-2); }
@@ -274,7 +273,7 @@ export default {
 .err { display: block; font-size: var(--fs-sub); color: var(--bad-strong); text-align: center; }
 
 /* #ifdef H5 */
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .auth-shell { max-width: 880px; flex-direction: row; align-items: center; justify-content: space-between; gap: var(--sp-40); }
   .hero { flex: 1; text-align: left; align-items: flex-start; padding: 0; }
   .hero-pts { display: flex; }

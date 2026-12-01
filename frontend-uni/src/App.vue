@@ -4,6 +4,7 @@ import { initReminderLoop } from './services/reminder.js'
 import { installSheetHistory } from './utils/sheet-history.js'
 import { flushH5TabBarIcons } from './utils/tabbar-icons.js'
 import daanLogoUrl from './static/brand/daan.svg'
+import daanWordmarkUrl from './static/brand/daan-wordmark.svg'
 // #endif
 import { applyTheme, watchSystemTheme } from './services/theme.js'
 import { flushOfflineQueue, watchNetwork } from './services/offline.js'
@@ -37,13 +38,14 @@ export default {
         mark.appendChild(img)
         const txt = document.createElement('span')
         txt.className = 'kg-rail-brand__txt'
-        const title = document.createElement('span')
-        title.className = 'kg-rail-brand__title'
-        title.textContent = '答岸'
+        const wm = document.createElement('img')
+        wm.src = daanWordmarkUrl
+        wm.alt = '答岸'
+        wm.className = 'kg-rail-brand__wordmark'
         const sub = document.createElement('span')
         sub.className = 'kg-rail-brand__sub'
-        sub.textContent = '考公刷题助手'
-        txt.appendChild(title)
+        sub.textContent = '全端免费刷题工作台'
+        txt.appendChild(wm)
         txt.appendChild(sub)
         brand.appendChild(mark)
         brand.appendChild(txt)
@@ -315,6 +317,9 @@ html.theme-dark body {
   --wot-cell-tap-bg: rgba(255, 255, 255, 0.06);
   --wot-button-plain-bg-color: transparent;
 }
+.theme-dark .hero-wordmark {
+  filter: brightness(0) invert(1);
+}
 /* 底部 TabBar 质感统一：顶边走语义 --line（替代 uni 默认 rgba(0,0,0,.33) 生硬黑线），移动端加轻微顶层阴影 */
 uni-tabbar .uni-tabbar {
   background: var(--card) !important;
@@ -541,36 +546,38 @@ h1, h2, h3 {
     text-align: left;
   }
   .kg-rail-brand__mark {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--r-sm);
-    background: var(--brand-soft);
+    width: 30px;
+    height: 25px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }
   .kg-rail-brand__img {
-    width: 22px;
-    height: 18px;
+    width: 28px;
+    height: 23px;
+    object-fit: contain;
     display: block;
   }
   .kg-rail-brand__txt {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     min-width: 0;
   }
-  .kg-rail-brand__title {
-    font-size: var(--fs-h3);
-    font-weight: 600;
-    color: var(--ink);
-    line-height: 1.2;
+  .kg-rail-brand__wordmark {
+    height: 17px;
+    width: auto;
+    display: block;
+  }
+  .theme-dark .kg-rail-brand__wordmark {
+    filter: brightness(0) invert(1);
   }
   .kg-rail-brand__sub {
     font-size: var(--fs-caption);
     color: var(--ink-3);
     line-height: 1.3;
-    margin-top: 2px;
+    margin-top: 3px;
   }
   .uni-tabbar .uni-tabbar-border {
     display: none !important;

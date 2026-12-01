@@ -46,7 +46,9 @@ def tiku_index():
             if m == key
         )
         sections.append(
-            f'<section class="card"><h2><a href="/tiku/{_e(key)}/">{_e(name)}</a>'
+            f'<section class="card" id="mod-{_e(key)}"><h2>'
+            f'<span class="mdot" style="background:var(--mod-{_e(key)})"></span>'
+            f'<a href="/tiku/{_e(key)}/">{_e(name)}</a>'
             f'<span class="meta">（{counts[key]} 题）</span></h2>'
             f'<div class="tags">{sub_links}</div>'
             + (f'<p class="meta">按考点刷题：</p><div class="tags">{topics}</div>' if topics else "")
@@ -72,7 +74,9 @@ def tiku_index():
             for y, n in db.shenlun_year_counts()
         )
         sections.append(
-            '<section class="card"><h2><a href="/tiku/shenlun/">申论</a>'
+            '<section class="card" id="mod-shenlun"><h2>'
+            '<span class="mdot" style="background:var(--mod-shenlun)"></span>'
+            '<a href="/tiku/shenlun/">申论</a>'
             f'<span class="meta">（{sl_total} 道真题）</span></h2>'
             '<p class="meta">历年申论真题与参考解析，可在 <a href="/tiku/shenlun/">申论真题库</a> '
             "按套卷（含给定资料与参考解析）、年份、题型浏览。</p>"
@@ -83,6 +87,18 @@ def tiku_index():
         )
     total = sum(counts.values())
     papers_n = len(db.list_exam_papers(kind="zhenti"))
+    jump_links = [
+        f'<a href="#mod-{_e(m["key"])}"><span class="mdot" style="background:var(--mod-{_e(m["key"])})"></span>{_e(m["name"])}</a>'
+        for m in taxonomy.tree()["modules"]
+        if counts.get(m["key"])
+    ]
+    if sl_total:
+        jump_links.append('<a href="#mod-shenlun"><span class="mdot" style="background:var(--mod-shenlun)"></span>申论</a>')
+    jump_links.extend([
+        f'<a href="/tiku/papers/">历年真题卷（{papers_n} 套）</a>',
+        '<a href="/tiku/daily/">今日每日一练 →</a>',
+        '<a href="/tiku/discuss/">考友热议题目 →</a>',
+    ])
     overview_card = (
         '<section class="card">'
         '<h2>答岸公考题库核心说明</h2>'
@@ -93,11 +109,11 @@ def tiku_index():
         '</section>'
     )
     body = (
+        '<section class="hero-band">'
         "<h1>公务员考试题库</h1>"
-        f"<p>收录 {total} 道行测题目（含历年真题），按模块、题型、考点分类，支持电脑/iPad 平板与手机全端免费刷题并查看花生十三方法讲解。</p>"
-        '<p class="meta" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:-4px">'
-        '<a href="/tiku/daily/" style="white-space:nowrap">今日每日一练 →</a>'
-        '<a href="/tiku/discuss/" style="white-space:nowrap">考友热议题目 →</a></p>'
+        f"<p>收录 {total} 道行测题目（含历年真题），按模块、题型、考点与年份分类，支持电脑 / iPad 平板与手机全端免费刷题并查看花生十三方法讲解。</p>"
+        f'<div class="qjump">{"".join(jump_links)}</div>'
+        "</section>"
         + overview_card
         + "".join(sections)
         + f'<a class="cta" href="{_e(SITE_BASE)}/app/">进入刷题主站 →</a>'
@@ -204,12 +220,14 @@ def _render_daily(day: str, archived: bool):
     if archived:
         crumbs.append((day, None))
     body = (
-        _crumb(crumbs)
+        '<section class="hero-band">'
+        + _crumb(crumbs)
         + f"<h1>每日一练（{_e(day)}）</h1>"
         + f'<p class="meta">全站同题 · 五大模块各 2 题共 10 题 · {_e(part)}，完成后可查看击败全站百分比</p>'
+        + cta
+        + "</section>"
         + ("".join(cards) if cards else '<section class="card"><p>本期每日一练暂未生成，请前往题库自由练题。</p></section>')
         + board_html
-        + cta
         + archive_html
     )
     return _page(
@@ -285,11 +303,13 @@ def tiku_discuss():
     else:
         listing = '<section class="card"><p>还没有讨论，去刷题时对题目发表评论，这里会聚合全站热议。</p></section>'
     body = (
-        _crumb([("题库", "/tiku/"), ("考友热议", None)])
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("考友热议", None)])
         + f"<h1>考友热议题目（{len(cards)} 题）</h1>"
         + '<p class="meta">全站正在讨论的题目，按最近活跃排序，点题干看题目解析与全部讨论</p>'
-        + listing
         + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pkgA/social/plaza">进入讨论广场参与互动（免费）→</a>'
+        + "</section>"
+        + listing
     )
     return _page(
         "考友热议题目_公务员考试题目讨论区_答岸",
@@ -337,15 +357,16 @@ def tiku_papers():
         if mod_counts.get(m["key"])
     )
     body = (
-        _crumb([("题库", "/tiku/"), ("真题卷", None)])
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("真题卷", None)])
         + f"<h1>历年公务员考试真题卷（{len(papers)} 套）</h1>"
+        + "<p>覆盖 2012–2026 国考、联考与各省考历年行测真题卷，支持在线全真限时模考、电脑 / iPad 双栏作答与导出 PDF 打印。</p>"
+        + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pkgA/exam/list">进入主站全真模考 →</a>'
+        + "</section>"
         + (f'<div class="card"><h2>按年份筛卷</h2><div class="tags">{year_chips}</div></div>' if year_chips else "")
         + (f'<div class="card"><h2>按地区筛卷</h2><div class="tags">{region_chips}</div></div>' if region_chips else "")
         + (f'<div class="card"><h2>按模块刷历年真题</h2><div class="tags">{mod_chips}</div></div>' if mod_chips else "")
-        + '<div class="card"><ul class="qlist">'
-        + lis
-        + "</ul></div>"
-        + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pkgA/exam/list">进入主站全真模考 →</a>'
+        + (f'<div class="card"><ul class="qlist">{lis}</ul></div>' if lis else "")
     )
     return _page(
         "历年公务员考试真题卷_国考省考真题在线模考_答岸",
@@ -432,14 +453,16 @@ def tiku_paper_detail(pid: int):
         if db.year_module_counts().get((p["year"], m))
     ) if p["year"] else ""
     body = (
-        _crumb([("题库", "/tiku/"), ("真题卷", "/tiku/papers/"), (title, None)])
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("真题卷", "/tiku/papers/"), (title, None)])
         + f"<h1>{_e(title)}</h1>"
         + f'<p class="meta">{_e(p["year"] or "")} {_e(p["region"] or "")} · 共 {len(rows)} 题'
         + (f' · 限时 {p["duration_min"]} 分钟' if p["duration_min"] else "")
         + _e(social_text)
         + "</p>"
-        + (f'<div class="card"><h2>模块分布</h2><div class="tags">{dist_links}</div></div>' if dist_links else "")
         + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pkgA/exam/list{_e(_exam_list_query(p))}">在线模考本卷 →</a>'
+        + "</section>"
+        + (f'<div class="card"><h2>模块分布</h2><div class="tags">{dist_links}</div></div>' if dist_links else "")
         + '<div class="card">'
         + _q_items(rows)
         + "</div>"
@@ -585,10 +608,12 @@ def _render_year(year: int, module: str, page: int, version: tuple = (0, None)) 
         f'&amp;real=1&amp;year={year}&amp;source=seo">在线刷{year}年{_e(mod_name)}真题（免费）→</a>'
     )
     body = (
-        _crumb([("题库", "/tiku/"), (mod_name, f"/tiku/{module}/"), (f"{year}年真题", None)])
-        + f"<h1>{year}年{_e(mod_name)}真题题库（{total} 题）</h1>"
-        + f'<p class="meta">{year}年国考/省考{_e(mod_name)}模块历年真题，附答案解析与方法讲解</p>'
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), (mod_name, f"/tiku/{module}/"), (f"{year}年真题", None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-{_e(module)});margin-right:8px;vertical-align:middle"></span>{year}年{_e(mod_name)}真题题库（{total} 题）</h1>'
+        + f'<p class="meta">{year}年国考/省考{_e(mod_name)}模块历年真题，附答案解析与花生十三方法讲解，支持电脑 / iPad 双栏刷题</p>'
         + cta
+        + "</section>"
         + '<div class="card">'
         + _q_items(rows)
         + "</div>"
@@ -719,12 +744,14 @@ def _render_topic(code: str, page: int, version: tuple = (0, None)) -> str:
         for (y, _mk), (n, _mu) in year_items
     )
     body = (
-        _crumb([("题库", "/tiku/"), (mod_name, f"/tiku/{mod_key}/"), (name, None)])
-        + f"<h1>{_e(name)}考点题库（{total} 题）</h1>"
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), (mod_name, f"/tiku/{mod_key}/"), (name, None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-{_e(mod_key)});margin-right:8px;vertical-align:middle"></span>{_e(name)}考点题库（{total} 题）</h1>'
         + f'<p class="meta">{_e(mod_name)} · {_e(topic["group_name"])} · 考点代码 {_e(code)}</p>'
+        + cta
+        + "</section>"
         + (f'<div class="card"><h2>考点介绍</h2>{intro}</div>' if intro else "")
         + faq_html
-        + cta
         + '<div class="card">'
         + _q_items(rows)
         + "</div>"
@@ -938,7 +965,7 @@ def _render_question(qid: int, version: float | None = None) -> str:
         + img_html
         + '<p class="meta">点选项就能作答，不用注册；做错的题会记进错题本。</p>'
         + opts_html
-        + '<details class="ans"><summary>先想一想，再看答案与解析 ▸</summary>'
+        + '<details class="ans"><summary>先想一想，再看答案与解析</summary>'
         + f'<p><b>正确答案：{_e(r["answer"] or "见解析")}</b></p>{exp_html}'
         + cta_html
         + "</details>"

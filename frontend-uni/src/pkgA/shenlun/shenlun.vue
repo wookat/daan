@@ -1233,7 +1233,7 @@ export default {
   .page { max-width: 720px; margin: 0 auto; }
   .qgrid, .mgrid, .rgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; }
   .d-ta { min-height: 320px; }
   .hist-item:hover { background: var(--fill); }

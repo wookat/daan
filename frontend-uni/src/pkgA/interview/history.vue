@@ -1,6 +1,6 @@
 <template>
   <view class="wrap">
-    <kg-two-col>
+    <kg-two-col tablet>
       <template #main>
         <kg-card v-if="items.length" class="stats">
           <kg-stat-row :items="statItems" />
@@ -119,7 +119,7 @@ export default {
 .aside-d { font-size: var(--fs-sub); color: var(--ink-3); margin-bottom: var(--sp-8); }
 
 /* #ifdef H5 */
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .wrap { max-width: 1064px !important; }
 }
 /* #endif */

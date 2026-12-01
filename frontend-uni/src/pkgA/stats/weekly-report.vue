@@ -36,7 +36,7 @@
     />
 
     <template v-else-if="r">
-      <kg-two-col>
+      <kg-two-col tablet>
         <template #main>
           <!-- 1. 头部概览 -->
           <kg-hero-card variant="plain" :label="r.range" :value="r.summary.n" unit="题" class="hero">
@@ -508,7 +508,7 @@ export default {
   .wrap { max-width: 680px; margin: 0 auto; }
   .act-row:hover, .tp-item:hover { cursor: pointer; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .wrap { max-width: 1064px !important; margin: 0 auto; }
 }
 /* #endif */

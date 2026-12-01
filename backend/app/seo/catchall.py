@@ -44,8 +44,12 @@ def tiku_module(module: str, page: int = 1):
         if mk == module
     )
     body = (
-        _crumb([("题库", "/tiku/"), (name, None)])
-        + f"<h1>{_e(name)}题库（{total} 题）</h1>"
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), (name, None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-{_e(module)});margin-right:8px;vertical-align:middle"></span>{_e(name)}题库（{total} 题）</h1>'
+        + f'<p class="meta">收录 {_e(name)} 模块 {total} 道真题与专项练习，按题型、三级考点与年份整理，支持电脑 / iPad 双栏免费刷题</p>'
+        + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pages/practice/practice?module={quote(module)}&amp;source=seo">进入主站刷{_e(name)} →</a>'
+        + "</section>"
         + (f'<div class="card"><h2>按题型刷题</h2><div class="tags">{sub_links}</div></div>' if sub_links else "")
         + (f'<div class="card"><h2>按考点刷题</h2><div class="tags">{topic_links}</div></div>' if topic_links else "")
         + (f'<div class="card"><h2>按年份刷真题</h2><div class="tags">{year_links}</div></div>' if year_links else "")
@@ -53,7 +57,6 @@ def tiku_module(module: str, page: int = 1):
         + _q_items(rows)
         + "</div>"
         + _pager(f"/tiku/{module}/", page, total)
-        + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pages/practice/practice?module={quote(module)}&amp;source=seo">进入主站刷{_e(name)} →</a>'
     )
     suffix = f"（第{page}页）" if page > 1 else ""
     page_path = f"/tiku/{module}/" + (f"?page={page}" if page > 1 else "")
@@ -114,8 +117,12 @@ def tiku_submodule(module: str, submodule: str, page: int = 1):
         for (y, _mk), (n, _mu) in year_items
     )
     body = (
-        _crumb([("题库", "/tiku/"), (name, f"/tiku/{module}/"), (submodule, None)])
-        + f"<h1>{_e(name)}·{_e(submodule)}题库（{total} 题）</h1>"
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), (name, f"/tiku/{module}/"), (submodule, None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-{_e(module)});margin-right:8px;vertical-align:middle"></span>{_e(name)}·{_e(submodule)}题库（{total} 题）</h1>'
+        + f'<p class="meta">{_e(name)} · {_e(submodule)} 专项题库，附答案解析与花生十三速解思路，免注册打开即练</p>'
+        + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pages/practice/practice?module={quote(module)}&amp;submodule={quote(submodule)}&amp;source=seo">进入主站刷{_e(submodule)} →</a>'
+        + "</section>"
         + (f'<div class="card"><h2>本题型高频考点</h2><ul class="qlist">{topic_html}</ul></div>' if topic_html else "")
         + '<div class="card">'
         + _q_items(rows)
@@ -123,7 +130,6 @@ def tiku_submodule(module: str, submodule: str, page: int = 1):
         + _pager(_sub_path(module, submodule), page, total)
         + (f'<div class="card"><h2>同模块其他题型</h2><div class="tags">{sibling_subs}</div></div>' if sibling_subs else "")
         + (f'<div class="card"><h2>按年份刷{_e(name)}真题</h2><div class="tags">{year_links}</div></div>' if year_links else "")
-        + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pages/practice/practice?module={quote(module)}&amp;submodule={quote(submodule)}&amp;source=seo">进入主站刷{_e(submodule)} →</a>'
     )
     suffix = f"（第{page}页）" if page > 1 else ""
     page_path = _sub_path(module, submodule) + (f"?page={page}" if page > 1 else "")

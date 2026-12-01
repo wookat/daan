@@ -3,7 +3,7 @@
     <kg-skeleton v-if="sessionLoading" preset="cards" />
 
     <!-- 第一步：选分类 -->
-    <kg-two-col v-else-if="step === 'pick'" aside-first>
+    <kg-two-col v-else-if="step === 'pick'" aside-first tablet>
       <template #aside>
         <kg-hero-card
           label="AI 结构化面试陪练 · 已练"
@@ -43,7 +43,7 @@
     </kg-two-col>
 
     <!-- 第二步：作答 -->
-    <kg-two-col v-else-if="step === 'answer'" aside-first class="ans-two">
+    <kg-two-col v-else-if="step === 'answer'" aside-first tablet class="ans-two">
       <template #aside>
         <kg-card class="q-card">
           <view class="q-meta">
@@ -87,7 +87,7 @@
         <text v-if="report.summary" class="hero-sum">{{ report.summary }}</text>
       </kg-hero-card>
 
-      <kg-two-col aside-first>
+      <kg-two-col aside-first tablet>
         <template #aside>
           <kg-card class="card">
             <text class="card-t">五维评分</text>
@@ -428,7 +428,7 @@ export default {
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; }
   .ans-two { flex-direction: row-reverse; }
   .ans-two :deep(.kg-two__aside) { width: 400px; }

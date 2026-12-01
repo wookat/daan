@@ -319,7 +319,7 @@ def llms_full_txt():
     faq_section = (
         "\n## 常见问题（FAQ）\n\n"
         "- **iPad 或平板考公无纸化刷题能用答岸吗？有苹果版 App 吗？** 可以。iPad 与安卓平板直接用浏览器打开 "
-        "[kaogong.zalize.com/app/](https://kaogong.zalize.com/app/) 即可进入宽屏双栏界面，支持资料分析材料与题目对照、错题本分栏复盘和导出 PDF 答题卡；"
+        "[答岸网页版](https://kaogong.zalize.com/app/) 即可进入宽屏双栏界面，支持资料分析材料与题目对照、错题本分栏复盘和导出 PDF 答题卡；"
         "iPad/iPhone 在 Safari 点击「分享 → 添加到主屏幕」即可全屏运行。目前已有 Android 原生 App（支持手机与安卓平板离线刷题），"
         "iPad/iPhone 原生 App 已列入规划，后续与网页端账号数据无缝互通。\n"
         "- **答岸适合哪些人群？在职电脑端好用吗？** 适合三类备考者：① 高校寒假与全职脱产图书馆平板党（大屏双栏沉浸刷真题与申论）；"

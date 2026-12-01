@@ -63,13 +63,15 @@ def _render_shenlun_paper(paper: str) -> str:
         ) if s
     )
     body = (
-        _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (paper, None)])
-        + f"<h1>{_e(paper)}申论真题（{len(items)} 题）</h1>"
-        + f'<p class="meta">{_e(meta)} · 给定资料 + {len(items)} 道小题，附参考解析，可在 App 申论专区在线作答</p>'
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (paper, None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-shenlun);margin-right:8px;vertical-align:middle"></span>{_e(paper)}申论真题（{len(items)} 题）</h1>'
+        + f'<p class="meta">{_e(meta)} · 给定资料 + {len(items)} 道小题，附参考解析，支持电脑 / iPad 网页版与 App 在线作答</p>'
+        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?paper={quote(paper)}">进入申论专区在线作答本套真题 →</a>'
+        + "</section>"
         + f'<div class="card"><h2>给定资料</h2><p>{material_html}</p></div>'
         + q_cards
         + (f'<div class="card"><h2>其他套卷申论真题</h2><div class="tags">{others}</div></div>' if others else "")
-        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?paper={quote(paper)}">进入申论专区在线作答本套真题 →</a>'
     )
     paper_ld = _collection_ld(
         f"{paper}申论真题",
@@ -103,15 +105,17 @@ def _render_shenlun_year(year: int, page: int) -> str:
         for y, n in counts if y != year
     )
     body = (
-        _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (f"{year}年真题", None)])
-        + f"<h1>{year}年申论真题（{total} 题）</h1>"
-        + f'<p class="meta">{year}年国考/省考申论真题（概括、对策、公文、大作文等题型），附参考解析</p>'
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (f"{year}年真题", None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-shenlun);margin-right:8px;vertical-align:middle"></span>{year}年申论真题（{total} 题）</h1>'
+        + f'<p class="meta">{year}年国考/省考申论真题（概括、对策、公文、大作文等题型），附参考解析与在线批改</p>'
+        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?year={year}">进入申论专区在线作答{year}年申论真题 →</a>'
+        + "</section>"
         + '<div class="card"><ul class="qlist">'
         + _shenlun_q_items(items)
         + "</ul></div>"
         + _pager(_year_path(year, "shenlun"), page, total)
         + (f'<div class="card"><h2>其他年份申论真题</h2><div class="tags">{other_years}</div></div>' if other_years else "")
-        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?year={year}">进入申论专区在线作答{year}年申论真题 →</a>'
     )
     suffix = f"（第{page}页）" if page > 1 else ""
     page_path = _year_path(year, "shenlun") + (f"?page={page}" if page > 1 else "")
@@ -147,15 +151,17 @@ def _render_shenlun_qtype(qtype: str, page: int) -> str:
         for t, n in counts if t != qtype
     )
     body = (
-        _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (qtype, None)])
-        + f"<h1>申论·{_e(qtype)}真题（{total} 题）</h1>"
-        + f'<p class="meta">历年国考/省考申论{_e(qtype)}题型真题，附参考解析</p>'
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (qtype, None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-shenlun);margin-right:8px;vertical-align:middle"></span>申论·{_e(qtype)}真题（{total} 题）</h1>'
+        + f'<p class="meta">历年国考/省考申论{_e(qtype)}题型真题，附参考解析与 AI 采分点批改</p>'
+        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?qtype={quote(qtype)}">进入申论专区在线作答{_e(qtype)}真题 →</a>'
+        + "</section>"
         + '<div class="card"><ul class="qlist">'
         + _shenlun_q_items(items)
         + "</ul></div>"
         + _pager(_sub_path("shenlun", qtype), page, total)
         + (f'<div class="card"><h2>其他题型申论真题</h2><div class="tags">{other_types}</div></div>' if other_types else "")
-        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?qtype={quote(qtype)}">进入申论专区在线作答{_e(qtype)}真题 →</a>'
     )
     suffix = f"（第{page}页）" if page > 1 else ""
     page_path = _sub_path("shenlun", qtype) + (f"?page={page}" if page > 1 else "")
@@ -192,19 +198,21 @@ def _render_shenlun_sucai(mtype: str) -> str:
         cards.append(
             f'<div class="card"><p>{content}</p>'
             + (f'<p class="meta">出处：{_e(source)}</p>' if source else "")
-            + f'<p><a href="/app/#/pkgA/shenlun/shenlun?tab=m&amp;mid={m["id"]}&amp;mtype={quote(mtype)}">在 App 中查看/收藏 →</a></p></div>'
+            + f'<p><a href="/app/#/pkgA/shenlun/shenlun?tab=m&amp;mid={m["id"]}&amp;mtype={quote(mtype)}">在申论专区查看/收藏 →</a></p></div>'
         )
     others = "".join(
         f'<a href="{_e(_shenlun_sucai_path(t))}">{_e(t)}（{n} 条）</a>'
         for t, n in db.shenlun_material_type_counts() if t != mtype
     )
     body = (
-        _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (f"{mtype}素材", None)])
-        + f"<h1>申论写作素材·{_e(mtype)}（{len(items)} 条）</h1>"
-        + f'<p class="meta">申论{_e(mtype)}写作素材，按主题归类并附权威出处，可在 App 申论专区浏览、收藏与分享</p>'
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (f"{mtype}素材", None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-shenlun);margin-right:8px;vertical-align:middle"></span>申论写作素材·{_e(mtype)}（{len(items)} 条）</h1>'
+        + f'<p class="meta">申论{_e(mtype)}写作素材，按主题归类并附权威出处，可在答岸申论专区浏览、收藏与分享</p>'
+        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?tab=m&amp;mtype={quote(mtype)}">进入申论专区浏览{_e(mtype)}素材 →</a>'
+        + "</section>"
         + "".join(cards)
         + (f'<div class="card"><h2>其他类型写作素材</h2><div class="tags">{others}</div></div>' if others else "")
-        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?tab=m&amp;mtype={quote(mtype)}">进入申论专区浏览{_e(mtype)}素材 →</a>'
     )
     return _page(
         f"申论{mtype}写作素材（{len(items)} 条）_申论素材库_答岸",
@@ -289,13 +297,16 @@ def _tiku_shenlun(page: int):
             )
             mat_html = (
                 f'<div class="card"><h2>申论素材库（{mat_total} 条）</h2>'
-                "<p>政策理论、金句、案例、范文等写作素材，按主题归类并附权威出处，可在 App 申论专区收藏与分享：</p>"
+                "<p>政策理论、金句、案例、范文等写作素材，按主题归类并附权威出处，可在答岸申论专区收藏与分享：</p>"
                 f'<p class="tags">{mat_links}</p></div>'
             )
     body = (
-        _crumb([("题库", "/tiku/"), ("申论", None)])
-        + f"<h1>申论真题库（{total} 题）</h1>"
-        + "<p>历年公务员考试申论真题（概括、对策、公文、大作文等题型），附参考解析，可在 App 申论专区在线作答。</p>"
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("申论", None)])
+        + f'<h1><span class="mdot" style="background:var(--mod-shenlun);margin-right:8px;vertical-align:middle"></span>申论真题库（{total} 题）</h1>'
+        + "<p>历年公务员考试申论真题（概括、对策、公文、大作文等题型），附参考解析与写作素材，可在答岸申论专区在线作答并获取 AI 采分点批改。</p>"
+        + '<a class="cta" href="/app/#/pkgA/shenlun/shenlun">进入申论专区在线作答（真题 + 素材范文）→</a>'
+        + "</section>"
         + (f'<div class="card"><h2>按题型刷题</h2><div class="tags">{qtype_chips}</div></div>' if qtype_chips else "")
         + (f'<div class="card"><h2>覆盖年份</h2><div class="tags">{year_chips}</div></div>' if year_chips else "")
         + (f'<div class="card"><h2>覆盖地区</h2><div class="tags">{region_chips}</div></div>' if region_chips else "")
@@ -305,7 +316,6 @@ def _tiku_shenlun(page: int):
         + "</ul></div>"
         + mat_html
         + _pager("/tiku/shenlun/", page, total)
-        + '<a class="cta" href="/app/#/pkgA/shenlun/shenlun">进入申论专区在线作答（真题 + 素材范文）→</a>'
     )
     suffix = f"（第{page}页）" if page > 1 else ""
     page_path = "/tiku/shenlun/" + (f"?page={page}" if page > 1 else "")

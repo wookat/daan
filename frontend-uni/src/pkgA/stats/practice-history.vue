@@ -279,7 +279,7 @@ export default {
   .wrap { max-width: 680px; margin: 0 auto; }
   .row:hover, .d-row.opener:hover { cursor: pointer; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .wrap { max-width: 1064px; margin: 0 auto; }
 }
 /* #endif */

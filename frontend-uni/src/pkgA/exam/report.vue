@@ -19,7 +19,7 @@
       @cta="goList"
     />
 
-    <kg-two-col v-if="!loading && report">
+    <kg-two-col v-if="!loading && report" tablet>
       <template #main>
         <kg-hero-card :label="report.paper.title" :value="report.attempt.score" unit="分">
           <view class="hero-sub">
@@ -902,7 +902,7 @@ export default {
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; padding-bottom: var(--sp-24); }
   .page :deep(.kg-two__aside) { display: block; }
   .page :deep(.kg-two__aside .qgrid) { max-height: 46vh; overflow-y: auto; }

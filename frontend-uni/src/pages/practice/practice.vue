@@ -189,7 +189,7 @@
     </kg-two-col>
 
     <!-- 结算段（T4） -->
-    <kg-two-col v-if="session && !cur">
+    <kg-two-col v-if="session && !cur" tablet>
       <template #main>
         <kg-hero-card
           v-if="!beiMode"

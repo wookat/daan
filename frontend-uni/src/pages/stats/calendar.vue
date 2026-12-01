@@ -1,6 +1,6 @@
 <template>
   <view class="wrap cal-page">
-    <kg-two-col>
+    <kg-two-col tablet>
       <template #main>
         <kg-card class="calcard">
           <view class="cal-head">
@@ -232,7 +232,7 @@ export default {
   .wrap.cal-page { max-width: 680px; margin: 0 auto; }
   .cal-btn:not(.dis) { cursor: pointer; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .wrap.cal-page { max-width: 1064px; margin: 0 auto; }
   .ms { margin-top: 0; }
 }

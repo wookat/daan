@@ -1,6 +1,6 @@
 <template>
   <view class="wrap">
-    <kg-two-col>
+    <kg-two-col tablet>
       <template #main>
         <view v-if="items.length" class="list kg-cards">
           <kg-card v-for="(it, i) in items" :key="it.type + '-' + it.id + '-' + i" clickable class="item" @click="openDiscuss(it)">
@@ -128,7 +128,7 @@ export default {
 @media (min-width: 768px) {
   .wrap { max-width: 680px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .wrap { max-width: 1064px !important; margin: 0 auto; }
 }
 /* #endif */

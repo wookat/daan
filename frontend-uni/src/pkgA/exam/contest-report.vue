@@ -4,7 +4,7 @@
     <kg-empty-state v-else-if="loadErr" icon="wifi-off" title="赛后报告加载失败" :desc="loadErr" cta-text="重试" @cta="retry" />
     <kg-empty-state v-else-if="err" icon="trophy" title="暂无大赛报告" :desc="err" cta-text="去模考大赛" @cta="goContest" />
 
-    <kg-two-col v-else-if="r">
+    <kg-two-col v-else-if="r" tablet>
       <template #main>
         <kg-hero-card :label="r.event.title + (r.event.phase === 'ended' ? '（排名已冻结）' : '（实时排名）')" :value="r.score" unit="分">
           <view class="hero-sub">
@@ -215,7 +215,7 @@ export default {
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; padding-bottom: var(--sp-24); }
   .wrow { cursor: pointer; }
 }

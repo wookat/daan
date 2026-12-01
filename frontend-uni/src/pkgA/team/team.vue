@@ -1,7 +1,7 @@
 <template>
   <view class="page team">
     <!-- 我的小队列表（主栏放主 Hero + 列表，侧栏放邀请码加入，对齐 pk.vue 桌面双栏主次结构） -->
-    <kg-two-col v-if="view === 'home'">
+    <kg-two-col v-if="view === 'home'" tablet>
       <template #main>
         <kg-hero-card
           label="刷题小队 · 已加入"
@@ -65,7 +65,7 @@
         <text class="hero-s">邀请码 <text class="num">{{ panel.team.invite_code }}</text> · 发给考友即可加入</text>
       </kg-hero-card>
 
-      <kg-two-col aside-first>
+      <kg-two-col aside-first tablet>
         <template #aside>
           <!-- 本周队内排行榜 -->
           <kg-card v-if="weekRank.length" class="rank-card">
@@ -397,7 +397,7 @@ export default {
 @media (min-width: 768px) {
   .page { max-width: 680px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; }
 }
 /* #endif */

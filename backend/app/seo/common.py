@@ -50,62 +50,129 @@ def _shenlun_sucai_path(mtype: str) -> str:
 
 
 _CSS = (
-    ":root{--bg:#f6f7fb;--surface:#fff;--border:#e7e9f0;--text:#17181c;--muted:#6b7280;"
-    "--link:" + BRAND + ";--tag-bg:#eef3ff;--ans-bg:#ecfdf5;"
-    "--shadow:0 1px 2px rgba(23,24,28,.05);--shadow-hover:0 4px 12px rgba(23,24,28,.1)}"
-    "@media(prefers-color-scheme:dark){:root{--bg:#15161c;--surface:#1d1f28;--border:#2b2e3a;"
-    "--text:#f2f3f7;--muted:#9ba0b0;--link:#8fa8ff;--tag-bg:#1e2a4a;--ans-bg:#0e2b1e;"
-    "--shadow:0 1px 2px rgba(0,0,0,.4);--shadow-hover:0 4px 12px rgba(0,0,0,.5)}}"
+    ":root{--bg:#ffffff;--bg-soft:#f5f8fd;--bg-studio:#ecf2fc;--surface:#ffffff;"
+    "--border:rgba(15,23,42,.08);--border-2:rgba(15,23,42,.14);"
+    "--text:#0f172a;--ink-2:#475569;--muted:#64748b;"
+    "--link:" + BRAND + ";--brand-h:#1e44d9;--brand-soft:#eef3ff;--brand-line:#d2e0ff;"
+    "--tag-bg:#ffffff;--ans-bg:#ecfdf5;--ans-line:#bbf7d0;"
+    "--mod-ziliao:#0d9488;--mod-shuliang:#0891b2;--mod-yanyu:#e11d48;"
+    "--mod-panduan:#7c3aed;--mod-changshi:#d97706;--mod-shenlun:#2e5bff;"
+    "--shadow:0 1px 2px rgba(15,23,42,.04);--shadow-hover:0 10px 28px -10px rgba(15,23,42,.10)}"
+    "@media(prefers-color-scheme:dark){:root{--bg:#0d111a;--bg-soft:#131926;--bg-studio:#182033;"
+    "--surface:#161c2a;--border:rgba(238,242,250,.09);--border-2:rgba(238,242,250,.16);"
+    "--text:#eef2fa;--ink-2:#b4bfd4;--muted:#8693ac;"
+    "--link:#4f7aff;--brand-h:#6d91ff;--brand-soft:rgba(79,122,255,.16);--brand-line:rgba(79,122,255,.34);"
+    "--tag-bg:#161c2a;--ans-bg:#0e2b1e;--ans-line:#14532d;"
+    "--shadow:none;--shadow-hover:0 10px 28px -10px rgba(0,0,0,.45)}"
+    ".brand-wordmark{filter:brightness(0) invert(1)}}"
     "*{box-sizing:border-box}"
     "html *,html *::before,html *::after{font-feature-settings:\"calt\" 0!important}"
     "html,body,*{scrollbar-width:none;-ms-overflow-style:none}"
     "html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none;width:0;height:0}"
-    "body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text',Inter,"
-    "'PingFang SC','HarmonyOS Sans','Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;"
-    "color:var(--text);background:var(--bg);line-height:1.7;font-size:16px;letter-spacing:0;overflow-wrap:anywhere}"
+    "body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'PingFang SC','HarmonyOS Sans',"
+    "'Hiragino Sans GB','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;"
+    "color:var(--text);background:var(--bg);line-height:1.68;font-size:15.5px;letter-spacing:0;"
+    "overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}"
     "a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}"
-    ".wrap{max-width:920px;margin:0 auto;padding:16px}"
-    ".hdr{background:var(--surface);border-bottom:1px solid var(--border);padding:12px 0}"
-    ".hdr .wrap{padding-top:0;padding-bottom:0;display:flex;align-items:center;justify-content:space-between}"
-    ".hdr .brand{color:var(--link);font-weight:700;font-size:18px}.hdr .brand:hover{text-decoration:none}"
-    ".hdr-cta{background:" + BRAND + ";color:#fff!important;border-radius:999px;padding:6px 18px;"
-    "font-size:14px;font-weight:600}.hdr-cta:hover{text-decoration:none;opacity:.92}"
-    ".hdr-s{flex:1;display:flex;margin:0 12px;min-width:0}"
-    ".hdr-s input{flex:1;min-width:0;max-width:280px;margin-left:auto;font-size:14px;color:var(--text);"
-    "background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:6px 14px}"
-    ".hdr-s input:focus{border-color:var(--link)}"
-    ":focus-visible{outline:2px solid var(--link);outline-offset:2px}"
+    ".wrap{max-width:1040px;margin:0 auto;padding:24px}"
+    ".hdr{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--bg) 90%,transparent);"
+    "backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}"
+    ".hdr .wrap{padding-top:12px;padding-bottom:12px;display:flex;align-items:center;gap:18px}"
+    ".brand{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;text-decoration:none}"
+    ".brand:hover{text-decoration:none}"
+    ".brand-logo{width:28px;height:23px;object-fit:contain;display:block}"
+    ".brand-wordmark{height:18px;width:auto;display:block;margin-top:2px}"
+    ".hdr-nav{display:flex;align-items:center;gap:20px;white-space:nowrap;overflow-x:auto}"
+    ".hdr-nav a{color:var(--ink-2);font-size:14px;font-weight:500;padding:4px 0;text-decoration:none;"
+    "transition:color .16s ease}"
+    ".hdr-nav a:hover,.hdr-nav a[aria-current=page]{color:var(--link);text-decoration:none}"
+    ".hdr-nav a[aria-current=page]{font-weight:600}"
+    ".hdr-s{flex:1;display:flex;min-width:0;margin-left:auto}"
+    ".hdr-s input{flex:1;min-width:0;max-width:240px;margin-left:auto;font-size:13.5px;color:var(--text);"
+    "background:var(--bg-soft);border:1px solid var(--border);border-radius:999px;padding:7px 14px;"
+    "transition:border-color .16s ease,background .16s ease}"
+    ".hdr-s input:focus{border-color:var(--link);background:var(--surface)}"
+    ":focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:6px}"
     ".hdr-s input:focus:not(:focus-visible){outline:none}"
-    "@media(max-width:480px){.hdr .wrap{flex-wrap:wrap;gap:8px}.hdr .brand{font-size:16px;white-space:nowrap}.hdr-s{order:3;flex:1 0 100%;margin:0}.hdr-s input{max-width:none;width:100%;padding:8px 14px;font-size:16px}.hdr-cta{padding:6px 14px;font-size:13px;white-space:nowrap}}"
-    ".card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin:12px 0;"
-    "box-shadow:var(--shadow)}"
-    ".crumb{font-size:13px;color:var(--muted);margin:10px 0}.crumb a{color:var(--muted)}"
-    "h1{font-size:22px;margin:10px 0;word-break:keep-all;text-wrap:balance}h2{font-size:17px;margin:8px 0;word-break:keep-all;text-wrap:balance}"
-    ".qlist{list-style:none;padding:0;margin:0}.qlist li{border-bottom:1px solid var(--border);padding:10px 0}"
+    ".hdr-cta{background:var(--link);color:#fff!important;border-radius:999px;padding:8px 18px;"
+    "font-size:13.5px;font-weight:500;white-space:nowrap;flex-shrink:0;transition:background .16s ease}"
+    ".hdr-cta:hover{text-decoration:none;background:var(--brand-h)}"
+    "@media(max-width:860px){.hdr .wrap{flex-wrap:wrap;gap:10px 14px}"
+    ".hdr-nav{order:3;flex:1 0 100%;padding-top:4px;border-top:1px solid var(--border);gap:18px}"
+    ".hdr-s{order:2}.hdr-s input{max-width:200px}.hdr-cta{order:2}}"
+    "@media(max-width:520px){.hdr-s{order:4;flex:1 0 100%;margin:0}.hdr-s input{max-width:none;width:100%;font-size:15px;padding:9px 14px}"
+    ".hdr-cta{margin-left:auto;padding:7px 15px;font-size:13px}}"
+    ".hero-band{background:linear-gradient(180deg,var(--bg-soft) 0%,var(--bg) 100%);"
+    "border:1px solid var(--border);border-radius:20px;padding:28px 30px;margin:8px 0 22px}"
+    ".hero-band h1{margin-top:0;font-size:clamp(24px,3vw,32px);line-height:1.25;letter-spacing:-.02em}"
+    ".hero-band p{color:var(--ink-2);margin:10px 0 0;max-width:54rem}"
+    ".hero-band .cta{margin:18px 0 0}"
+    ".qjump{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}"
+    ".qjump a{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;"
+    "background:var(--surface);border:1px solid var(--border);color:var(--text);font-size:13.5px;font-weight:500;"
+    "text-decoration:none;transition:border-color .16s ease,background .16s ease,color .16s ease}"
+    ".qjump a:hover{border-color:var(--brand-line);background:var(--brand-soft);color:var(--link);text-decoration:none}"
+    ".mdot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}"
+    ".card{background:var(--bg-soft);border:1px solid var(--border);border-radius:18px;"
+    "padding:24px 26px;margin:16px 0;box-shadow:var(--shadow)}"
+    ".crumb{font-size:13px;color:var(--muted);margin:0 0 14px;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}"
+    ".crumb a{color:var(--muted);text-decoration:none}.crumb a:hover{color:var(--link);text-decoration:underline}"
+    "h1{font-size:clamp(22px,2.8vw,30px);font-weight:600;margin:8px 0 12px;letter-spacing:-.02em;word-break:keep-all;text-wrap:balance}"
+    "h2{font-size:18px;font-weight:600;margin:0 0 12px;letter-spacing:-.01em;word-break:keep-all;text-wrap:balance;"
+    "display:flex;align-items:center;flex-wrap:wrap;gap:8px}"
+    "h2 a{color:var(--text);text-decoration:none}h2 a:hover{color:var(--link);text-decoration:underline}"
+    ".qlist{list-style:none;padding:0;margin:0}"
+    ".qlist li{border-bottom:1px solid var(--border);padding:14px 8px;border-radius:10px;transition:background .16s ease}"
+    ".qlist li:hover{background:var(--surface)}"
     ".qlist li:last-child{border-bottom:none}"
-    ".tags{display:flex;flex-wrap:wrap;gap:8px}.tags a{background:var(--tag-bg);border-radius:16px;padding:4px 12px;"
-    "font-size:14px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}"
-    ".meta{color:var(--muted);font-size:13px}"
-    ".meta a,.ftr a,h2 a,p a,.qlist li>a{text-decoration:underline}"
-    "p a.cta,.crumb a{text-decoration:none}"
-    ".opt{display:block;margin:6px 0;padding:10px 12px;min-height:44px;border:1px solid var(--border);border-radius:8px;"
-    "color:var(--text)}a.opt:hover,a.opt:active{text-decoration:none;border-color:var(--link);background:var(--tag-bg)}"
-    ".ans{background:var(--ans-bg);border-radius:8px;padding:12px;margin-top:10px}"
-    ".cta{display:inline-block;background:" + BRAND + ";color:#fff!important;border-radius:999px;"
-    "padding:10px 24px;font-weight:600;margin:14px 0}"
-    ".cta-w{display:block;text-align:center;padding:13px 20px}"
-    ".pager{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 0}.pager a,.pager span{padding:6px 12px;"
-    "background:var(--surface);border-radius:8px;border:1px solid var(--border)}"
-    ".pager .gap{border:none;background:none;padding:6px 2px}"
-    ".pager [aria-current]{background:" + BRAND + ";color:#fff;border-color:" + BRAND + "}"
-    ".ftr{color:var(--muted);font-size:13px;text-align:center;padding:20px 0}"
-    "details summary{cursor:pointer;font-weight:600}"
-    "@media(min-width:768px){.card{transition:box-shadow .15s ease}"
-    ".card:hover{box-shadow:var(--shadow-hover)}}"
-    "@media(max-width:480px){.wrap{padding:12px}h1{font-size:19px}}"
-    "@media print{:root{--bg:#fff;--surface:#fff;--text:#000;--muted:#444;--ans-bg:#fff}"
-    ".hdr-cta,.hdr-s,.cta,.pager,.crumb,.tags,.ftr,.noprint{display:none!important}"
-    "body{background:#fff}.card{border:none;box-shadow:none;break-inside:avoid;padding:8px 0}"
+    ".tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}"
+    ".tags a{background:var(--tag-bg);border:1px solid var(--border);border-radius:999px;padding:6px 14px;"
+    "font-size:13.5px;color:var(--ink-2);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;"
+    "text-decoration:none;transition:border-color .16s ease,background .16s ease,color .16s ease}"
+    ".tags a:hover{border-color:var(--brand-line);background:var(--brand-soft);color:var(--link);text-decoration:none}"
+    ".meta{color:var(--muted);font-size:13.5px}"
+    ".meta a,p a,.qlist li>a{text-decoration:underline}"
+    ".qlist li>a{color:var(--text);font-weight:500;text-decoration-color:rgba(46,91,255,.32);text-underline-offset:4px}"
+    ".qlist li>a:hover{color:var(--link);text-decoration-color:var(--link)}"
+    "p a.cta,.crumb a,.tags a,.qjump a,.hdr a,.ftr a{text-decoration:none}"
+    ".opt{display:block;margin:8px 0;padding:12px 16px;min-height:46px;border:1px solid var(--border);"
+    "border-radius:12px;background:var(--surface);color:var(--text);text-decoration:none;"
+    "transition:border-color .16s ease,background .16s ease}"
+    ".opt b{color:var(--link);margin-right:6px}"
+    "a.opt:hover,a.opt:active{text-decoration:none;border-color:var(--link);background:var(--brand-soft)}"
+    ".ans{background:var(--ans-bg);border:1px solid var(--ans-line);border-radius:14px;padding:14px 18px;margin-top:14px}"
+    ".cta{display:inline-flex;align-items:center;justify-content:center;background:var(--link);color:#fff!important;"
+    "border-radius:999px;padding:11px 26px;font-size:14.5px;font-weight:500;margin:18px 0;"
+    "transition:background .16s ease}"
+    ".cta:hover{text-decoration:none;background:var(--brand-h)}"
+    ".cta-w{display:flex;width:100%;text-align:center;padding:13px 22px}"
+    ".pager{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:22px 0}"
+    ".pager a,.pager span{padding:7px 14px;background:var(--bg-soft);border-radius:999px;"
+    "border:1px solid var(--border);font-size:13.5px;color:var(--ink-2);text-decoration:none}"
+    ".pager a:hover{border-color:var(--brand-line);color:var(--link)}"
+    ".pager .gap{border:none;background:none;padding:7px 4px}"
+    ".pager [aria-current]{background:var(--link);color:#fff;border-color:var(--link)}"
+    "details summary{cursor:pointer;font-weight:600;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}"
+    "details summary::-webkit-details-marker{display:none}"
+    "details summary::after{content:'+';font-size:20px;font-weight:300;color:var(--muted)}"
+    "details[open] summary::after{content:'×';color:var(--link)}"
+    ".ftr{margin-top:48px;border-top:1px solid var(--border);background:var(--bg-soft);color:var(--muted);font-size:13px}"
+    ".ftr .wrap{padding-top:32px;padding-bottom:32px}"
+    ".ftr-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"
+    "padding-bottom:20px;border-bottom:1px solid var(--border)}"
+    ".ftr-brand{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--text)}"
+    ".ftr-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;padding:24px 0;border-bottom:1px solid var(--border)}"
+    ".fcol{display:flex;flex-direction:column;gap:8px;min-width:0}"
+    ".fcol b{color:var(--text);font-size:13px;font-weight:600;margin-bottom:2px}"
+    ".fcol a{color:var(--ink-2)}.fcol a:hover{color:var(--link);text-decoration:underline}"
+    ".ftr-btm{padding-top:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}"
+    ".ftr-links{display:flex;gap:16px;flex-wrap:wrap}.ftr-links a{color:var(--ink-2)}.ftr-links a:hover{color:var(--link);text-decoration:underline}"
+    "@media(max-width:734px){.wrap{padding:16px}.hero-band{padding:20px 18px}.card{padding:18px 16px}"
+    ".ftr-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}"
+    ".ftr-btm{flex-direction:column;align-items:flex-start}}"
+    "@media print{:root{--bg:#fff;--bg-soft:#fff;--surface:#fff;--text:#000;--ink-2:#222;--muted:#444;--ans-bg:#fff}"
+    ".hdr,.cta,.pager,.crumb,.tags,.qjump,.ftr,.noprint{display:none!important}"
+    "body{background:#fff}.card,.hero-band{border:none;box-shadow:none;break-inside:avoid;padding:8px 0}"
     ".ans{border:1px solid #999;padding:8px}a{color:#000}}"
 )
 
@@ -153,11 +220,41 @@ def _page(
             f"{rel_links}"
             f'<meta property="og:url" content="{_e(_url(canonical_path))}">'
         )
+    p_cur = canonical_path or "/tiku/"
+    has_shenlun = bool(db.shenlun_questions(limit=1)["total"])
+    nav_items = [
+        ("官网", "/"),
+        ("公开题库", "/tiku/"),
+        ("真题卷", "/tiku/papers/"),
+        *( [("申论", "/tiku/shenlun/")] if has_shenlun else [] ),
+        ("每日一练", "/tiku/daily/"),
+        ("考友热议", "/tiku/discuss/"),
+    ]
+    nav_html = []
+    for label, href in nav_items:
+        is_cur = (
+            (href == "/tiku/papers/" and p_cur.startswith("/tiku/papers"))
+            or (href == "/tiku/shenlun/" and p_cur.startswith("/tiku/shenlun"))
+            or (href == "/tiku/daily/" and p_cur.startswith("/tiku/daily"))
+            or (href == "/tiku/discuss/" and p_cur.startswith("/tiku/discuss"))
+            or (
+                href == "/tiku/"
+                and p_cur.startswith("/tiku/")
+                and not any(
+                    p_cur.startswith(x)
+                    for x in ("/tiku/papers", "/tiku/shenlun", "/tiku/daily", "/tiku/discuss")
+                )
+            )
+        )
+        cur_attr = ' aria-current="page"' if is_cur else ""
+        nav_html.append(f'<a href="{href}"{cur_attr}>{label}</a>')
     return (
         '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"{BAIDU_ADAPT_META}"
         '<meta name="color-scheme" content="light dark">'
+        '<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">'
+        '<meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">'
         f"<title>{_e(title)}</title>"
         f'<meta name="description" content="{_e(description)}">'
         '<meta property="og:type" content="website">'
@@ -177,20 +274,50 @@ def _page(
         '<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM 站点说明">'
         f"{head_meta}"
         f"<style>{_CSS}</style>{ld}</head><body>"
-        f'<header class="hdr"><div class="wrap"><a class="brand" href="/tiku/">答岸 · 考公题库</a>'
-        f'<form class="hdr-s" action="/tiku/search" method="get" role="search">'
-        f'<input name="q" type="search" placeholder="搜题目/考点/卷" aria-label="搜索题库"></form>'
-        f'<a class="hdr-cta" href="/app/">去刷题</a></div></header>'
+        '<header class="hdr"><div class="wrap">'
+        '<a class="brand" href="/" aria-label="答岸 首页">'
+        '<img class="brand-logo" src="/lp-assets/logo.svg" width="28" height="23" alt="" aria-hidden="true">'
+        '<img class="brand-wordmark" src="/lp-assets/daan-wordmark.svg" width="32" height="18" alt="答岸"></a>'
+        f'<nav class="hdr-nav" aria-label="题库导航">{"".join(nav_html)}</nav>'
+        '<form class="hdr-s" action="/tiku/search" method="get" role="search">'
+        '<input name="q" type="search" placeholder="搜题目 / 考点 / 试卷" aria-label="搜索题库"></form>'
+        '<a class="hdr-cta" href="/app/">去刷题</a></div></header>'
         f'<main class="wrap">{body}</main>'
-        f'<footer class="ftr"><a href="{_e(SITE_BASE)}/">答岸</a> · 16万+ 行测题 · 2.3万+ 历年真题'
-        f' · <a href="/tiku/">题库</a>'
-        f' · <a href="/tiku/papers/">真题卷</a>'
-        f' · <a href="/tiku/daily/">每日一练</a>'
-        f' · <a href="/tiku/discuss/">考友热议</a>'
-        f' · <a href="/llms.txt">AI 索引</a>'
-        f' · <a href="https://career.zalize.com/privacy/">隐私政策</a>'
-        f' · <a href="https://career.zalize.com/terms/">服务条款</a>'
-        f' · <a href="mailto:support@zalize.com">联系我们</a></footer></body></html>'
+        '<footer class="ftr"><div class="wrap">'
+        '<div class="ftr-top">'
+        f'<a class="ftr-brand" href="{_e(SITE_BASE)}/" aria-label="答岸 首页">'
+        '<img class="brand-logo" src="/lp-assets/logo.svg" width="24" height="20" alt="" aria-hidden="true">'
+        '<img class="brand-wordmark" src="/lp-assets/daan-wordmark.svg" width="30" height="17" alt="答岸"></a>'
+        '<span>16万+ 行测题 · 2.3万+ 历年真题 · 电脑 / iPad 双栏与 Android 原生 App 全端同步</span></div>'
+        '<div class="ftr-cols">'
+        '<div class="fcol"><b>产品入口</b>'
+        '<a href="/">官网首页</a>'
+        '<a href="/app/">网页版（电脑 / 平板 / 手机）</a>'
+        '<a href="https://github.com/wookat/daan/releases" rel="noopener">Android 原生 App</a>'
+        '<a href="/tiku/papers/">历年真题卷库</a></div>'
+        '<div class="fcol"><b>行测模块</b>'
+        '<a href="/tiku/ziliao/">资料分析</a>'
+        '<a href="/tiku/shuliang/">数量关系</a>'
+        '<a href="/tiku/yanyu/">言语理解</a>'
+        '<a href="/tiku/panduan/">判断推理</a>'
+        '<a href="/tiku/changshi/">常识判断</a></div>'
+        '<div class="fcol"><b>每日与社区</b>'
+        + ('<a href="/tiku/shenlun/">申论真题与素材</a>' if has_shenlun else "")
+        + '<a href="/tiku/daily/">每日一练</a>'
+        '<a href="/tiku/discuss/">考友热议</a>'
+        '<a href="/tiku/search">题库搜索</a></div>'
+        '<div class="fcol"><b>索引与支持</b>'
+        '<a href="/llms.txt">AI 索引 (llms.txt)</a>'
+        '<a href="/sitemap.xml">站点地图</a>'
+        '<a href="https://github.com/wookat/daan" rel="noopener">GitHub 开源仓库</a>'
+        '<a href="mailto:support@zalize.com">联系我们</a></div>'
+        '</div>'
+        '<div class="ftr-btm">'
+        '<span>© 2026 答岸（Daan）</span>'
+        '<div class="ftr-links">'
+        '<a href="https://career.zalize.com/privacy/" rel="noopener">隐私政策</a>'
+        '<a href="https://career.zalize.com/terms/" rel="noopener">服务条款</a>'
+        '</div></div></div></footer></body></html>'
     )
 
 
@@ -206,11 +333,19 @@ _EMPTY_MODULE_OUTLET = {
 def _not_found(msg: str, cta_html: str = "") -> HTMLResponse:
     """页族品牌 404：失效链接（题目下架/外链拼错）给出壳+出路，而非裸 JSON 报文。"""
     body = (
-        f"<h1>{_e(msg)}</h1>"
-        f"{cta_html}"
-        "<p>你访问的页面不存在或已下架，可从以下入口继续：</p>"
-        '<p><a href="/tiku/">题库首页</a> · <a href="/tiku/papers/">真题卷</a>'
-        ' · <a href="/tiku/daily/">每日一练</a> · <a href="/app/">去刷题</a></p>'
+        '<section class="hero-band">'
+        + _crumb([("题库", "/tiku/"), ("页面不存在", None)])
+        + f"<h1>{_e(msg)}</h1>"
+        + "<p>你访问的页面不存在、已更新或已下架，可以从以下入口继续备考：</p>"
+        + f"{cta_html}"
+        + '<div class="qjump">'
+        + '<a href="/tiku/">公开题库首页</a>'
+        + '<a href="/tiku/papers/">历年真题卷</a>'
+        + '<a href="/tiku/daily/">今日每日一练</a>'
+        + '<a href="/">回到官网首页</a>'
+        + "</div>"
+        + '<a class="cta" href="/app/">打开答岸刷题 →</a>'
+        + "</section>"
     )
     return HTMLResponse(
         _page(f"{msg}_答岸", "页面不存在或已下架。", "/tiku/", body, noindex=True),

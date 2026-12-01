@@ -8,7 +8,7 @@
       cta-text="去讨论广场"
       @cta="goPlaza"
     />
-    <kg-two-col v-else aside-first>
+    <kg-two-col v-else aside-first tablet>
       <template v-if="q" #aside>
         <!-- 题目摘要卡 -->
         <kg-card class="qcard">
@@ -443,7 +443,7 @@ export default {
   .msg:hover, .op:hover, .rx:hover { cursor: pointer; }
   .ibar { max-width: 680px; margin: 0 auto; border: 1px solid var(--line); border-radius: var(--r-md) var(--r-md) 0 0; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .wrap { max-width: 1064px !important; margin: 0 auto; }
   .wrap.has-bar { padding-bottom: var(--sp-24); }
   .ibar { max-width: none; margin-top: var(--sp-16); border: 1px solid var(--line); border-radius: var(--r-md); }

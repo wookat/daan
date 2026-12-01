@@ -1,7 +1,7 @@
 <template>
   <view class="page" :class="{ 'is-quiz': view === 'quiz', 'is-result': view === 'result' }">
     <!-- 入口页（T1） -->
-    <kg-two-col v-if="view === 'home'">
+    <kg-two-col v-if="view === 'home'" tablet>
       <template #main>
         <kg-hero-card label="本周胜场" :value="lb.my_wins || 0" unit="胜">
           <text class="hero-s">{{ lb.my_rank ? '本周榜 #' + lb.my_rank + ' · ' : '' }}同组 10 题拼手速 · 答对 +80，越快加成越高</text>
@@ -597,7 +597,7 @@ export default {
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; padding-bottom: var(--sp-24); }
   .page.is-quiz, .page.is-result { max-width: 760px; }
   .lb-card { margin-top: 0; }

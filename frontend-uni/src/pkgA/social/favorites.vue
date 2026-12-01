@@ -25,7 +25,7 @@
         @cta="goPractice"
         @secondary="goLogin"
       />
-      <kg-two-col v-else aside-first>
+      <kg-two-col v-else aside-first tablet>
         <template #aside>
           <!-- 收藏夹列表 -->
           <kg-card class="folders" :padding="12">
@@ -562,7 +562,7 @@ export default {
   .wrap { max-width: 680px; margin: 0 auto; }
   .folder:hover, .qitem:hover, .fops:hover { cursor: pointer; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .wrap { max-width: 1064px !important; margin: 0 auto; }
   .seg { max-width: 420px; }
   .ngrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap) var(--sp-24); align-items: start; }

@@ -1,6 +1,6 @@
 <template>
   <view class="page">
-    <kg-two-col aside-first>
+    <kg-two-col aside-first tablet>
       <template #aside>
         <kg-banner v-if="!online" tone="warn" icon="plane" :closable="false" text="当前离线 · 可继续刷已下载题包，作答将在联网后自动同步" class="offbar-b" />
 
@@ -211,7 +211,7 @@ export default {
 @media (min-width: 768px) {
   .page { max-width: 680px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; }
 }
 /* #endif */

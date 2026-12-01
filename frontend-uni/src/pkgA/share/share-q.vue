@@ -277,7 +277,7 @@ export default {
 @media (min-width: 768px) {
   .page { max-width: 680px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 760px; margin: 0 auto; padding-bottom: var(--sp-24); }
 }
 /* #endif */

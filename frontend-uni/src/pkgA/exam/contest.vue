@@ -2,7 +2,7 @@
   <view class="page">
     <kg-skeleton v-if="loading" preset="cards" />
 
-    <kg-two-col v-else>
+    <kg-two-col v-else tablet>
       <template #main>
         <!-- 当前/下一场比赛 -->
         <kg-card v-if="event" variant="raised" class="hero">
@@ -269,7 +269,7 @@ export default {
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; }
   .fold-h, .prow { cursor: pointer; }
 }

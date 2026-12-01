@@ -17,7 +17,7 @@
       <kg-chip-row :model-value="tab" :options="tabChips" size="sm" class="tabs" @update:model-value="onTab" />
     </view>
 
-    <kg-two-col v-if="loading || loadErr || result">
+    <kg-two-col v-if="loading || loadErr || result" tablet>
       <template #main>
         <view v-if="loading" class="skel" aria-busy="true">
           <kg-skeleton preset="lines" />
@@ -523,7 +523,7 @@ export default {
   .page { max-width: 720px; margin: 0 auto; }
   .hist-chip:hover { cursor: pointer; border-color: var(--brand); }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; }
   .page :deep(.kg-two__aside) {
     top: calc(var(--window-top, 0px) + 112px);

@@ -503,22 +503,45 @@ _NOT_FOUND_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>页面不存在（404）｜答岸</title>
+<link rel="icon" type="image/svg+xml" href="/lp-assets/logo.svg">
 <style>
-body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f6f7fb;color:#1f2329;display:flex;min-height:100vh;align-items:center;justify-content:center}
-.card{max-width:420px;padding:40px 32px;text-align:center}
-h1{font-size:64px;margin:0;color:#3b6df0}
-p{color:#5a6472;line-height:1.7}
-a{display:inline-block;margin-top:16px;padding:10px 28px;background:#3b6df0;color:#fff;border-radius:24px;text-decoration:none}
+:root{--bg:#ffffff;--bg-soft:#f5f8fd;--border:rgba(15,23,42,.08);--text:#0f172a;--ink-2:#475569;--brand:#2e5bff;--brand-h:#1e44d9;--brand-soft:#eef3ff;--brand-line:#d2e0ff}
+@media (prefers-color-scheme:dark){:root{--bg:#0d111a;--bg-soft:#131926;--border:rgba(238,242,250,.09);--text:#eef2fa;--ink-2:#b4bfd4;--brand:#4f7aff;--brand-h:#6d91ff;--brand-soft:rgba(79,122,255,.16);--brand-line:rgba(79,122,255,.34)}.wordmark{filter:brightness(0) invert(1)}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans","Microsoft YaHei",system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+.card{width:100%;max-width:480px;padding:40px 32px;border-radius:24px;background:var(--bg-soft);border:1px solid var(--border);text-align:center}
+.brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;margin-bottom:24px}
+.logo{width:34px;height:28px;object-fit:contain;display:block}
+.wordmark{height:22px;width:auto;display:block;margin-top:2px}
+.code{font-size:13px;font-weight:600;letter-spacing:.08em;color:var(--brand);margin:0 0 8px}
+h1{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:0 0 10px}
+p{margin:0 0 26px;font-size:15px;line-height:1.65;color:var(--ink-2)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 22px;border-radius:999px;font-size:14.5px;font-weight:500;text-decoration:none;transition:background .16s ease,border-color .16s ease,color .16s ease}
+.btn-primary{background:var(--brand);color:#fff}
+.btn-primary:hover{background:var(--brand-h)}
+.btn-soft{background:var(--bg);color:var(--text);border:1px solid var(--border)}
+.btn-soft:hover{border-color:var(--brand-line);background:var(--brand-soft);color:var(--brand)}
 </style>
 </head>
 <body>
-<div class="card">
-<h1>404</h1>
-<p>你要找的页面不存在或已被移动。<br>可以回到答岸首页继续刷题。</p>
-<a href="/app/">返回首页</a>
+<main class="card">
+<a class="brand" href="/" aria-label="答岸 首页">
+<img class="logo" src="/lp-assets/logo.svg" width="34" height="28" alt="" aria-hidden="true">
+<img class="wordmark" src="/lp-assets/daan-wordmark.svg" width="40" height="22" alt="答岸">
+</a>
+<p class="code">404</p>
+<h1>页面不存在或已更新</h1>
+<p>你要找的页面不存在或已被移动，可以从下面任意入口继续备考。</p>
+<div class="acts">
+<a class="btn btn-primary" href="/app/">打开答岸刷题</a>
+<a class="btn btn-soft" href="/">回到官网首页</a>
+<a class="btn btn-soft" href="/tiku/">逛公开题库</a>
 </div>
+</main>
 </body>
 </html>
 """

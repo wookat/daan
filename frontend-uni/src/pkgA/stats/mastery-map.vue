@@ -13,7 +13,7 @@
     </kg-card>
 
     <template v-else-if="map">
-      <kg-two-col aside-first>
+      <kg-two-col aside-first tablet>
         <template #aside>
           <!-- 覆盖度总览 -->
           <kg-card class="head">
@@ -349,7 +349,7 @@ export default {
   .cold { max-width: 520px; margin: 0 auto; }
   .tile:hover, .row:hover, .side-item:hover { cursor: pointer; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px !important; margin: 0 auto; }
   .page.has-bar { padding-bottom: var(--sp-24); }
   .tabs { display: none; }

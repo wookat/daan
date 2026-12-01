@@ -1,6 +1,6 @@
 <template>
   <view class="wrap">
-    <kg-two-col>
+    <kg-two-col tablet>
       <template #main>
         <view v-if="items.length" class="list kg-cards">
           <kg-card v-for="it in items" :key="it.question_id" clickable class="item" @click="openDiscuss(it)">
@@ -102,7 +102,7 @@ export default {
 .ellip2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 /* #ifdef H5 */
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .wrap { max-width: 1064px !important; }
 }
 /* #endif */

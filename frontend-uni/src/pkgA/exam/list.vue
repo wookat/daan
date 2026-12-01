@@ -1,6 +1,6 @@
 <template>
   <view class="page">
-    <kg-two-col>
+    <kg-two-col tablet>
       <template #main>
         <kg-card v-if="resume" variant="flat" class="resume" selected>
           <view class="resume-l">
@@ -646,7 +646,7 @@ export default {
   .plist .paper { display: flex; flex-direction: column; }
   .plist .paper .paper-top { flex: 1; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; }
   .page :deep(.kg-two__aside) { display: block; }
   .region-row { display: none; }
