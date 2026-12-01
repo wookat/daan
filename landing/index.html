@@ -481,11 +481,19 @@ textarea.field{min-height:96px;resize:vertical}
 .fcol b{font:600 12.5px/1.4 var(--f-text);color:var(--ink);margin-bottom:2px}
 .fcol a{color:var(--ink-4)}
 .fcol a:hover{color:var(--ink);text-decoration:underline}
+.ftr-friends{padding:16px 0;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:8px 18px;flex-wrap:wrap}
+.ftr-friends b{font:600 12.5px/1.4 var(--f-text);color:var(--ink);flex-shrink:0}
+.ftr-friends-list{display:flex;align-items:baseline;gap:6px 20px;flex-wrap:wrap;min-width:0}
+.ftr-friend{color:var(--ink-2)}
+.ftr-friend a{color:var(--ink-4);font-weight:500}
+.ftr-friend a:hover{color:var(--ink);text-decoration:underline}
+.ftr-friend-desc{color:var(--ink-2)}
 .ftr-btm{padding-top:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:var(--ink-3)}
 .ftr-links{display:flex;gap:14px;flex-wrap:wrap}
 .ftr-links a{color:var(--ink-4)}
 @media (max-width:734px){
   .ftr-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px}
+  .ftr-friends{flex-direction:column;gap:6px}
   .ftr-btm{flex-direction:column;align-items:flex-start}
 }
 
@@ -917,6 +925,12 @@ textarea.field{min-height:96px;resize:vertical}
         <a href="/sitemap.xml">站点地图</a>
         <a href="mailto:support@zalize.com">support@zalize.com</a>
         <span>微信 hveary</span>
+      </div>
+    </div>
+    <div class="ftr-friends" aria-label="友情链接">
+      <b>友情链接</b>
+      <div class="ftr-friends-list">
+        <span class="ftr-friend"><a href="https://tizhou.nghqqa.cn/" target="_blank" rel="noopener">题舟 Tizhou</a><span class="ftr-friend-desc"> · 本地优先的开源考公工作台（Windows 离线 / PDF 建库）</span></span>
       </div>
     </div>
     <div class="ftr-btm">
