@@ -3,7 +3,6 @@ import json
 import time
 
 from app import db
-from app.services import plan
 
 
 PFX = "test-excl-sz-"
@@ -11,6 +10,7 @@ PFX = "test-excl-sz-"
 
 def _cleanup():
     conn = db.get_conn()
+    db._ensure_user_profile(conn)
     db._ensure_answer_log(conn)
     db._ensure_mistake_uid(conn)
     for t in ("user_profile", "answer_log", "mistakes"):

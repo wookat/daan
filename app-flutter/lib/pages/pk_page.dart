@@ -300,7 +300,7 @@ class _PkPageState extends State<PkPage> {
     final me = _myP() ?? {};
     final them = _theirP() ?? {};
     final text =
-        '【答题PK战绩】${me['name'] ?? myName} ${me['score']} : ${them['score']} ${them['name']}，不服来战：https://kaogong.zalize.com/#/pkgA/share/pk-result?rid=$c';
+        '【答题PK战绩】${me['name'] ?? myName} ${me['score']} : ${them['score']} ${them['name']}，不服来战：https://kaogong.zalize.com/app/#/pkgA/share/pk-result?rid=$c';
     await Clipboard.setData(ClipboardData(text: text));
     _toast('战绩链接已复制，发给考友吧');
     unawaited(

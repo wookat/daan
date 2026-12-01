@@ -2215,11 +2215,11 @@ export default {
         let txt = '我完成了答岸 ' + this._dailyDoneDate + ' 每日一练（全站同题 ' + this.items.length + ' 题），答对 ' + this.right + ' 题';
         txt += dailySetShareTail(ds);
         if (ds.streak >= 2) txt += '，已连续参与 ' + ds.streak + ' 天';
-        txt += '！同题挑战我：https://kaogong.zalize.com/#/pages/practice/practice?daily=1&src=share';
+        txt += '！同题挑战我：https://kaogong.zalize.com/app/#/pages/practice/practice?daily=1&src=share';
         trackEvent('share_result_copy', 'practice', 'daily');
         uni.setClipboardData({
           data: txt,
-          success: () => uni.showToast({ title: '成绩已复制，去粘贴给研友吧', icon: 'none', duration: 1600 }),
+          success: () => uni.showToast({ title: '成绩已复制，去粘贴给考友吧', icon: 'none', duration: 1600 }),
         });
         return;
       }
@@ -2230,11 +2230,11 @@ export default {
         '我在答岸刷了 ' + this.items.length + ' 道' + (this.lastModule ? this.modName(this.lastModule) : '行测') + '题，正确率 ' + pct + '%';
       if (this.bestStreak >= 3) txt += '，最高连对 ' + this.bestStreak + ' 题';
       txt += percentileShareTail(this.percentile);
-      txt += paperBase ? '！也来练这套卷：https://kaogong.zalize.com/#/pkgA/exam/list' : '！一起来刷：https://kaogong.zalize.com';
+      txt += paperBase ? '！也来练这套卷：https://kaogong.zalize.com/app/#/pkgA/exam/list' : '！一起来刷：https://kaogong.zalize.com';
       trackEvent('share_result_copy', 'practice', paperBase ? 'paper' : this.lastModule || null);
       uni.setClipboardData({
         data: txt,
-        success: () => uni.showToast({ title: '成绩已复制，去粘贴给研友吧', icon: 'none', duration: 1600 }),
+        success: () => uni.showToast({ title: '成绩已复制，去粘贴给考友吧', icon: 'none', duration: 1600 }),
       });
     },
     reportQuestion() {

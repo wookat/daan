@@ -210,9 +210,9 @@
     <kg-sheet v-model="aboutOpen" title="关于">
       <view class="sheet-body">
         <text class="about-name">答岸</text>
-        <text class="about-desc">考公行测刷题 · 错题本 · AI 讲解 · 真题模考</text>
-        <text class="about-site">kaogong.zalize.com（网页版）</text>
-        <text class="about-site">微信小程序 · 内测中</text>
+        <text class="about-desc">公考行测与申论免费刷题 · 错题本 · 六步法解析 · 真题模考</text>
+        <text class="about-site">kaogong.zalize.com（电脑 / iPad 双栏网页版）</text>
+        <text class="about-site">Android 原生 App · 全端账号云同步</text>
         <text class="about-sec">更多产品</text>
         <view class="about-list">
           <view v-for="p in zlProducts" :key="p.url" class="about-item" role="button" @click="zlOpen(p.url)">
