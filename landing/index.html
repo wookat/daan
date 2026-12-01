@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="applicable-device" content="pc,mobile">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#15161c" media="(prefers-color-scheme: dark)">
-<title>答岸 · 免费公考行测申论题库与错题本（电脑 / iPad 平板 / 手机同步）</title>
+<meta name="theme-color" content="#f2f6fe" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d111a" media="(prefers-color-scheme: dark)">
+<title>答岸 · 免费公考全端题库与错题本（电脑 / iPad 平板 / 手机同步）</title>
 <meta name="description" content="答岸是免费公考行测与申论刷题平台：16万+ 行测题、600+ 套国考省考真题整卷、花生十三六步法讲解、防遗忘错题本与 PDF 试卷导出。电脑与 iPad 平板双栏刷题，Android 原生 App 离线跟练，免注册打开即用。">
 <meta name="keywords" content="答岸,公考刷题,行测题库,iPad刷题,平板公考,国考真题,省考真题,花生十三,资料分析双栏,错题本PDF导出,申论AI批改,免费公务员题库">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
 <link rel="canonical" href="https://kaogong.zalize.com/">
+<link rel="preload" as="image" href="/lp-assets/hero-shore.webp" fetchpriority="high">
 <link rel="icon" type="image/svg+xml" href="/lp-assets/logo.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/lp-assets/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="/lp-assets/apple-touch-icon.png">
@@ -25,7 +26,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="答岸">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:title" content="答岸 · 免费公考行测申论题库与错题本（电脑 / iPad / 手机）">
+<meta property="og:title" content="答岸 · 免费公考全端题库与错题本（电脑 / iPad / 手机）">
 <meta property="og:description" content="16万+ 行测题、600+ 套历年真题卷、花生十三六步法讲解、错题本与 PDF 导出。电脑与 iPad 双栏无纸化刷题，Android 原生 App 离线跟练，免注册即刷。">
 <meta property="og:url" content="https://kaogong.zalize.com/">
 <meta property="og:image" content="https://kaogong.zalize.com/lp-assets/og-card.png">
@@ -33,7 +34,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="答岸 · 电脑 / iPad 平板 / 手机全端免费公考刷题与错题本平台">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="答岸 · 免费公考行测申论题库与错题本">
+<meta name="twitter:title" content="答岸 · 免费公考全端题库与错题本">
 <meta name="twitter:description" content="电脑与 iPad 双栏无纸化刷题、Android 原生 App 离线跟练，16万+ 行测题与 600+ 套真题卷免费开放。">
 <meta name="twitter:image" content="https://kaogong.zalize.com/lp-assets/og-card.png">
 <script type="application/ld+json">
@@ -92,7 +93,7 @@
       "@type": "WebPage",
       "@id": "https://kaogong.zalize.com/#webpage",
       "url": "https://kaogong.zalize.com/",
-      "name": "答岸 · 免费公考行测申论题库与错题本（电脑 / iPad 平板 / 手机同步）",
+      "name": "答岸 · 免费公考全端题库与错题本（电脑 / iPad 平板 / 手机同步）",
       "isPartOf": { "@id": "https://kaogong.zalize.com/#website" },
       "about": { "@id": "https://kaogong.zalize.com/#app" },
       "primaryImageOfPage": "https://kaogong.zalize.com/lp-assets/og-card.png",
@@ -127,384 +128,402 @@
 </script>
 <style>
 /* =====================================================================
-   答岸官网 · 与 /app/ 共用设计系统（tokens.json）的浅色书桌/工作台风格
+   答岸官网 · 方向 A：晨光海岸专属主视觉 + 浮起大尺寸产品视窗 + 高呼吸感版式
    ===================================================================== */
 :root{
   --f-sans:Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
   --f-mono:ui-monospace,"SF Mono",SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
 
-  /* 与 tools/design-tokens/tokens.json 完全对齐 */
-  --bg:#f6f7fb;
+  /* 轻透海天中性色阶（4px 栅格，去重灰边框） */
+  --bg:#ffffff;
+  --bg-soft:#f5f8fd;
+  --bg-studio:#ecf2fc;
   --card:#ffffff;
-  --soft:#edf0f7;
-  --ink:#17181c;
-  --ink-2:#40434e;
-  --ink-3:#6b7280;
-  --ink-4:#8d93a3;
-  --line:#e4e7f0;
-  --line-2:#d0d5e3;
+  --ink:#0f172a;
+  --ink-2:#475569;
+  --ink-3:#64748b;
+  --line:rgba(15,23,42,.08);
+  --line-2:rgba(15,23,42,.13);
 
   --brand:#2e5bff;
   --brand-h:#1e44d9;
-  --brand-text:#1e44d9;
   --brand-soft:#eef3ff;
-  --brand-line:#cfe0ff;
+  --brand-line:#d2e0ff;
 
   --ok:#16a34a;
-  --ok-strong:#15803d;
   --ok-soft:#ecfdf5;
-  --ok-line:#bbf7d0;
   --bad:#dc2626;
-  --bad-strong:#b91c1c;
   --bad-soft:#fef2f2;
-  --bad-line:#fecaca;
 
-  /* 五大行测模块语义色 */
+  /* 行测五模块语义色 */
   --mod-ziliao:#0d9488;
-  --mod-ziliao-s:#e6f5f3;
   --mod-shuliang:#0891b2;
-  --mod-shuliang-s:#ecfeff;
   --mod-yanyu:#e11d48;
-  --mod-yanyu-s:#fce8ec;
   --mod-panduan:#7c3aed;
-  --mod-panduan-s:#f1eafd;
   --mod-changshi:#d97706;
-  --mod-changshi-s:#fbf1e0;
 
-  --r-sm:8px;
-  --r-md:12px;
-  --r-lg:16px;
-  --sh-sm:0 1px 2px rgba(23,24,28,.04),0 4px 14px rgba(23,24,28,.04);
-  --sh-md:0 2px 6px rgba(23,24,28,.05),0 14px 32px rgba(23,24,28,.07);
+  --sh-stage:0 28px 72px -16px rgba(15,23,42,.14),0 6px 20px -4px rgba(15,23,42,.06);
+  --sh-shot:0 16px 40px -12px rgba(15,23,42,.12),0 2px 8px rgba(15,23,42,.04);
 
   --dur-fast:160ms;
-  --dur-base:240ms;
+  --dur-base:280ms;
   --ease:cubic-bezier(.22,1,.36,1);
 
-  --nav-h:56px;
-  --wrap:1140px;
+  --nav-h:64px;
+  --wrap:1120px;
   --gut:24px;
   color-scheme:light dark;
 }
 @media (prefers-color-scheme: dark){
   :root{
-    --bg:#15161c;
-    --card:#1d1f28;
-    --soft:#23252f;
-    --ink:#f2f3f7;
-    --ink-2:#c3c7d4;
-    --ink-3:#8a8ea0;
-    --ink-4:#666b7d;
-    --line:#2b2e3a;
-    --line-2:#3a3e4c;
+    --bg:#0d111a;
+    --bg-soft:#131926;
+    --bg-studio:#182033;
+    --card:#161c2a;
+    --ink:#eef2fa;
+    --ink-2:#b4bfd4;
+    --ink-3:#8693ac;
+    --line:rgba(238,242,250,.09);
+    --line-2:rgba(238,242,250,.15);
 
-    --brand:#4c76ff;
-    --brand-h:#698dff;
-    --brand-text:#8fa8ff;
-    --brand-soft:#1e2a4a;
-    --brand-line:#2d4072;
+    --brand:#4f7aff;
+    --brand-h:#6d91ff;
+    --brand-soft:rgba(79,122,255,.16);
+    --brand-line:rgba(79,122,255,.34);
 
     --ok:#4ade80;
-    --ok-strong:#4ade80;
-    --ok-soft:#0e2b1e;
-    --ok-line:#14532d;
+    --ok-soft:rgba(74,222,128,.12);
     --bad:#f87171;
-    --bad-strong:#f87171;
-    --bad-soft:#331416;
-    --bad-line:#5c1d22;
+    --bad-soft:rgba(248,113,113,.12);
 
-    --mod-ziliao-s:#0e332f;
-    --mod-shuliang-s:#0e2f38;
-    --mod-yanyu-s:#3b1520;
-    --mod-panduan-s:#291f45;
-    --mod-changshi-s:#3a2b0e;
-
-    --sh-sm:0 1px 2px rgba(0,0,0,.3);
-    --sh-md:0 6px 24px rgba(0,0,0,.38);
+    --sh-stage:0 32px 80px -16px rgba(0,0,0,.65);
+    --sh-shot:0 20px 44px -12px rgba(0,0,0,.5);
   }
 }
-@media (max-width:768px){ :root{ --gut:16px } }
+@media (max-width:768px){ :root{ --gut:20px; --nav-h:56px } }
 
 *,*::before,*::after{box-sizing:border-box}
-html{background:var(--bg);scroll-padding-top:calc(var(--nav-h) + 16px);-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+html{background:var(--bg);scroll-padding-top:calc(var(--nav-h) + 20px);-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 body{margin:0;overflow-x:hidden;background:var(--bg);color:var(--ink);
-  font:400 15px/1.6 var(--f-sans);letter-spacing:0;
+  font:400 15px/1.65 var(--f-sans);letter-spacing:0;
   -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 html *,html *::before,html *::after{font-feature-settings:"calt" 0!important}
 html,body,*{scrollbar-width:none;-ms-overflow-style:none}
 html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none;width:0;height:0}
 
-a{color:var(--brand-text);text-decoration:none}
+a{color:var(--brand);text-decoration:none}
 a:hover{text-decoration:underline}
 button{font:inherit;color:inherit;cursor:pointer}
 img{display:block;max-width:100%;height:auto}
-h1,h2,h3,h4,p,ul,ol{margin:0}
-:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}
+h1,h2,h3,p,ul,ol{margin:0}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
 
-.skip{position:absolute;left:-9999px;top:8px;z-index:100;padding:8px 14px;border-radius:var(--r-sm);background:var(--brand);color:#fff;font-size:14px;font-weight:600}
-.skip:focus{left:12px}
+.skip{position:absolute;left:-9999px;top:12px;z-index:100;padding:8px 16px;border-radius:999px;background:var(--brand);color:#fff;font:500 14px/1 var(--f-sans)}
+.skip:focus{left:16px}
 
 .wrap{max-width:var(--wrap);margin:0 auto;padding:0 var(--gut)}
 .num{font-variant-numeric:tabular-nums}
 
-/* ---------- Buttons ---------- */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 18px;border-radius:var(--r-sm);border:1px solid transparent;font:600 14.5px/1 var(--f-sans);white-space:nowrap;text-decoration:none;transition:background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+/* ---------- Pill Buttons (教育产品温润胶囊口径) ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 24px;border-radius:999px;border:1px solid transparent;font:500 15px/1 var(--f-sans);white-space:nowrap;text-decoration:none;transition:background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}
 .btn:hover{text-decoration:none}
+.btn:active{transform:scale(.98)}
 .btn-primary{background:var(--brand);color:#fff}
 .btn-primary:hover{background:var(--brand-h)}
-.btn-secondary{background:var(--card);color:var(--ink);border-color:var(--line-2)}
-.btn-secondary:hover{border-color:var(--brand);color:var(--brand-text)}
-.btn-ghost{background:transparent;color:var(--brand-text);border-color:var(--brand-line)}
-.btn-ghost:hover{background:var(--brand-soft)}
-.btn-sm{min-height:34px;padding:0 13px;font-size:13.5px}
+.btn-surface{background:rgba(255,255,255,.88);color:var(--ink);border-color:var(--line-2);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.btn-surface:hover{background:#fff;border-color:rgba(15,23,42,.24)}
+@media (prefers-color-scheme: dark){
+  .btn-surface{background:rgba(22,28,42,.78);color:var(--ink)}
+  .btn-surface:hover{background:rgba(30,38,56,.92)}
+}
+.btn-soft{background:var(--bg-soft);color:var(--ink)}
+.btn-soft:hover{background:var(--brand-soft);color:var(--brand)}
+.btn-sm{min-height:36px;padding:0 16px;font-size:13.5px}
 
-/* ---------- Top Navigation ---------- */
-.nav{position:sticky;top:0;z-index:40;height:var(--nav-h);background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
-.nav-in{max-width:var(--wrap);height:100%;margin:0 auto;padding:0 var(--gut);display:flex;align-items:center;justify-content:space-between;gap:20px}
-.brand{display:inline-flex;align-items:center;gap:9px;color:var(--ink);font:700 17px/1 var(--f-sans);letter-spacing:-.01em;text-decoration:none}
+/* ---------- Quiet Floating Navigation ---------- */
+.nav{position:fixed;top:0;left:0;right:0;z-index:40;height:var(--nav-h);background:transparent;border-bottom:1px solid transparent;transition:background var(--dur-base) var(--ease),border-color var(--dur-base) var(--ease)}
+.nav.is-scrolled{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom-color:var(--line)}
+.nav-in{max-width:var(--wrap);height:100%;margin:0 auto;padding:0 var(--gut);display:flex;align-items:center;justify-content:space-between;gap:24px}
+.brand{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font:600 17px/1 var(--f-sans);letter-spacing:-.01em;text-decoration:none}
 .brand:hover{text-decoration:none}
-.brand-mark{width:28px;height:28px;border-radius:7px;background:var(--brand);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
-.brand-mark svg{width:17px;height:14px}
-.nav-links{display:flex;align-items:center;gap:26px}
-.nav-links a{color:var(--ink-2);font:500 14px/1 var(--f-sans);padding:8px 0}
-.nav-links a:hover{color:var(--brand-text);text-decoration:none}
+.brand-mark{width:28px;height:28px;border-radius:8px;background:var(--brand);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.brand-mark svg{width:16px;height:13px}
+.nav-links{display:flex;align-items:center;gap:28px}
+.nav-links a{color:var(--ink-2);font:500 14px/1 var(--f-sans);padding:8px 0;transition:color var(--dur-fast) var(--ease)}
+.nav-links a:hover{color:var(--ink);text-decoration:none}
 .nav-act{display:flex;align-items:center;gap:10px}
-.nav-cta{min-height:36px;padding:0 15px;font-size:13.5px}
-.menu-btn{display:none;width:40px;height:40px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card);align-items:center;justify-content:center;flex-direction:column;gap:5px;padding:0}
-.menu-btn span{display:block;width:16px;height:1.5px;background:var(--ink);transition:transform var(--dur-fast) var(--ease)}
+.nav-cta{min-height:36px;padding:0 18px;font-size:13.5px}
+.menu-btn{display:none;width:40px;height:40px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.72);align-items:center;justify-content:center;flex-direction:column;gap:5px;padding:0}
+@media (prefers-color-scheme: dark){ .menu-btn{background:rgba(22,28,42,.72)} }
+.menu-btn span{display:block;width:15px;height:1.5px;background:var(--ink);transition:transform var(--dur-fast) var(--ease)}
 .menu-btn[aria-expanded="true"] span:first-child{transform:translateY(3.25px) rotate(45deg)}
 .menu-btn[aria-expanded="true"] span:last-child{transform:translateY(-3.25px) rotate(-45deg)}
-.drawer{display:none;position:fixed;inset:var(--nav-h) 0 0 0;z-index:39;background:var(--card);padding:12px var(--gut) 28px;border-top:1px solid var(--line);overflow-y:auto}
+.drawer{display:none;position:fixed;inset:var(--nav-h) 0 0 0;z-index:39;background:var(--bg);padding:16px var(--gut) 32px;border-top:1px solid var(--line);overflow-y:auto}
 .drawer[data-open="true"]{display:block}
-.drawer a{display:block;padding:13px 4px;border-bottom:1px solid var(--line);color:var(--ink);font:500 16px/1.3 var(--f-sans)}
+.drawer a{display:block;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--ink);font:500 16px/1.3 var(--f-sans)}
 @media (max-width:860px){
   .nav-links{display:none}
   .menu-btn{display:inline-flex}
 }
 
-/* ---------- Hero: Daylight Exam-Desk + Interactive Workbench ---------- */
-.hero{position:relative;padding:44px 0 52px;border-bottom:1px solid var(--line);
-  background-color:var(--bg);
-  background-image:
-    linear-gradient(to right,color-mix(in srgb,var(--line) 55%,transparent) 1px,transparent 1px),
-    linear-gradient(to bottom,color-mix(in srgb,var(--line) 55%,transparent) 1px,transparent 1px);
-  background-size:28px 28px}
-.hero::after{content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(to bottom,transparent 55%,var(--bg) 100%)}
-.hero-grid{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:36px;align-items:start}
+/* ---------- Hero: Full-Bleed Sunlit Coastal Scene + Floating Product Stage ---------- */
+.hero{position:relative;padding:calc(var(--nav-h) + 72px) 0 48px;overflow:hidden;background:var(--bg)}
+.hero-art{position:absolute;top:0;left:0;right:0;height:min(740px,82vh);min-height:580px;overflow:hidden;pointer-events:none;z-index:0}
+.hero-art img{width:100%;height:100%;object-fit:cover;object-position:72% 46%}
+/* 底部与左侧柔和融入页面底色，绝无硬矩形裁切感 */
+.hero-art::after{content:"";position:absolute;inset:0;
+  background:
+    linear-gradient(90deg,rgba(246,249,255,.72) 0%,rgba(246,249,255,.34) 44%,rgba(246,249,255,0) 68%),
+    linear-gradient(180deg,rgba(246,249,255,.28) 0%,rgba(255,255,255,0) 22%,rgba(255,255,255,0) 64%,var(--bg) 100%)}
+@media (prefers-color-scheme: dark){
+  .hero-art img{filter:brightness(.36) saturate(1.15) contrast(1.06)}
+  .hero-art::after{
+    background:
+      linear-gradient(90deg,rgba(13,17,26,.82) 0%,rgba(13,17,26,.45) 48%,rgba(13,17,26,.15) 75%),
+      linear-gradient(180deg,rgba(13,17,26,.45) 0%,rgba(13,17,26,0) 28%,rgba(13,17,26,.25) 68%,var(--bg) 100%)}
+}
 
-.hero-copy{padding-top:8px}
-.hero-tag{display:inline-flex;align-items:center;padding:5px 11px;border-radius:6px;background:var(--brand-soft);border:1px solid var(--brand-line);color:var(--brand-text);font:600 12.5px/1.2 var(--f-sans)}
-.hero-h1{margin-top:16px;font:700 clamp(26px,2.85vw,36px)/1.25 var(--f-sans);letter-spacing:-.02em;color:var(--ink)}
-.hero-lead{margin-top:14px;font:400 15.5px/1.7 var(--f-sans);color:var(--ink-2);max-width:48ch}
-.hero-actions{margin-top:24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hero-inner{position:relative;z-index:1}
+.hero-copy{max-width:560px}
+.hero-h1{font:600 clamp(34px,4.5vw,54px)/1.16 var(--f-sans);letter-spacing:-.025em;color:var(--ink)}
+.hero-sub{margin-top:20px;font:400 clamp(15.5px,1.4vw,17.5px)/1.7 var(--f-sans);color:var(--ink-2);max-width:34rem}
+.hero-cta{margin-top:28px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.hero-proof{margin-top:28px;display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;font:400 13.5px/1.5 var(--f-sans);color:var(--ink-2)}
+.hero-proof span{display:inline-flex;align-items:baseline;gap:5px}
+.hero-proof b{font:600 14.5px/1 var(--f-sans);color:var(--ink);font-variant-numeric:tabular-nums}
 
-.ledger{margin-top:32px;padding-top:20px;border-top:1px solid var(--line-2);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.ledger-item b{display:block;font:700 clamp(20px,2vw,24px)/1.2 var(--f-sans);color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
-.ledger-item span{display:block;margin-top:4px;font:400 12.5px/1.45 var(--f-sans);color:var(--ink-3)}
+/* Floating Product Stage rising over the shoreline horizon */
+.stage-wrap{margin-top:64px;position:relative;z-index:2}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--sh-stage);overflow:hidden}
+.stage-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.stage-win{display:inline-flex;align-items:center;gap:12px}
+.win-dots{display:inline-flex;gap:6px}
+.win-dots i{width:9px;height:9px;border-radius:50%;background:var(--line-2);display:block}
+.win-url{font:400 12.5px/1 var(--f-mono);color:var(--ink-3)}
 
-/* Interactive Workbench Card */
-.bench{background:var(--card);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:var(--sh-md);overflow:hidden}
-.bench-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line);flex-wrap:wrap}
-.bench-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:var(--r-sm);background:var(--soft)}
-.bench-tab{min-height:30px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--ink-2);font:500 13px/1 var(--f-sans);white-space:nowrap;transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
-.bench-tab:hover{color:var(--ink)}
-.bench-tab[aria-pressed="true"]{background:var(--card);color:var(--brand-text);font-weight:600;box-shadow:0 1px 2px rgba(23,24,28,.08)}
-.bench-hint{font:400 12px/1 var(--f-sans);color:var(--ink-3);white-space:nowrap}
+.stage-tabs{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:var(--bg-soft)}
+.stage-tab{min-height:32px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--ink-2);font:500 13px/1 var(--f-sans);white-space:nowrap;transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.stage-tab:hover{color:var(--ink)}
+.stage-tab[aria-pressed="true"]{background:var(--card);color:var(--brand);box-shadow:0 1px 4px rgba(15,23,42,.08)}
 
-.bench-body{padding:20px 22px 22px}
-.bench-panel{display:none}
-.bench-panel.is-active{display:block}
+.stage-body{background:var(--bg-soft)}
+.stage-panel{display:none}
+.stage-panel.is-active{display:block}
 
-/* Live Interactive Quiz inside Hero Workbench */
-.q-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.q-badges{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.q-mod{display:inline-flex;align-items:center;padding:3px 9px;border-radius:5px;font:600 12px/1.2 var(--f-sans)}
-.q-mod.is-ziliao{background:var(--mod-ziliao-s);color:var(--mod-ziliao)}
-.q-mod.is-panduan{background:var(--mod-panduan-s);color:var(--mod-panduan)}
-.q-src{font:500 12.5px/1.2 var(--f-sans);color:var(--ink-3)}
-.q-next-btn{border:1px solid var(--line-2);background:var(--card);color:var(--ink-2);border-radius:6px;padding:4px 10px;font:500 12.5px/1.2 var(--f-sans)}
-.q-next-btn:hover{border-color:var(--brand);color:var(--brand-text)}
+/* Panel 1: Crisp iPad / Desktop Split-Pane Showcase */
+.stage-tablet{padding:20px 24px 24px}
+.st-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.st-pills{display:inline-flex;gap:8px;flex-wrap:wrap}
+.st-pill{padding:6px 14px;border-radius:999px;border:1px solid transparent;background:var(--card);color:var(--ink-2);font:500 13px/1 var(--f-sans);transition:color var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
+.st-pill[aria-pressed="true"]{border-color:var(--brand-line);background:var(--brand-soft);color:var(--brand)}
+.st-note{font:400 13px/1.4 var(--f-sans);color:var(--ink-3)}
+.st-frame{border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh-shot)}
+.st-frame img{width:100%;display:none}
+.st-frame img.is-active{display:block}
 
-.q-stem{font:500 15.5px/1.72 var(--f-sans);color:var(--ink);margin-bottom:14px}
-.q-opts{display:grid;gap:8px}
-.q-opt{width:100%;text-align:left;display:flex;align-items:flex-start;gap:10px;padding:10px 13px;border-radius:10px;border:1px solid var(--line-2);background:var(--card);color:var(--ink);font:400 14.5px/1.5 var(--f-sans);transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
+/* Panel 2: Spacious Live Interactive Trial Question inside the Stage */
+.stage-quiz{padding:32px 36px;background:var(--card)}
+.sq-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.95fr);gap:36px;align-items:start}
+.sq-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.sq-tag{display:inline-flex;align-items:center;gap:8px;font:500 13px/1 var(--f-sans);color:var(--ink-2)}
+.sq-dot{width:8px;height:8px;border-radius:50%}
+.sq-swap{border:0;background:var(--bg-soft);color:var(--ink-2);padding:6px 14px;border-radius:999px;font:500 12.5px/1 var(--f-sans);transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.sq-swap:hover{background:var(--brand-soft);color:var(--brand)}
+.sq-stem{font:500 16.5px/1.75 var(--f-sans);color:var(--ink);margin-bottom:18px}
+.sq-opts{display:grid;gap:10px}
+.q-opt{width:100%;text-align:left;display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg-soft);color:var(--ink);font:400 14.5px/1.55 var(--f-sans);transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
 .q-opt:hover:not(:disabled){border-color:var(--brand);background:var(--brand-soft)}
 .q-opt:disabled{cursor:default}
-.q-opt-k{width:22px;height:22px;border-radius:6px;border:1px solid var(--line-2);background:var(--bg);color:var(--ink-2);font:600 12.5px/20px var(--f-sans);text-align:center;flex-shrink:0;margin-top:1px}
-.q-opt.is-right{border-color:var(--ok);background:var(--ok-soft);color:var(--ink)}
-.q-opt.is-right .q-opt-k{border-color:var(--ok);background:var(--ok);color:#fff}
-.q-opt.is-wrong{border-color:var(--bad);background:var(--bad-soft);color:var(--ink)}
-.q-opt.is-wrong .q-opt-k{border-color:var(--bad);background:var(--bad);color:#fff}
+.q-opt-k{width:24px;height:24px;border-radius:999px;background:var(--card);color:var(--ink-2);font:600 12.5px/24px var(--f-sans);text-align:center;flex-shrink:0}
+.q-opt.is-right{border-color:var(--ok);background:var(--ok-soft)}
+.q-opt.is-right .q-opt-k{background:var(--ok);color:#fff}
+.q-opt.is-wrong{border-color:var(--bad);background:var(--bad-soft)}
+.q-opt.is-wrong .q-opt-k{background:var(--bad);color:#fff}
 
-.q-foot{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink-3)}
-.q-exp{margin-top:14px;padding:14px 16px;border-radius:10px;border:1px solid var(--brand-line);background:var(--brand-soft)}
-.q-exp[hidden]{display:none}
-.q-exp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.q-verdict{font:600 13.5px/1.3 var(--f-sans)}
-.q-verdict.is-ok{color:var(--ok-strong)}
-.q-verdict.is-bad{color:var(--bad-strong)}
-.q-exp-list{list-style:none;padding:0;display:grid;gap:6px;font:400 13.5px/1.58 var(--f-sans);color:var(--ink-2)}
+.sq-side{padding:24px;border-radius:16px;background:var(--bg-soft)}
+.sq-side-empty h3{font:600 16px/1.4 var(--f-sans);color:var(--ink)}
+.sq-side-empty p{margin-top:8px;font:400 14px/1.7 var(--f-sans);color:var(--ink-2)}
+.sq-keys{margin-top:16px;display:flex;align-items:center;gap:6px;font:400 12.5px/1 var(--f-sans);color:var(--ink-3)}
+.kbd{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;background:var(--card);border:1px solid var(--line-2);font:500 12px/1 var(--f-mono);color:var(--ink-2)}
+.sq-exp[hidden]{display:none}
+.q-verdict{font:600 15px/1.3 var(--f-sans);margin-bottom:12px}
+.q-verdict.is-ok{color:var(--ok)}
+.q-verdict.is-bad{color:var(--bad)}
+.q-exp-list{list-style:none;padding:0;display:grid;gap:8px;font:400 13.5px/1.6 var(--f-sans);color:var(--ink-2)}
 .q-exp-list b{color:var(--ink);font-weight:600;margin-right:6px}
-.q-exp-act{margin-top:12px;padding-top:10px;border-top:1px solid var(--brand-line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sq-exp-act{margin-top:18px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 
-/* Real App Preview Tabs inside Workbench */
-.pv-sub{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-.pv-pills{display:inline-flex;gap:6px}
-.pv-pill{padding:4px 10px;border-radius:6px;border:1px solid var(--line-2);background:var(--bg);color:var(--ink-2);font:500 12.5px/1.2 var(--f-sans)}
-.pv-pill[aria-pressed="true"]{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-text);font-weight:600}
-.pv-cap{font-size:12.5px;color:var(--ink-3)}
-.pv-frame{border-radius:10px;border:1px solid var(--line);overflow:hidden;background:var(--bg)}
-.pv-frame img{width:100%;display:none}
-.pv-frame img.is-active{display:block}
-.pv-phones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.pv-phone-card{border-radius:10px;border:1px solid var(--line);overflow:hidden;background:var(--bg)}
-.pv-phone-card img{width:100%;aspect-ratio:9/16;object-fit:cover;object-position:top}
-.pv-phone-cap{padding:8px 10px;font-size:12.5px;color:var(--ink-2);background:var(--card);border-top:1px solid var(--line)}
+/* Panel 3: Clean 3-up Android Native App Gallery */
+.stage-phone{padding:28px 28px 32px}
+.sp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.sp-item{display:flex;flex-direction:column;gap:10px}
+.sp-shot{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh-shot)}
+.sp-shot img{width:100%;aspect-ratio:9/16;object-fit:cover;object-position:top}
+.sp-item span{font:500 13px/1.4 var(--f-sans);color:var(--ink-2);text-align:center}
 
-@media (max-width:960px){
-  .hero{padding:28px 0 40px}
-  .hero-grid{grid-template-columns:1fr;gap:28px}
-  .hero-copy{padding-top:0}
-  .bench-hint{display:none}
+@media (max-width:920px){
+  .hero{padding:calc(var(--nav-h) + 44px) 0 36px}
+  .hero-art{height:520px;min-height:460px}
+  .stage-wrap{margin-top:40px}
+  .sq-grid{grid-template-columns:1fr;gap:20px}
+  .stage-quiz{padding:20px}
+}
+@media (max-width:640px){
+  .hero-art::after{
+    background:linear-gradient(180deg,rgba(246,249,255,.84) 0%,rgba(246,249,255,.68) 44%,rgba(246,249,255,.15) 68%,var(--bg) 100%)}
+  .stage-bar{padding:10px 14px}
+  .stage-win{display:none}
+  .stage-tabs{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
+  .stage-tab{padding:0 8px;font-size:12.5px}
+  .stage-tablet{padding:14px}
+  .stage-phone{padding:16px}
+  .sp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .sp-item:last-child{display:none}
+}
+@media (max-width:640px) and (prefers-color-scheme: dark){
+  .hero-art::after{
+    background:linear-gradient(180deg,rgba(13,17,26,.88) 0%,rgba(13,17,26,.72) 48%,rgba(13,17,26,.25) 72%,var(--bg) 100%)}
+}
+
+/* ---------- Airy Sections (No Boxy Gray Borders!) ---------- */
+.sec{padding:96px 0}
+.sec-soft{background:var(--bg-soft)}
+.sec-hd{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:48px}
+.sec-title{font:600 clamp(26px,3vw,36px)/1.22 var(--f-sans);letter-spacing:-.02em;color:var(--ink)}
+.sec-sub{margin-top:12px;font:400 16px/1.68 var(--f-sans);color:var(--ink-2);max-width:44rem}
+.sec-link{font:500 14.5px/1 var(--f-sans);color:var(--brand);white-space:nowrap}
+@media (max-width:768px){
+  .sec{padding:64px 0}
+  .sec-hd{margin-bottom:32px}
+}
+
+/* ---------- Section 2: Clean Hairline Subject Directory (Zero Bootstrap Boxes) ---------- */
+.bank-list{border-top:1px solid var(--line)}
+.bank-row{display:grid;grid-template-columns:180px 140px 1fr auto;gap:20px;align-items:center;padding:20px 12px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;transition:background var(--dur-fast) var(--ease)}
+.bank-row:hover{background:var(--bg-soft);text-decoration:none}
+.bank-name{display:inline-flex;align-items:center;gap:10px;font:600 16px/1.2 var(--f-sans);color:var(--ink)}
+.bank-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.bank-cnt{font:500 15px/1 var(--f-mono);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.bank-topics{font:400 14px/1.5 var(--f-sans);color:var(--ink-3)}
+.bank-go{font:500 13.5px/1 var(--f-sans);color:var(--brand);opacity:.85}
+.bank-row:hover .bank-go{opacity:1}
+
+.quick-tiles{margin-top:32px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.qtile{padding:24px 28px;border-radius:18px;background:var(--bg-soft);color:var(--ink);text-decoration:none;display:flex;flex-direction:column;gap:8px;transition:background var(--dur-fast) var(--ease)}
+.qtile:hover{background:var(--bg-studio);text-decoration:none}
+.qtile-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.qtile-top b{font:600 16.5px/1.3 var(--f-sans);color:var(--ink)}
+.qtile-top span{font:500 13px/1 var(--f-mono);color:var(--brand)}
+.qtile p{font:400 14px/1.6 var(--f-sans);color:var(--ink-2)}
+
+@media (max-width:860px){
+  .bank-row{grid-template-columns:1fr auto;gap:6px 12px;padding:16px 4px}
+  .bank-topics{grid-column:1 / -1}
+  .bank-go{display:none}
+  .quick-tiles{grid-template-columns:1fr;gap:12px}
+}
+
+/* ---------- Section 3: Open Editorial Product Stories (No Heavy Wrapper Cards) ---------- */
+.stories{display:grid;gap:96px}
+.story{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:56px;align-items:center}
+.story--flip .story-media{order:1}
+.story--flip .story-copy{order:2}
+.story-copy h3{font:600 clamp(22px,2.4vw,30px)/1.3 var(--f-sans);letter-spacing:-.018em;color:var(--ink);text-wrap:balance}
+.story-copy > p{margin-top:14px;font:400 15.5px/1.75 var(--f-sans);color:var(--ink-2)}
+
+/* True 6-step sequence: quiet typographic grid with top hairlines (NO nested boxes) */
+.steps6{list-style:none;padding:0;margin-top:28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px}
+.steps6 li{padding-top:14px;border-top:1px solid var(--line)}
+.s6-num{font:500 12px/1 var(--f-mono);color:var(--brand)}
+.steps6 b{display:block;margin-top:6px;font:600 15px/1.3 var(--f-sans);color:var(--ink)}
+.steps6 span{display:block;margin-top:4px;font:400 13.5px/1.55 var(--f-sans);color:var(--ink-3)}
+
+.story-pts{list-style:none;padding:0;margin-top:24px;display:grid;gap:14px}
+.story-pts li{padding-top:14px;border-top:1px solid var(--line);font:400 14.5px/1.65 var(--f-sans);color:var(--ink-2)}
+.story-pts b{color:var(--ink);font-weight:600;margin-right:6px}
+
+/* Studio-padded showcase canvas */
+.studio{padding:28px;border-radius:22px;background:var(--bg-studio)}
+.studio-single{border-radius:14px;overflow:hidden;box-shadow:var(--sh-shot);background:var(--card)}
+.studio-single img{width:100%}
+.studio-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.studio-pair .studio-shot{border-radius:14px;overflow:hidden;box-shadow:var(--sh-shot);background:var(--card)}
+.studio-pair .studio-shot img{width:100%;aspect-ratio:9/15.5;object-fit:cover;object-position:top}
+.studio-cap{margin-top:14px;font:400 13px/1.5 var(--f-sans);color:var(--ink-3);text-align:center}
+
+@media (max-width:920px){
+  .stories{gap:64px}
+  .story{grid-template-columns:1fr;gap:28px}
+  .story--flip .story-media,.story--flip .story-copy{order:initial}
+  .studio{padding:18px}
 }
 @media (max-width:520px){
-  .ledger{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-  .bench-tabs{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  .bench-tab{padding:0 6px;font-size:12.5px}
-  .bench-body{padding:16px}
-  .pv-phones{gap:10px}
+  .steps6{grid-template-columns:1fr;gap:14px}
 }
 
-/* ---------- Shared Section Layout ---------- */
-.sec{padding:64px 0}
-.sec-white{background:var(--card);border-bottom:1px solid var(--line)}
-.sec-paper{background:var(--bg);border-bottom:1px solid var(--line)}
-.sec-hd{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:28px}
-.sec-title{font:700 clamp(22px,2.4vw,28px)/1.28 var(--f-sans);letter-spacing:-.015em;color:var(--ink)}
-.sec-sub{margin-top:6px;font:400 14.5px/1.6 var(--f-sans);color:var(--ink-3);max-width:58ch}
-.sec-more{font:600 14px/1 var(--f-sans);color:var(--brand-text);white-space:nowrap}
-@media (max-width:768px){ .sec{padding:44px 0} }
-
-/* ---------- Section 2: Direct Subject & Bank Directory ---------- */
-.mod-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
-.mod-card{display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--bg);color:var(--ink);text-decoration:none;transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
-.mod-card:hover{border-color:var(--brand);background:var(--card);text-decoration:none}
-.mod-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.mod-name{display:inline-flex;align-items:center;gap:8px;font:600 15px/1.2 var(--f-sans);color:var(--ink)}
-.mod-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
-.mod-cnt{font:600 13px/1 var(--f-sans);color:var(--ink-3);font-variant-numeric:tabular-nums}
-.mod-topics{font:400 12.5px/1.55 var(--f-sans);color:var(--ink-3)}
-@media (max-width:1024px){ .mod-grid{grid-template-columns:repeat(3,minmax(0,1fr))} }
-@media (max-width:600px){ .mod-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
-
-.dir-row{margin-top:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.dir-card{display:flex;flex-direction:column;justify-content:space-between;gap:8px;padding:16px 18px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;transition:border-color var(--dur-fast) var(--ease)}
-.dir-card:hover{border-color:var(--brand);text-decoration:none}
-.dir-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.dir-head b{font:600 15px/1.3 var(--f-sans);color:var(--ink)}
-.dir-tag{font:600 12px/1 var(--f-sans);color:var(--brand-text);background:var(--brand-soft);padding:4px 8px;border-radius:5px;white-space:nowrap}
-.dir-card p{font:400 13.5px/1.55 var(--f-sans);color:var(--ink-3)}
-@media (max-width:860px){ .dir-row{grid-template-columns:1fr} }
-
-/* ---------- Section 3: 3-Row Real Product Walkthrough ---------- */
-.walk-list{display:grid;gap:24px}
-.walk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:32px;align-items:center;padding:28px;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--card)}
-.walk--flip .walk-media{order:1}
-.walk--flip .walk-copy{order:2}
-.walk-copy h3{font:700 21px/1.3 var(--f-sans);color:var(--ink)}
-.walk-copy > p{margin-top:10px;font:400 14.5px/1.7 var(--f-sans);color:var(--ink-2)}
-.walk-points{list-style:none;padding:0;margin-top:18px;display:grid;gap:10px}
-.walk-points li{display:flex;align-items:flex-start;gap:10px;font:400 14px/1.6 var(--f-sans);color:var(--ink-2)}
-.walk-points li b{color:var(--ink);font-weight:600}
-.wp-dot{width:6px;height:6px;border-radius:50%;background:var(--brand);margin-top:9px;flex-shrink:0}
-
-/* True numbered sequence for 花生十三 6-step method */
-.steps6{list-style:none;padding:0;margin-top:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.steps6 li{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:var(--r-sm);background:var(--bg);border:1px solid var(--line)}
-.s6-n{width:20px;height:20px;border-radius:5px;background:var(--brand-soft);color:var(--brand-text);font:700 12px/20px var(--f-mono);text-align:center;flex-shrink:0;margin-top:1px}
-.steps6 b{display:block;font:600 13.5px/1.3 var(--f-sans);color:var(--ink)}
-.steps6 span{display:block;margin-top:2px;font:400 12.5px/1.45 var(--f-sans);color:var(--ink-3)}
-
-.shot-box{border-radius:var(--r-md);border:1px solid var(--line);background:var(--bg);overflow:hidden;box-shadow:var(--sh-sm)}
-.shot-box img{width:100%}
-.shot-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.shot-pair .shot-box img{aspect-ratio:9/15;object-fit:cover;object-position:top}
-.shot-cap{padding:9px 12px;font-size:12.5px;color:var(--ink-3);background:var(--card);border-top:1px solid var(--line)}
-
-@media (max-width:900px){
-  .walk{grid-template-columns:1fr;gap:20px;padding:20px}
-  .walk--flip .walk-media,.walk--flip .walk-copy{order:initial}
-}
-@media (max-width:520px){
-  .steps6{grid-template-columns:1fr}
-}
-
-/* ---------- Section 4: Unified Multi-Device Practical Guide ---------- */
-.dev-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.dev-card{display:flex;flex-direction:column;justify-content:space-between;padding:24px;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--bg)}
-.dev-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
-.dev-top h3{font:700 18px/1.3 var(--f-sans);color:var(--ink)}
-.dev-badge{padding:3px 8px;border-radius:5px;font:600 12px/1.2 var(--f-sans);background:var(--card);border:1px solid var(--line-2);color:var(--ink-2);white-space:nowrap}
-.dev-badge.is-live{background:var(--ok-soft);border-color:var(--ok-line);color:var(--ok-strong)}
-.dev-card > div > p{font:400 14px/1.65 var(--f-sans);color:var(--ink-2)}
-.dev-ul{list-style:none;padding:0;margin:14px 0 20px;display:grid;gap:7px;font:400 13.5px/1.5 var(--f-sans);color:var(--ink-3)}
-.dev-ul li{padding-left:14px;position:relative}
-.dev-ul li::before{content:"";position:absolute;left:0;top:8px;width:5px;height:5px;border-radius:50%;background:var(--line-2)}
-.dev-note{margin-top:16px;padding:13px 16px;border-radius:var(--r-md);background:var(--brand-soft);border:1px solid var(--brand-line);font:400 13.5px/1.6 var(--f-sans);color:var(--ink-2)}
-.dev-note b{color:var(--ink)}
+/* ---------- Section 4: Borderless Soft Multi-Device Panels ---------- */
+.dev-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.dev-panel{padding:32px 28px;border-radius:20px;background:var(--bg-soft);display:flex;flex-direction:column;justify-content:space-between;gap:24px}
+.dev-ico{width:36px;height:36px;border-radius:10px;background:var(--card);color:var(--brand);display:inline-flex;align-items:center;justify-content:center;margin-bottom:18px}
+.dev-ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.dev-panel h3{font:600 19px/1.3 var(--f-sans);color:var(--ink)}
+.dev-panel > div > p{margin-top:10px;font:400 14.5px/1.68 var(--f-sans);color:var(--ink-2)}
+.dev-list{list-style:none;padding:0;margin-top:16px;display:grid;gap:8px;font:400 13.5px/1.55 var(--f-sans);color:var(--ink-3)}
+.dev-list li{padding-left:14px;position:relative}
+.dev-list li::before{content:"";position:absolute;left:0;top:9px;width:4px;height:4px;border-radius:50%;background:var(--brand)}
+.dev-foot{margin-top:28px;font:400 14px/1.7 var(--f-sans);color:var(--ink-3);max-width:56rem}
+.dev-foot b{color:var(--ink);font-weight:500}
 @media (max-width:860px){ .dev-grid{grid-template-columns:1fr} }
 
-/* ---------- Section 5: FAQ + Feedback ---------- */
-.faq-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);gap:32px;align-items:start}
+/* ---------- Section 5: FAQ & Quiet Feedback ---------- */
+.faq-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);gap:48px;align-items:start}
 .faq-list{border-top:1px solid var(--line)}
 .faq-list details{border-bottom:1px solid var(--line)}
-.faq-list summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 0;font:600 15px/1.45 var(--f-sans);color:var(--ink)}
+.faq-list summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;font:500 15.5px/1.45 var(--f-sans);color:var(--ink)}
 .faq-list summary::-webkit-details-marker{display:none}
-.faq-list summary::after{content:"+";font:400 20px/1 var(--f-sans);color:var(--ink-3);flex-shrink:0;transition:transform var(--dur-fast) var(--ease)}
-.faq-list details[open] summary::after{transform:rotate(45deg);color:var(--brand-text)}
-.faq-list details p{padding:0 0 16px;font:400 14px/1.7 var(--f-sans);color:var(--ink-2)}
+.faq-list summary::after{content:"+";font:300 22px/1 var(--f-sans);color:var(--ink-3);flex-shrink:0;transition:transform var(--dur-fast) var(--ease)}
+.faq-list details[open] summary::after{transform:rotate(45deg);color:var(--brand)}
+.faq-list details p{padding:0 0 18px;font:400 14.5px/1.75 var(--f-sans);color:var(--ink-2)}
 
-.fb-card{padding:24px;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--card)}
-.fb-card h3{font:700 17px/1.3 var(--f-sans);color:var(--ink)}
-.fb-card > p{margin-top:6px;font:400 13.5px/1.6 var(--f-sans);color:var(--ink-3)}
-.fb-card form{margin-top:16px;display:grid;gap:10px}
-.field{width:100%;padding:11px 13px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--bg);color:var(--ink);font:400 14px/1.55 var(--f-sans);outline:none;transition:border-color var(--dur-fast) var(--ease)}
+.fb-panel{padding:32px 28px;border-radius:20px;background:var(--card)}
+.fb-panel h3{font:600 18px/1.3 var(--f-sans);color:var(--ink)}
+.fb-panel > p{margin-top:8px;font:400 14px/1.65 var(--f-sans);color:var(--ink-3)}
+.fb-panel form{margin-top:20px;display:grid;gap:12px}
+.field{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg-soft);color:var(--ink);font:400 14px/1.55 var(--f-sans);outline:none;transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
 .field:focus{border-color:var(--brand);background:var(--card)}
-.field::placeholder{color:var(--ink-4)}
+.field::placeholder{color:var(--ink-3)}
 .field[aria-invalid="true"]{border-color:var(--bad)}
-textarea.field{min-height:96px;resize:vertical}
+textarea.field{min-height:104px;resize:vertical}
 .fb-row{display:grid;grid-template-columns:1fr auto;gap:10px}
 .fb-msg{min-height:18px;font-size:13px;color:var(--ink-3)}
-.fb-msg.ok{color:var(--ok-strong)}
-.fb-msg.err{color:var(--bad-strong)}
-@media (max-width:860px){ .faq-grid{grid-template-columns:1fr} }
+.fb-msg.ok{color:var(--ok)}
+.fb-msg.err{color:var(--bad)}
+@media (max-width:860px){ .faq-grid{grid-template-columns:1fr;gap:36px} }
 @media (max-width:480px){ .fb-row{grid-template-columns:1fr} }
 
-/* ---------- Compact Daylight Closing Strip ---------- */
-.close-wrap{padding:44px 0 0}
-.close-box{padding:28px 32px;border-radius:var(--r-lg);background:var(--brand-soft);border:1px solid var(--brand-line);display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
-.close-box h2{font:700 clamp(20px,2.2vw,24px)/1.3 var(--f-sans);color:var(--ink)}
-.close-box p{margin-top:6px;font:400 14.5px/1.6 var(--f-sans);color:var(--ink-2)}
-.close-acts{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-@media (max-width:640px){ .close-box{padding:22px 20px} }
+/* ---------- Luminous Shore-Tint Closing Band ---------- */
+.closing{padding:88px 0;text-align:center;
+  background:radial-gradient(64% 110% at 50% 100%,var(--brand-soft) 0%,var(--bg) 76%)}
+.closing h2{font:600 clamp(28px,3.6vw,42px)/1.18 var(--f-sans);letter-spacing:-.022em;color:var(--ink)}
+.closing p{margin:14px auto 0;font:400 16px/1.7 var(--f-sans);color:var(--ink-2);max-width:34rem}
+.closing-cta{margin-top:28px;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap}
 
-/* ---------- Footer ---------- */
-.ftr{padding:44px 0 36px;background:var(--bg);font:400 12.5px/1.6 var(--f-sans);color:var(--ink-3)}
-.ftr-note{padding-bottom:18px;border-bottom:1px solid var(--line);color:var(--ink-3)}
-.ftr-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;padding:24px 0;border-bottom:1px solid var(--line)}
+/* ---------- Clean Minimal Footer ---------- */
+.ftr{padding:48px 0 40px;background:var(--bg);border-top:1px solid var(--line);font:400 13px/1.6 var(--f-sans);color:var(--ink-3)}
+.ftr-note{padding-bottom:20px;border-bottom:1px solid var(--line)}
+.ftr-cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;padding:28px 0;border-bottom:1px solid var(--line)}
 .fcol{display:flex;flex-direction:column;gap:8px;min-width:0}
-.fcol b{font:600 12.5px/1.4 var(--f-sans);color:var(--ink);margin-bottom:2px}
+.fcol b{font:600 13px/1.4 var(--f-sans);color:var(--ink);margin-bottom:2px}
 .fcol a{color:var(--ink-2)}
-.fcol a:hover{color:var(--brand-text);text-decoration:underline}
+.fcol a:hover{color:var(--brand);text-decoration:underline}
 .ftr-friends{padding:16px 0;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:8px 18px;flex-wrap:wrap}
-.ftr-friends b{font:600 12.5px/1.4 var(--f-sans);color:var(--ink);flex-shrink:0}
+.ftr-friends b{font:600 13px/1.4 var(--f-sans);color:var(--ink);flex-shrink:0}
 .ftr-friends-list{display:flex;align-items:baseline;gap:6px 20px;flex-wrap:wrap;min-width:0}
 .ftr-friend{color:var(--ink-3)}
 .ftr-friend a{color:var(--ink-2);font-weight:500}
-.ftr-friend a:hover{color:var(--brand-text);text-decoration:underline}
-.ftr-btm{padding-top:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:var(--ink-3)}
-.ftr-links{display:flex;gap:14px;flex-wrap:wrap}
+.ftr-friend a:hover{color:var(--brand);text-decoration:underline}
+.ftr-btm{padding-top:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ftr-links{display:flex;gap:16px;flex-wrap:wrap}
 .ftr-links a{color:var(--ink-2)}
 @media (max-width:734px){
   .ftr-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 16px}
@@ -517,13 +536,13 @@ textarea.field{min-height:96px;resize:vertical}
   *,*::before,*::after{transition-duration:.01ms!important}
 }
 </style>
-<noscript><style>.bench-hint{display:none!important}</style></noscript>
+<noscript><style>.sq-keys{display:none!important}</style></noscript>
 </head>
 <body>
 
 <a class="skip" href="#main">跳到正文</a>
 
-<header class="nav">
+<header class="nav" id="siteNav">
   <div class="nav-in">
     <a class="brand" href="#top" aria-label="答岸 首页">
       <span class="brand-mark" aria-hidden="true">
@@ -537,12 +556,12 @@ textarea.field{min-height:96px;resize:vertical}
     <nav class="nav-links" aria-label="主导航">
       <a href="/tiku/">公开题库</a>
       <a href="/tiku/papers/">历年真题</a>
-      <a href="#workflow">刷题与方法</a>
+      <a href="#workflow">刷题闭环</a>
       <a href="#devices">多端使用</a>
       <a href="#faq">常见问题</a>
     </nav>
     <div class="nav-act">
-      <a class="btn btn-primary nav-cta" href="/app/">打开网页版刷题</a>
+      <a class="btn btn-primary nav-cta" href="/app/">打开网页版</a>
       <button class="menu-btn" id="menuBtn" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="navDrawer">
         <span></span><span></span>
       </button>
@@ -553,110 +572,118 @@ textarea.field{min-height:96px;resize:vertical}
 <div class="drawer" id="navDrawer" data-open="false" aria-label="移动导航">
   <a href="/tiku/">公开题库</a>
   <a href="/tiku/papers/">历年真题</a>
-  <a href="#workflow">刷题与方法</a>
+  <a href="#workflow">刷题闭环</a>
   <a href="#devices">多端使用</a>
   <a href="#faq">常见问题</a>
 </div>
 
 <main id="main">
 
-<!-- 1. Hero: Daylight Study Desk + Live Interactive Question Workbench -->
+<!-- 1. Hero: Sunlit Coastal Bay Scene + Floating Real Product Stage -->
 <section class="hero" id="top">
-  <div class="wrap hero-grid">
+  <div class="hero-art" aria-hidden="true">
+    <img src="/lp-assets/hero-shore.webp" width="1376" height="768" fetchpriority="high" decoding="async" alt="">
+  </div>
+
+  <div class="wrap hero-inner">
     <div class="hero-copy">
-      <span class="hero-tag">国考 / 省考 / 选调 / 事业单位免费题库</span>
-      <h1 class="hero-h1">16万+ 行测真题与错题本，<br>在电脑、平板和手机随时刷</h1>
-      <p class="hero-lead">打开网页免注册就能刷。支持电脑与 iPad 宽屏双栏看材料、花生十三六步法讲解、错题按遗忘曲线安排复习，并可一键导出试卷 PDF 打印或平板批注。</p>
-      <div class="hero-actions">
+      <h1 class="hero-h1">免费公考全端题库，<br>陪你稳稳答到岸</h1>
+      <p class="hero-sub">面向国考、省考、选调与事业单位。16万+ 行测题、600+ 套历年真题卷、花生十三六步法讲解与防遗忘错题本，在电脑、iPad 平板与手机上免注册随时开刷。</p>
+      <div class="hero-cta">
         <a class="btn btn-primary" href="/app/">立即免注册开刷</a>
-        <a class="btn btn-secondary" href="/tiku/">逛公开题库</a>
+        <a class="btn btn-surface" href="/tiku/">浏览公开题库</a>
       </div>
-      <div class="ledger" aria-label="答岸题库规模">
-        <div class="ledger-item">
-          <b class="num">165,330</b>
-          <span>道在架行测题（含 2.3万+ 历年真题）</span>
-        </div>
-        <div class="ledger-item">
-          <b class="num">609 套</b>
-          <span>2012–2026 国考省考与模考整卷</span>
-        </div>
-        <div class="ledger-item">
-          <b class="num">158 个</b>
-          <span>三级考点与花生十三六步法讲解</span>
-        </div>
+      <div class="hero-proof" aria-label="答岸题库规模">
+        <span><b class="num">165,330</b> 道行测真题与题库</span>
+        <span><b class="num">609</b> 套历年真题整卷</span>
+        <span>电脑 / iPad / Android 全端同步</span>
       </div>
     </div>
 
-    <!-- Signature Product Moment: Interactive Workbench -->
-    <div class="bench" aria-label="答岸在线刷题工作台体验">
-      <div class="bench-bar">
-        <div class="bench-tabs" id="stageSwitch" role="group" aria-label="切换体验模式">
-          <button class="bench-tab" type="button" data-target="quiz" aria-pressed="true">试练一题</button>
-          <button class="bench-tab" type="button" data-target="tablet" aria-pressed="false">iPad 双栏</button>
-          <button class="bench-tab" type="button" data-target="phone" aria-pressed="false">手机 App</button>
-        </div>
-        <span class="bench-hint" id="benchHint">点击选项或按 A–D 试答</span>
-      </div>
-
-      <div class="bench-body">
-        <!-- Tab 1: Interactive Question -->
-        <div class="bench-panel is-active" data-panel="quiz">
-          <div class="q-meta">
-            <div class="q-badges">
-              <span class="q-mod is-ziliao" id="demoMod">资料分析</span>
-              <span class="q-src" id="demoSrc">高频真题模型 · 基期量 / 截位直除</span>
-            </div>
-            <button class="q-next-btn" id="demoSwap" type="button">换一道判断推理题</button>
+    <!-- Floating Product Window Rising Out of the Horizon -->
+    <div class="stage-wrap">
+      <div class="stage" aria-label="答岸多端界面与在线试练预览">
+        <div class="stage-bar">
+          <div class="stage-win" aria-hidden="true">
+            <span class="win-dots"><i></i><i></i><i></i></span>
+            <span class="win-url">kaogong.zalize.com/app/</span>
           </div>
-          <p class="q-stem" id="demoStem">2024 年全国某新兴产业实现营业收入 8,426 亿元，同比增长 12.4%。则 2023 年该产业营业收入约为多少亿元？</p>
-          <div class="q-opts" id="demoOpts" role="group" aria-label="试题选项">
-            <button class="q-opt" type="button" data-idx="0"><span class="q-opt-k">A</span><span>7,380 亿元</span></button>
-            <button class="q-opt" type="button" data-idx="1"><span class="q-opt-k">B</span><span>7,496 亿元</span></button>
-            <button class="q-opt" type="button" data-idx="2"><span class="q-opt-k">C</span><span>7,612 亿元</span></button>
-            <button class="q-opt" type="button" data-idx="3"><span class="q-opt-k">D</span><span>7,820 亿元</span></button>
-          </div>
-          <div class="q-exp" id="demoExp" hidden aria-live="polite">
-            <div class="q-exp-head">
-              <span class="q-verdict" id="demoVerdict"></span>
-              <span class="q-src">花生十三六步法速解</span>
-            </div>
-            <ul class="q-exp-list" id="demoSteps"></ul>
-            <div class="q-exp-act">
-              <a class="btn btn-primary btn-sm" href="/app/">去答岸继续刷同类题</a>
-              <button class="btn btn-secondary btn-sm" id="demoNextBtn" type="button">再试一道题</button>
-            </div>
-          </div>
-          <div class="q-foot" id="demoFoot">
-            <span>选中任意选项，立即展开六步法讲解与避坑提示</span>
-            <a href="/tiku/ziliao/">浏览 14,056 道资料分析</a>
+          <div class="stage-tabs" id="stageSwitch" role="group" aria-label="切换产品视图">
+            <button class="stage-tab" type="button" data-target="tablet" aria-pressed="true">iPad / 电脑双栏</button>
+            <button class="stage-tab" type="button" data-target="quiz" aria-pressed="false">现场试练一题</button>
+            <button class="stage-tab" type="button" data-target="phone" aria-pressed="false">手机原生 App</button>
           </div>
         </div>
 
-        <!-- Tab 2: Tablet / PC Split-Pane Real Screenshots -->
-        <div class="bench-panel" data-panel="tablet">
-          <div class="pv-sub">
-            <div class="pv-pills" id="tabletPills" role="group" aria-label="切换宽屏视图">
-              <button class="pv-pill" type="button" data-shot="stats" aria-pressed="true">数据统计与专注栏</button>
-              <button class="pv-pill" type="button" data-shot="book" aria-pressed="false">错题本与 4 周趋势</button>
+        <div class="stage-body">
+          <!-- Tab 1 (Default): Crisp Wide iPad / Desktop Split-Pane Product View -->
+          <div class="stage-panel stage-tablet is-active" data-panel="tablet">
+            <div class="st-head">
+              <div class="st-pills" id="tabletPills" role="group" aria-label="切换双栏页面">
+                <button class="st-pill" type="button" data-shot="stats" aria-pressed="true">能力雷达与专注栏</button>
+                <button class="st-pill" type="button" data-shot="book" aria-pressed="false">双栏错题本与 PDF 导出</button>
+              </div>
+              <span class="st-note">电脑与平板 ≥900px 屏幕自动展开双栏布局</span>
             </div>
-            <span class="pv-cap">≥900px 屏幕自动启用双栏</span>
+            <div class="st-frame" id="tabletShots">
+              <img class="is-active" data-shot="stats" src="/lp-assets/ipad-stats.png" width="1170" height="731" decoding="async" alt="答岸 iPad 与电脑宽屏双栏界面：能力雷达、学习热力图与成就勋章">
+              <img data-shot="book" src="/lp-assets/ipad-book.png" width="1170" height="731" loading="lazy" decoding="async" alt="答岸 iPad 与电脑双栏错题本：按模块筛选、PDF 导出与复盘趋势">
+            </div>
           </div>
-          <div class="pv-frame" id="tabletShots">
-            <img class="is-active" data-shot="stats" src="/lp-assets/ipad-stats.png" width="1170" height="731" loading="lazy" decoding="async" alt="答岸 iPad 与电脑宽屏双栏界面：能力雷达、学习热力图与成就勋章">
-            <img data-shot="book" src="/lp-assets/ipad-book.png" width="1170" height="731" loading="lazy" decoding="async" alt="答岸 iPad 与电脑双栏错题本：按模块筛选、PDF 导出与复盘趋势">
-          </div>
-        </div>
 
-        <!-- Tab 3: Android Native App Real Screenshots -->
-        <div class="bench-panel" data-panel="phone">
-          <div class="pv-phones">
-            <div class="pv-phone-card">
-              <img src="/lp-assets/app-ziliao.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸 Android 原生 App 资料分析刷题界面">
-              <div class="pv-phone-cap">资料分析刷题与一键查看解析</div>
+          <!-- Tab 2: Live Interactive Real Exam Question -->
+          <div class="stage-panel stage-quiz" data-panel="quiz">
+            <div class="sq-grid">
+              <div>
+                <div class="sq-top">
+                  <span class="sq-tag"><span class="sq-dot" id="demoDot" style="background:var(--mod-ziliao)"></span><span id="demoMod">资料分析</span> · <span id="demoSrc">基期量 / 截位直除</span></span>
+                  <button class="sq-swap" id="demoSwap" type="button">换一道判断推理题</button>
+                </div>
+                <p class="sq-stem" id="demoStem">2024 年全国某新兴产业实现营业收入 8,426 亿元，同比增长 12.4%。则 2023 年该产业营业收入约为多少亿元？</p>
+                <div class="sq-opts" id="demoOpts" role="group" aria-label="试题选项">
+                  <button class="q-opt" type="button" data-idx="0"><span class="q-opt-k">A</span><span>7,380 亿元</span></button>
+                  <button class="q-opt" type="button" data-idx="1"><span class="q-opt-k">B</span><span>7,496 亿元</span></button>
+                  <button class="q-opt" type="button" data-idx="2"><span class="q-opt-k">C</span><span>7,612 亿元</span></button>
+                  <button class="q-opt" type="button" data-idx="3"><span class="q-opt-k">D</span><span>7,820 亿元</span></button>
+                </div>
+              </div>
+              <div class="sq-side">
+                <div class="sq-side-empty" id="demoFoot">
+                  <h3>选中选项，立即查看六步法速解</h3>
+                  <p>答岸会把每道题拆成「判答案、点方法、拆步骤、防陷阱、给迁移、练同类」，帮你记下真正能在考场复用的解题动作。</p>
+                  <div class="sq-keys">
+                    <span>键盘支持</span>
+                    <span class="kbd">A</span><span class="kbd">B</span><span class="kbd">C</span><span class="kbd">D</span>
+                    <span>直接作答</span>
+                  </div>
+                </div>
+                <div class="sq-exp" id="demoExp" hidden aria-live="polite">
+                  <div class="q-verdict" id="demoVerdict"></div>
+                  <ul class="q-exp-list" id="demoSteps"></ul>
+                  <div class="sq-exp-act">
+                    <a class="btn btn-primary btn-sm" href="/app/">去答岸继续刷同类题</a>
+                    <button class="btn btn-surface btn-sm" id="demoNextBtn" type="button">再试一题</button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="pv-phone-card">
-              <img src="/lp-assets/app-exam-list.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸 Android 原生 App 609 套真题卷库界面">
-              <div class="pv-phone-cap">609 套历年真题与迷你模考入口</div>
+          </div>
+
+          <!-- Tab 3: Android Native App Real Screens -->
+          <div class="stage-panel stage-phone" data-panel="phone">
+            <div class="sp-grid">
+              <div class="sp-item">
+                <div class="sp-shot"><img src="/lp-assets/app-ziliao.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸 Android 原生 App 资料分析刷题界面"></div>
+                <span>资料分析刷题与速解</span>
+              </div>
+              <div class="sp-item">
+                <div class="sp-shot"><img src="/lp-assets/app-exam-list.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸 Android 原生 App 609 套历年真题卷库"></div>
+                <span>609 套真题卷与迷你模考</span>
+              </div>
+              <div class="sp-item">
+                <div class="sp-shot"><img src="/lp-assets/app-home-dark.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸 Android 原生 App 深色护眼模式首页"></div>
+                <span>深色护眼与离线题包</span>
+              </div>
             </div>
           </div>
         </div>
@@ -665,151 +692,137 @@ textarea.field{min-height:96px;resize:vertical}
   </div>
 </section>
 
-<!-- 2. Direct Question-Bank & Module Directory -->
-<section class="sec sec-white" id="tiku">
+<!-- 2. Clean Hairline Subject Directory -->
+<section class="sec" id="tiku">
   <div class="wrap">
     <div class="sec-hd">
       <div>
-        <h2 class="sec-title">五大行测模块与真题入口</h2>
-        <p class="sec-sub">不用层层跳转，直接按模块、考点或年份进入刷题，全部题目与解析免费开放。</p>
+        <h2 class="sec-title">五大行测模块与真题直达</h2>
+        <p class="sec-sub">全部公开题库、考点解析与历年真题卷免登录浏览，点开就能直接练。</p>
       </div>
-      <a class="sec-more" href="/tiku/">查看完整题库索引</a>
+      <a class="sec-link" href="/tiku/">进入完整公开题库</a>
     </div>
 
-    <div class="mod-grid">
-      <a class="mod-card" href="/tiku/ziliao/">
-        <div class="mod-top">
-          <span class="mod-name"><span class="mod-dot" style="background:var(--mod-ziliao)"></span>资料分析</span>
-          <span class="mod-cnt">14,056 题</span>
-        </div>
-        <span class="mod-topics">截位直除、增长率、比重变化、415 份数法</span>
+    <div class="bank-list">
+      <a class="bank-row" href="/tiku/ziliao/">
+        <span class="bank-name"><span class="bank-dot" style="background:var(--mod-ziliao)"></span>资料分析</span>
+        <span class="bank-cnt">14,056 题</span>
+        <span class="bank-topics">截位直除、增长率、比重变化、415 份数法、假设分配</span>
+        <span class="bank-go">去练习</span>
       </a>
-      <a class="mod-card" href="/tiku/panduan/">
-        <div class="mod-top">
-          <span class="mod-name"><span class="mod-dot" style="background:var(--mod-panduan)"></span>判断推理</span>
-          <span class="mod-cnt">30,797 题</span>
-        </div>
-        <span class="mod-topics">图形规律、加强削弱、翻译推理、类比定义</span>
+      <a class="bank-row" href="/tiku/panduan/">
+        <span class="bank-name"><span class="bank-dot" style="background:var(--mod-panduan)"></span>判断推理</span>
+        <span class="bank-cnt">30,797 题</span>
+        <span class="bank-topics">图形推理、加强削弱、翻译推理、类比与定义判断</span>
+        <span class="bank-go">去练习</span>
       </a>
-      <a class="mod-card" href="/tiku/yanyu/">
-        <div class="mod-top">
-          <span class="mod-name"><span class="mod-dot" style="background:var(--mod-yanyu)"></span>言语理解</span>
-          <span class="mod-cnt">35,370 题</span>
-        </div>
-        <span class="mod-topics">中心理解、逻辑填空、语句排序、细节判断</span>
+      <a class="bank-row" href="/tiku/yanyu/">
+        <span class="bank-name"><span class="bank-dot" style="background:var(--mod-yanyu)"></span>言语理解</span>
+        <span class="bank-cnt">35,370 题</span>
+        <span class="bank-topics">中心理解、逻辑填空、语句排序、细节判断</span>
+        <span class="bank-go">去练习</span>
       </a>
-      <a class="mod-card" href="/tiku/shuliang/">
-        <div class="mod-top">
-          <span class="mod-name"><span class="mod-dot" style="background:var(--mod-shuliang)"></span>数量关系</span>
-          <span class="mod-cnt">37,444 题</span>
-        </div>
-        <span class="mod-topics">工程行程、利润折扣、排列概率、可选排除数推</span>
+      <a class="bank-row" href="/tiku/shuliang/">
+        <span class="bank-name"><span class="bank-dot" style="background:var(--mod-shuliang)"></span>数量关系</span>
+        <span class="bank-cnt">37,444 题</span>
+        <span class="bank-topics">工程行程、利润折扣、排列概率、可选排除数字推理</span>
+        <span class="bank-go">去练习</span>
       </a>
-      <a class="mod-card" href="/tiku/changshi/">
-        <div class="mod-top">
-          <span class="mod-name"><span class="mod-dot" style="background:var(--mod-changshi)"></span>常识判断</span>
-          <span class="mod-cnt">47,663 题</span>
-        </div>
-        <span class="mod-topics">政治理论、法律时政、人文历史、科技地理</span>
+      <a class="bank-row" href="/tiku/changshi/">
+        <span class="bank-name"><span class="bank-dot" style="background:var(--mod-changshi)"></span>常识判断</span>
+        <span class="bank-cnt">47,663 题</span>
+        <span class="bank-topics">政治理论、法律时政、人文历史、科技地理</span>
+        <span class="bank-go">去练习</span>
       </a>
     </div>
 
-    <div class="dir-row">
-      <a class="dir-card" href="/tiku/papers/">
-        <div class="dir-head"><b>历年真题卷库</b><span class="dir-tag">600+ 套整卷</span></div>
-        <p>覆盖 2012–2026 国考、联考与各省考完整试卷，支持限时全真模考、交卷出分与导出打印。</p>
+    <div class="quick-tiles">
+      <a class="qtile" href="/tiku/papers/">
+        <div class="qtile-top"><b>历年真题卷库</b><span>600+ 套</span></div>
+        <p>2012–2026 国考、联考与各省考完整试卷，支持限时全真模考与 PDF 导出打印。</p>
       </a>
-      <a class="dir-card" href="/tiku/shenlun/">
-        <div class="dir-head"><b>申论真题与 AI 批改</b><span class="dir-tag">采分点逐条审</span></div>
-        <p>含历年申论真题、给定资料与政策金句范文，作答后自动对照采分点给出得分与改写建议。</p>
+      <a class="qtile" href="/tiku/shenlun/">
+        <div class="qtile-top"><b>申论真题与 AI 批改</b><span>采分点批注</span></div>
+        <p>收录历年真题、给定资料与政策金句范文，作答后逐条对照采分点给出改写建议。</p>
       </a>
-      <a class="dir-card" href="/tiku/daily/">
-        <div class="dir-head"><b>每日全站同题 &amp; 热议</b><span class="dir-tag">每日 10 题</span></div>
-        <p>每天 10 道全站同卷对比正确率与排名，单题下方可看考友高赞笔记、加入学习小队互督。</p>
+      <a class="qtile" href="/tiku/daily/">
+        <div class="qtile-top"><b>每日同题 &amp; 考友热议</b><span>每日 10 题</span></div>
+        <p>每天 10 题全站同卷排位，单题下方可看考友高赞巧解笔记，还能组队打卡互督。</p>
       </a>
     </div>
   </div>
 </section>
 
-<!-- 3. Product Walkthrough: 3 Practical Study Loops -->
-<section class="sec sec-paper" id="workflow">
+<!-- 3. Open Editorial Product Stories -->
+<section class="sec sec-soft" id="workflow">
   <div class="wrap">
     <div class="sec-hd">
       <div>
-        <h2 class="sec-title">从刷完一题到真正吃透，答岸怎么帮你省时间</h2>
-        <p class="sec-sub">围绕考公备考最耗时的三件事：看不懂解析、错题积灰、一个人难坚持。</p>
+        <h2 class="sec-title">围绕备考真正耗时的三件事打磨</h2>
+        <p class="sec-sub">不做花哨堆砌，只把看解析、复盘错题、打模考和坚持打卡这几步做顺。</p>
       </div>
     </div>
 
-    <div class="walk-list">
-      <!-- Row 1 -->
-      <article class="walk">
-        <div class="walk-copy">
-          <h3>把解析拆成花生十三六步法，做一题会一类</h3>
-          <p>遇到纸质题不会做也能拍照提问，系统按固定六步结构拆解，不再给一大段读不进去的传统文字解析。</p>
+    <div class="stories">
+      <article class="story">
+        <div class="story-copy">
+          <h3>把每道题拆成六步法，做一题会一类</h3>
+          <p>无论是题库练习还是拍下纸质真题提问，都按花生十三速解体系拆解成固定六步，一眼抓住切入点和选项陷阱。</p>
           <ol class="steps6">
-            <li><span class="s6-n">1</span><div><b>判答案</b><span>先明确正确选项与核心结论</span></div></li>
-            <li><span class="s6-n">2</span><div><b>点方法</b><span>点出截位直除、线段法等速解招式</span></div></li>
-            <li><span class="s6-n">3</span><div><b>拆步骤</b><span>按考场动手顺序分步演算</span></div></li>
-            <li><span class="s6-n">4</span><div><b>防陷阱</b><span>标出时间单位、主体范围等干扰项坑</span></div></li>
-            <li><span class="s6-n">5</span><div><b>给迁移</b><span>总结下次一眼识别该题型的特征</span></div></li>
-            <li><span class="s6-n">6</span><div><b>练同类</b><span>一键拉出同考点真题趁热巩固</span></div></li>
+            <li><span class="s6-num">01</span><b>判答案</b><span>先明确正确选项与核心结论</span></li>
+            <li><span class="s6-num">02</span><b>点方法</b><span>点出截位直除、线段法等速解招式</span></li>
+            <li><span class="s6-num">03</span><b>拆步骤</b><span>按考场实际动手顺序分步演算</span></li>
+            <li><span class="s6-num">04</span><b>防陷阱</b><span>标出时间单位与主体偷换等坑位</span></li>
+            <li><span class="s6-num">05</span><b>给迁移</b><span>提炼下次快速识别该题型的特征</span></li>
+            <li><span class="s6-num">06</span><b>练同类</b><span>直接拉出同考点真题趁热巩固</span></li>
           </ol>
         </div>
-        <div class="walk-media">
-          <div class="shot-pair">
-            <div class="shot-box">
-              <img src="/lp-assets/app-ziliao.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸资料分析刷题界面">
-              <div class="shot-cap">行测真题作答与高频速解</div>
+        <div class="story-media">
+          <div class="studio">
+            <div class="studio-pair">
+              <div class="studio-shot"><img src="/lp-assets/app-ziliao.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸行测资料分析刷题界面"></div>
+              <div class="studio-shot"><img src="/lp-assets/ask.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸拍题 AI 六段式方法拆解界面"></div>
             </div>
-            <div class="shot-box">
-              <img src="/lp-assets/ask.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸拍题 AI 六段式讲解界面">
-              <div class="shot-cap">拍题提问与六步法拆解</div>
-            </div>
+            <p class="studio-cap">真实刷题与拍题六段式讲解界面</p>
           </div>
         </div>
       </article>
 
-      <!-- Row 2 -->
-      <article class="walk walk--flip">
-        <div class="walk-copy">
-          <h3>错题自动归档、按防遗忘曲线提醒，并可导出 PDF</h3>
-          <p>刷错的题不用手动抄写，答岸自动按模块与错因归类，每天只推当天到期该复习的错题；在平板或电脑上也能一键排版成试卷 PDF。</p>
-          <ul class="walk-points">
-            <li><span class="wp-dot"></span><span><b>防遗忘复习队列</b>：根据每次重做表现动态拉长复习间隔，临考前集中清零高频易错点。</span></li>
-            <li><span class="wp-dot"></span><span><b>错题卷 PDF 导出</b>：带答案解析与机读答题卡，既能直接打印，也适合导入 iPad 笔记软件手写批注。</span></li>
-            <li><span class="wp-dot"></span><span><b>薄弱考点一目了然</b>：首页实时汇总各模块正确率与热力图，精准定位拖后腿的三级考点。</span></li>
+      <article class="story story--flip">
+        <div class="story-copy">
+          <h3>错题自动归集，到期提醒还能导 PDF</h3>
+          <p>答错的题不用手动抄本，系统按模块和错因自动整理，每天只推当天到期该复习的那几道；需要纸笔或平板手写时，随时导出试卷。</p>
+          <ul class="story-pts">
+            <li><b>防遗忘复习</b>根据每次重做表现动态调整间隔，考前集中清零高频易错点。</li>
+            <li><b>PDF 试卷导出</b>自动排版答案解析与机读答题卡，适合直接打印或导入 iPad 笔记软件批注。</li>
+            <li><b>能力雷达与热力图</b>直观呈现 158 个三级考点掌握度，精准定位拖后腿的薄弱项。</li>
           </ul>
         </div>
-        <div class="walk-media">
-          <div class="shot-box">
-            <img src="/lp-assets/ipad-book.png" width="1170" height="731" loading="lazy" decoding="async" alt="答岸 iPad 与电脑双栏错题本与导出 PDF 界面">
-            <div class="shot-cap">宽屏错题本：左侧按模块筛选错题，右侧常驻 4 周复盘趋势与一键导出 PDF</div>
+        <div class="story-media">
+          <div class="studio">
+            <div class="studio-single"><img src="/lp-assets/ipad-book.png" width="1170" height="731" loading="lazy" decoding="async" alt="答岸宽屏双栏错题本与 PDF 导出界面"></div>
+            <p class="studio-cap">平板与电脑双栏错题本：左侧筛选重练，右侧常驻复盘趋势与 PDF 导出</p>
           </div>
         </div>
       </article>
 
-      <!-- Row 3 -->
-      <article class="walk">
-        <div class="walk-copy">
-          <h3>全真模考、申论批改与考友同行，备考不孤单</h3>
-          <p>长假脱产可打 120 分钟整卷，在职通勤可打 30 分钟迷你模考；每道题下方都能看到考友写下的巧解笔记。</p>
-          <ul class="walk-points">
-            <li><span class="wp-dot"></span><span><b>迷你模考与周模考排位</b>：30 题 30 分钟适配通勤午休，每周全站模考给出实时成绩百分位。</span></li>
-            <li><span class="wp-dot"></span><span><b>考友热议与学习小队</b>：高赞解析置顶、点赞回复通知、小队成员互相督促打卡，并生成周学习报告。</span></li>
-            <li><span class="wp-dot"></span><span><b>申论与面试陪练</b>：历年申论真题按采分点 AI 批改，配套结构化面试思路整理。</span></li>
+      <article class="story">
+        <div class="story-copy">
+          <h3>整卷模考与申论批改，和考友结伴前行</h3>
+          <p>整块时间刷 120 分钟历年真题卷，通勤午休打 30 分钟迷你模考；每道题下方都有考友留下的实战笔记，备考不再一个人硬扛。</p>
+          <ul class="story-pts">
+            <li><b>全真与迷你模考</b>支持 120 分钟完整真题卷和 30 题迷你模考，每周模考实时输出全站百分位。</li>
+            <li><b>考友热议与小队打卡</b>高赞解题笔记置顶、点赞回复通知、小队互相监督与 8 枚阶段成就勋章。</li>
+            <li><b>申论真题与 AI 批改</b>围绕给定资料与官方采分点逐条反馈，同步提供结构化面试陪练。</li>
           </ul>
         </div>
-        <div class="walk-media">
-          <div class="shot-pair">
-            <div class="shot-box">
-              <img src="/lp-assets/app-exam-list.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸真题卷库与迷你模考">
-              <div class="shot-cap">真题整卷与迷你模考</div>
+        <div class="story-media">
+          <div class="studio">
+            <div class="studio-pair">
+              <div class="studio-shot"><img src="/lp-assets/app-exam-list.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸历年真题卷库与迷你模考"></div>
+              <div class="studio-shot"><img src="/lp-assets/shenlun.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸申论真题与 AI 采分点批改"></div>
             </div>
-            <div class="shot-box">
-              <img src="/lp-assets/shenlun.png" width="540" height="1200" loading="lazy" decoding="async" alt="答岸申论真题与 AI 采分点批改">
-              <div class="shot-cap">申论真题与 AI 批改</div>
-            </div>
+            <p class="studio-cap">609 套真题整卷与申论专区实拍</p>
           </div>
         </div>
       </article>
@@ -817,77 +830,77 @@ textarea.field{min-height:96px;resize:vertical}
   </div>
 </section>
 
-<!-- 4. Unified Multi-Device Practical Section -->
-<section class="sec sec-white" id="devices">
+<!-- 4. Borderless Soft Multi-Device Section -->
+<section class="sec" id="devices">
   <div class="wrap">
     <div class="sec-hd">
       <div>
-        <h2 class="sec-title">电脑、平板与手机，同一账号实时同步</h2>
-        <p class="sec-sub">网页免注册即可开始练题；登录后本机记录自动合并至云端，在自习室、工位和通勤路上无缝衔接。</p>
+        <h2 class="sec-title">你的进度，在每块屏幕上自然衔接</h2>
+        <p class="sec-sub">网页端打开就能免注册刷题；注册登录后本机记录自动合并至云端，电脑、平板与手机实时同步。</p>
       </div>
     </div>
 
     <div class="dev-grid">
-      <article class="dev-card">
+      <article class="dev-panel">
         <div>
-          <div class="dev-top">
-            <h3>电脑浏览器</h3>
-            <span class="dev-badge is-live">免安装直用</span>
-          </div>
-          <p>适合工位间隙与书桌整块刷题，界面干净无广告弹窗。</p>
-          <ul class="dev-ul">
-            <li>资料分析材料常驻左栏，右侧作答不反复滚屏</li>
+          <span class="dev-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          </span>
+          <h3>电脑浏览器</h3>
+          <p>工位间隙与书桌整块练题，界面干净无广告弹窗。</p>
+          <ul class="dev-list">
+            <li>资料分析材料常驻左栏，右侧作答无需反复滚屏</li>
             <li>支持键盘 A–D 选答案与方向键快速切题</li>
-            <li>一键导出历年真题卷与错题卷 PDF</li>
+            <li>一键导出真题卷与错题卷 PDF</li>
           </ul>
         </div>
-        <a class="btn btn-primary" href="/app/">打开电脑网页版</a>
+        <div><a class="btn btn-primary btn-sm" href="/app/">打开电脑网页版</a></div>
       </article>
 
-      <article class="dev-card">
+      <article class="dev-panel">
         <div>
-          <div class="dev-top">
-            <h3>iPad / 安卓平板</h3>
-            <span class="dev-badge is-live">双栏适配</span>
-          </div>
-          <p>适合高校图书馆与全职脱产无纸化刷题，横屏自动展开双栏布局。</p>
-          <ul class="dev-ul">
-            <li>iPad Safari 点「分享 → 添加到主屏幕」即可全屏运行</li>
-            <li>横屏 ≥900px 启用材料对照与错题本分栏</li>
-            <li>导出的 PDF 可直接送入笔记软件手写批注</li>
+          <span class="dev-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+          </span>
+          <h3>iPad / 安卓平板</h3>
+          <p>图书馆与脱产自习室无纸化刷题，横屏自动启用双栏。</p>
+          <ul class="dev-list">
+            <li>iPad Safari 点「分享 → 添加到主屏幕」全屏运行</li>
+            <li>≥900px 屏幕自动开启资料对照与错题本分栏</li>
+            <li>导出的 PDF 可直接导入笔记软件手写批注</li>
           </ul>
         </div>
-        <a class="btn btn-secondary" href="/app/">平板打开网页版</a>
+        <div><a class="btn btn-surface btn-sm" href="/app/">平板打开网页版</a></div>
       </article>
 
-      <article class="dev-card">
+      <article class="dev-panel">
         <div>
-          <div class="dev-top">
-            <h3>Android 原生 App</h3>
-            <span class="dev-badge is-live">v1.0.1 可下载</span>
-          </div>
-          <p>适合地铁通勤、午休排队等碎片时间刷题与错题复习。</p>
-          <ul class="dev-ul">
-            <li>Flutter 原生构建，翻题流畅并支持深色护眼模式</li>
-            <li>支持下载离线题包，地铁弱网环境照常作答</li>
-            <li>与网页版共享同一账号与云端错题进度</li>
+          <span class="dev-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>
+          </span>
+          <h3>Android 原生 App</h3>
+          <p>地铁通勤与午休排队等碎片时间，离线也能顺畅刷题。</p>
+          <ul class="dev-list">
+            <li>Flutter 原生构建，翻题顺滑且支持深色护眼模式</li>
+            <li>支持下载离线题包，无网弱网照常作答</li>
+            <li>与网页版共享同一账号和云端错题本</li>
           </ul>
         </div>
-        <a class="btn btn-secondary" href="https://github.com/wookat/daan/releases" rel="noopener">下载 Android APK</a>
+        <div><a class="btn btn-surface btn-sm" href="https://github.com/wookat/daan/releases" rel="noopener">下载 Android APK</a></div>
       </article>
     </div>
 
-    <p class="dev-note"><b>关于苹果端与小程序：</b>iPad / iPhone 原生 App 与微信小程序已列入后续规划；目前苹果设备直接通过 Safari「添加到主屏幕」即可获得完整双栏与全屏体验，后续上线原生端后使用同一账号直接同步全部刷题与错题数据。</p>
+    <p class="dev-foot"><b>关于苹果端与小程序：</b>iPad / iPhone 原生 App 与微信小程序已列入后续规划。当前苹果设备通过 Safari 添加到主屏幕即可获得完整双栏和全屏体验，未来原生端上线后直接用同一账号无缝同步。</p>
   </div>
 </section>
 
 <!-- 5. FAQ + Feedback -->
-<section class="sec sec-paper" id="faq">
+<section class="sec sec-soft" id="faq">
   <div class="wrap">
     <div class="sec-hd">
       <div>
         <h2 class="sec-title">常见问题与反馈</h2>
-        <p class="sec-sub">关于多端使用、免费范围、数据同步与功能建议，都在这里说明。</p>
+        <p class="sec-sub">关于免费范围、平板使用方式、数据同步与功能建议，都在这里说明。</p>
       </div>
     </div>
 
@@ -903,32 +916,30 @@ textarea.field{min-height:96px;resize:vertical}
         <details><summary>怎么下载 Android 原生 App？</summary><p>可在页面「多端使用」区域或 GitHub Releases 直接下载官方签名的 Android 安装包（支持 arm64-v8a 与通用包），与网页版共享同一账号与题库数据。</p></details>
       </div>
 
-      <aside class="fb-card" id="feedback">
-        <h3>提交功能建议或题目纠错</h3>
-        <p>无论是想要某个省份的真题卷、平板草稿纸优化，还是遇到解析问题，都可以直接发给我们。</p>
+      <aside class="fb-panel" id="feedback">
+        <h3>写下你的建议或题目纠错</h3>
+        <p>需要补充某个省份的真题卷、平板批注细节或遇到解析问题，随时直接告诉我们。</p>
         <form id="fbForm" novalidate>
           <textarea class="field" id="fbText" aria-label="内测反馈内容" maxlength="500" placeholder="写下你的建议或遇到的问题（500 字以内）"></textarea>
           <div class="fb-row">
             <input class="field" id="fbContact" autocomplete="off" aria-label="联系方式（选填）" maxlength="60" placeholder="联系方式（选填）">
-            <button class="btn btn-primary" id="fbSubmit" type="submit">提交反馈</button>
+            <button class="btn btn-primary btn-sm" id="fbSubmit" type="submit">提交反馈</button>
           </div>
           <div class="fb-msg" id="fbMsg" role="status" aria-live="polite"></div>
         </form>
       </aside>
     </div>
+  </div>
+</section>
 
-    <!-- Compact Daylight Closing Bar -->
-    <div class="close-wrap" id="start">
-      <div class="close-box">
-        <div>
-          <h2>现在就练一组题，不用注册</h2>
-          <p>打开电脑、iPad 或手机浏览器，30 秒内就能进入第一组行测真题。</p>
-        </div>
-        <div class="close-acts">
-          <a class="btn btn-primary" href="/app/">立即开始刷题</a>
-          <a class="btn btn-secondary" href="/tiku/papers/">浏览 600+ 套真题卷</a>
-        </div>
-      </div>
+<!-- 6. Luminous Horizon Closing Band -->
+<section class="closing" id="start">
+  <div class="wrap">
+    <h2>今天练的题，考场都作数</h2>
+    <p>打开电脑、iPad 或手机浏览器，免注册立刻开始第一组行测真题。</p>
+    <div class="closing-cta">
+      <a class="btn btn-primary" href="/app/">立即免注册开刷</a>
+      <a class="btn btn-surface" href="/tiku/papers/">浏览 600+ 套真题卷</a>
     </div>
   </div>
 </section>
@@ -990,7 +1001,8 @@ textarea.field{min-height:96px;resize:vertical}
 
 <script>
 (function(){
-  // 1. Mobile navigation drawer
+  // 1. Mobile navigation drawer + quiet frosted nav on scroll
+  var nav = document.getElementById('siteNav');
   var menuBtn = document.getElementById('menuBtn');
   var menuDrawer = document.getElementById('navDrawer');
   function setMenu(open) {
@@ -1015,45 +1027,41 @@ textarea.field{min-height:96px;resize:vertical}
     });
   }
 
-  // 2. Subtle top reading progress line (GPU scaleX)
+  // 2. Subtle top reading progress line (GPU scaleX) & nav surface transition
   var prog = document.createElement('div');
   prog.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:2px;z-index:60;background:var(--brand);transform-origin:left center;transform:scaleX(0);will-change:transform;pointer-events:none';
   document.body.appendChild(prog);
   var rafP = 0;
+  function syncScroll() {
+    rafP = 0;
+    var y = window.scrollY || 0;
+    if (nav) nav.classList.toggle('is-scrolled', y > 24);
+    var doc = document.documentElement.scrollHeight - window.innerHeight;
+    prog.style.transform = 'scaleX(' + (doc > 0 ? Math.min(1, Math.max(0, y / doc)) : 0) + ')';
+  }
   window.addEventListener('scroll', function(){
-    if (rafP) return;
-    rafP = requestAnimationFrame(function(){
-      rafP = 0;
-      var doc = document.documentElement.scrollHeight - window.innerHeight;
-      prog.style.transform = 'scaleX(' + (doc > 0 ? Math.min(1, Math.max(0, window.scrollY / doc)) : 0) + ')';
-    });
+    if (!rafP) rafP = requestAnimationFrame(syncScroll);
   }, { passive: true });
+  syncScroll();
 
-  // 3. Interactive Workbench Tabs (#stageSwitch)
+  // 3. Floating Product Stage Switcher (#stageSwitch)
   var stageSwitch = document.getElementById('stageSwitch');
-  var benchHint = document.getElementById('benchHint');
-  var hints = {
-    quiz: '点击选项或按 A–D 试答',
-    tablet: 'iPad 与电脑宽屏双栏实拍',
-    phone: 'Android 原生 App 实拍'
-  };
-  var activeTab = 'quiz';
+  var activeTab = 'tablet';
   if (stageSwitch) {
     stageSwitch.addEventListener('click', function(e){
       var btn = e.target instanceof Element ? e.target.closest('button[data-target]') : null;
       if (!btn) return;
-      activeTab = btn.getAttribute('data-target') || 'quiz';
+      activeTab = btn.getAttribute('data-target') || 'tablet';
       stageSwitch.querySelectorAll('button[data-target]').forEach(function(b){
         b.setAttribute('aria-pressed', String(b === btn));
       });
-      document.querySelectorAll('.bench-panel[data-panel]').forEach(function(p){
+      document.querySelectorAll('.stage-panel[data-panel]').forEach(function(p){
         p.classList.toggle('is-active', p.getAttribute('data-panel') === activeTab);
       });
-      if (benchHint && hints[activeTab]) benchHint.textContent = hints[activeTab];
     });
   }
 
-  // Tablet sub-view switcher
+  // Tablet sub-view pills
   var tabletPills = document.getElementById('tabletPills');
   var tabletShots = document.getElementById('tabletShots');
   if (tabletPills && tabletShots) {
@@ -1070,53 +1078,50 @@ textarea.field{min-height:96px;resize:vertical}
     });
   }
 
-  // 4. Interactive Hero Practice Question (2 real exam models + 6-step method breakdown)
+  // 4. Interactive Real Exam Question (inside Stage Tab 2)
   var demoQuestions = [
     {
       mod: '资料分析',
-      modClass: 'is-ziliao',
-      src: '高频真题模型 · 基期量 / 截位直除',
+      dot: 'var(--mod-ziliao)',
+      src: '基期量 / 截位直除',
       swapLabel: '换一道判断推理题',
       stem: '2024 年全国某新兴产业实现营业收入 8,426 亿元，同比增长 12.4%。则 2023 年该产业营业收入约为多少亿元？',
       opts: ['7,380 亿元', '7,496 亿元', '7,612 亿元', '7,820 亿元'],
       ans: 1,
-      linkHref: '/tiku/ziliao/',
-      linkText: '浏览 14,056 道资料分析',
       steps: [
-        ['判答案', '正确答案为 B（8,426 ÷ 1.124 ≈ 7,496.4 亿元）。'],
-        ['点方法', '已知现期量与增长率求基期量，选项首位相同、次位差 1–2，直接用截位直除（截三位）。'],
+        ['判答案', '选 B（8,426 ÷ 1.124 ≈ 7,496.4 亿元）。'],
+        ['点方法', '已知现期量与增长率求基期量，选项首位相同、次位差 1–2，直接截位直除（截三位）。'],
         ['拆步骤', '化简为 843 ÷ 112：首位商 7 余 59，次位商 5（约 75xx），锁定最接近的 B 项。'],
-        ['防陷阱', 'r = 12.4% 远大于 5%，切忌用化除为乘（8426 × 0.876 ≈ 7381 正是 A 项干扰陷阱）。'],
-        ['给迁移', '以后遇到 r > 5% 求基期，直接截位直除，不要盲目化除为乘。']
+        ['防陷阱', 'r = 12.4% 远大于 5%，切忌用化除为乘（8426 × 0.876 ≈ 7381 正是 A 项陷阱）。'],
+        ['给迁移', '遇到 r > 5% 求基期量，直接截位直除，绝不化除为乘。']
       ]
     },
     {
       mod: '判断推理',
-      modClass: 'is-panduan',
-      src: '高频真题模型 · 削弱论证 / 另有他因',
+      dot: 'var(--mod-panduan)',
+      src: '削弱论证 / 另有他因',
       swapLabel: '换回资料分析题',
       stem: '某市自推广「错峰通勤补贴」以来，早高峰主干道平均车速同比提升 14%。据此，有评论认为该补贴政策显著缓解了早高峰拥堵。以下哪项如果为真，最能削弱上述结论？',
       opts: [
         '补贴金额仅覆盖约三成通勤人群，部分上班族并未申请',
         '该政策推行同期，该市新开通了两条贯穿中心城区的地铁环线',
         '部分享受补贴的企业员工选择在非高峰时段居家办公',
-        '去年同期该市主干道正集中道路维修，但今年仍有个别路段施工'
+        '去年同期该市主干道正进行集中道路维修，但今年仍有个别路段施工'
       ],
       ans: 1,
-      linkHref: '/tiku/panduan/',
-      linkText: '浏览 30,797 道判断推理',
       steps: [
-        ['判答案', '正确答案为 B（同期另有他因削弱）。'],
-        ['点方法', '题干为典型因果论证（推行补贴 → 车速提升），最强削弱是指出同期存在另一核心原因。'],
-        ['拆步骤', 'B 项说明同期开通两条中心城区地铁环线，直接分流大量地面车流，车速提升未必源于补贴。'],
-        ['防陷阱', 'A 项「仅覆盖三成」力度弱（三成仍可能带动提速）；C 项反而解释了补贴为何有效，属于加强。'],
-        ['给迁移', '见到「自某举措实施以来，指标变好，据此认为该举措有效」，优先锁定「同期另有他因」。']
+        ['判答案', '选 B（同期另有他因削弱）。'],
+        ['点方法', '题干属于因果论证（推行补贴 → 车速提升），最直接的削弱是指出同期存在另一核心原因。'],
+        ['拆步骤', 'B 项指出同期开通两条中心城区地铁环线，直接分流地面车流，说明提速未必源于补贴。'],
+        ['防陷阱', 'A 项「仅覆盖三成」力度弱；C 项反而解释了补贴为何起效，属于加强。'],
+        ['给迁移', '见到「自某举措实施以来指标变好，据此认为该举措有效」，优先找「同期另有他因」。']
       ]
     }
   ];
 
   var qIdx = 0;
   var answered = false;
+  var demoDot = document.getElementById('demoDot');
   var demoMod = document.getElementById('demoMod');
   var demoSrc = document.getElementById('demoSrc');
   var demoSwap = document.getElementById('demoSwap');
@@ -1133,17 +1138,14 @@ textarea.field{min-height:96px;resize:vertical}
     qIdx = idx % demoQuestions.length;
     answered = false;
     var q = demoQuestions[qIdx];
+    if (demoDot) demoDot.style.background = q.dot;
     demoMod.textContent = q.mod;
-    demoMod.className = 'q-mod ' + q.modClass;
     demoSrc.textContent = q.src;
     demoSwap.textContent = q.swapLabel;
     demoStem.textContent = q.stem;
     demoExp.hidden = true;
-    demoFoot.style.display = 'flex';
-    var footLink = demoFoot.querySelector('a');
-    if (footLink) { footLink.setAttribute('href', q.linkHref); footLink.textContent = q.linkText; }
-    var btns = demoOpts.querySelectorAll('button.q-opt');
-    btns.forEach(function(b, i){
+    demoFoot.style.display = 'block';
+    demoOpts.querySelectorAll('button.q-opt').forEach(function(b, i){
       b.disabled = false;
       b.className = 'q-opt';
       var spans = b.querySelectorAll('span');
@@ -1155,15 +1157,14 @@ textarea.field{min-height:96px;resize:vertical}
     if (answered) return;
     answered = true;
     var q = demoQuestions[qIdx];
-    var btns = demoOpts.querySelectorAll('button.q-opt');
-    btns.forEach(function(b, idx){
+    demoOpts.querySelectorAll('button.q-opt').forEach(function(b, idx){
       b.disabled = true;
       if (idx === q.ans) b.classList.add('is-right');
       else if (idx === i) b.classList.add('is-wrong');
     });
     var ok = i === q.ans;
     demoVerdict.textContent = ok
-      ? '答对了！你选了 ' + letters[i]
+      ? '答对了，正确答案是 ' + letters[q.ans]
       : '你选了 ' + letters[i] + '，正确答案是 ' + letters[q.ans];
     demoVerdict.className = 'q-verdict ' + (ok ? 'is-ok' : 'is-bad');
     demoSteps.textContent = '';
