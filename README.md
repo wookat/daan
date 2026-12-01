@@ -2,17 +2,18 @@
   <img src="docs/readme/brand-lockup.png" alt="答岸" width="420">
 </p>
 
-<h3 align="center">AI 考公刷题与错题助手 · 花生十三方法体系</h3>
+<h3 align="center">免费公考全端题库与错题本 · 花生十三方法体系</h3>
 
 <p align="center">
-  AI-powered practice &amp; mistake-book assistant for China's civil service exam (公务员考试 / 行测 / 申论)。
+  Free multi-device practice, mistake-book &amp; AI tutor for China's civil service exam (公务员考试 / 行测 / 申论).
 </p>
 
 <p align="center">
   <a href="https://kaogong.zalize.com/">官网</a> ·
-  <a href="https://kaogong.zalize.com/app/">网页版（打开即用）</a> ·
-  微信小程序（内测中） ·
-  <a href="https://kaogong.zalize.com/#feedback">内测反馈</a>
+  <a href="https://kaogong.zalize.com/app/">网页版（电脑 / iPad 双栏 / 手机）</a> ·
+  <a href="https://kaogong.zalize.com/tiku/">公开题库</a> ·
+  <a href="https://github.com/wookat/daan/releases">Android 原生 App</a> ·
+  <a href="https://kaogong.zalize.com/#feedback">意见反馈</a>
 </p>
 
 <p align="center">
@@ -20,55 +21,51 @@
   <img src="https://img.shields.io/github/stars/wookat/daan?style=social" alt="GitHub stars">
   <img src="https://img.shields.io/github/issues/wookat/daan" alt="GitHub issues">
   <img src="https://img.shields.io/badge/backend-FastAPI%20%2B%20SQLite-009688.svg" alt="backend">
-  <img src="https://img.shields.io/badge/frontend-uni--app%20%2F%20Vue3-42b883.svg" alt="frontend">
-  <img src="https://img.shields.io/badge/tests-vitest%201583%20%2B%20pytest-brightgreen.svg" alt="tests">
+  <img src="https://img.shields.io/badge/web-uni--app%20%2F%20Vue3-42b883.svg" alt="web">
+  <img src="https://img.shields.io/badge/android-Flutter-02569B.svg" alt="android">
+  <img src="https://img.shields.io/badge/tests-vitest%201674%20%2B%20pytest-brightgreen.svg" alt="tests">
 </p>
 
 <p align="center">
-  <img src="docs/readme/landing-hero.png" alt="答岸官网落地页" width="880">
+  <img src="docs/readme/landing-hero.png" alt="答岸官网首页" width="880">
 </p>
 
-面向公务员考试备考者的错题讲解与刷题工具：上传错题截图或粘贴题目，AI 按「花生十三」公开教学
-体系的方法（ABRX、截位直除、415 份数、假设分配、翻译推理等）分步讲解、分析错因，存入错题本
-做间隔复习与薄弱点统计；同时提供五大模块题库、真题卷、每周模考大赛与申论批改。
+面向国考、省考、选调与事业单位考生的全端免费刷题与错题本平台：16.5万+ 行测题、600+ 套 2012–2026 历年真题整卷、花生十三六步法 AI 讲解、防遗忘错题本与错题卷 PDF 导出；支持电脑与 iPad / 安卓平板宽屏双栏刷题（资料分析材料常驻对照），Android 原生 App 离线题包跟练，全端账号云端同步，网页打开免注册即刷。
 
 ## ✨ 功能特性
 
-- 📷 **拍照/截图识题**：多模态 LLM 直接读图，无需独立 OCR 管线
-- 🧭 **题型路由**：自动判断模块（资料分析/数量关系/言语/判断/常识/申论）并加载对应方法库
-- 📖 **方法库严格引用**：只讲方法库里有的技巧，没有就明说，不编造「花生十三方法」
-- ❌ **六段式讲解 + 错因分析**：判答案 / 点方法 / 拆步骤 / 防陷阱 / 给迁移 / 练同类
-- 📒 **错题本**：SM-2 间隔复习、题型聚合、定向重练、手工录入与导出错题本
-- 📊 **学习统计**：难度画像、掌握度图谱、学习日历打卡、击败百分比
-- 📝 **题库刷题**：五大模块题库（真题/三级考点/同材料题组/自适应难度）、约 196 套真题卷、
-  每周六全站同卷模考大赛
-- 📄 **申论**：真题题库 + 素材范文、AI 采分点批改、作答历史、草稿自动保存
-- 🛠 **管理后台 `/admin`**：数据看板、AI 通道健康监测、题库管理、批次审核、用户纠错、公告
-- 🌐 **平台**：网页版已上线；微信小程序内测中（同账号数据互通）
+- 💻 **全端协同与双栏无纸化**：电脑与 iPad / 安卓平板（≥900px）自动展开双栏布局（资料分析左侧常驻材料对照、错题本右侧常驻 4 周复盘趋势与 PDF 导出），支持键盘 A–D 选答案与 Safari「添加到主屏幕」全屏运行；Android 原生 Flutter App 支持离线题包与深色护眼模式
+- 📝 **海量题库与真题整卷**：行测五大模块在架 **165,330** 题（含 2.3万+ 历年真题与 158 个三级考点）、**609** 套国考/省考/联考真题整卷，支持 120 分钟全真模考、30 分钟迷你模考与每周全站模考百分位
+- 📷 **拍题识题与花生十三六步法**：多模态 LLM 直接读图，严格依据方法库按「判答案 / 点方法 / 拆步骤 / 防陷阱 / 给迁移 / 练同类」六段式讲解（截位直除、415 份数、假设分配、线段法、翻译推理等）
+- 📒 **防遗忘错题本与 PDF 导出**：按 SM-2 遗忘曲线自动排期复习、按模块与错因筛选重练，一键导出带答案解析与机读答题卡的错题卷/真题卷 PDF（适合打印或导入 iPad 笔记软件批注）
+- 📊 **学习数据与社区同行**：能力雷达图、学习热力图、周学习报告、8 枚成就勋章、每日全站同题、单题考友高赞笔记、答题 PK 与学习小队互相督促
+- 📄 **申论与面试陪练**：历年申论真题 + 给定资料 + 政策金句范文、AI 采分点逐条批改、草稿自动保存，配套结构化面试陪练
+- 🛠 **管理后台 `/admin`**：数据看板、AI 通道健康监测、题库与重复题治理、批次审核、用户纠错与站点公告
 
 ## 🏗 架构
 
-```
-浏览器 / 微信小程序
+```text
+电脑 / iPad 浏览器（PWA） · Android 原生 App (Flutter) · 微信小程序（规划内测）
         │
-Cloudflare Pages + Functions（静态层 + 同源代理）
+Cloudflare Pages + Functions（官网落地页 / + H5 /app/ + 同源代理）
         │  Cloudflare Tunnel
         ▼
 FastAPI (uvicorn) + SQLite            ← backend/
-   ├─ app/*_api.py      按业务域拆分的 API
-   ├─ app/db_*.py       数据访问层 + Alembic 迁移
-   ├─ app/llm.py        OpenAI 兼容 LLM 客户端（多通道/救援模型）
-   ├─ app/seo.py        /tiku/ SSR 题库落地页 + sitemap
+   ├─ app/api/          按业务域拆分的 REST API
+   ├─ app/db/           数据访问层 + Alembic 迁移
+   ├─ app/services/     LLM 多通道/救援、学习计划、PDF 导出、知识库
+   ├─ app/seo/          /tiku/ SSR 公开题库 + sitemap + llms.txt
    └─ app/admin/        管理后台
 uni-app (Vue3) → H5                   ← frontend-uni/
-微信小程序（原生 TS）                  ← miniapp-native/
-官网落地页（纯静态）                   ← landing/
-花生十三方法库 / 题库数据              ← knowledge/ + data/ + qimg/
+Android 原生客户端（Flutter）           ← app-flutter/
+微信小程序（原生 TS）                   ← miniapp-native/
+官网落地页（纯静态）                    ← landing/
+花生十三方法库 / 题库数据               ← knowledge/ + data/ + qimg/
 ```
 
 ## 🚀 快速开始
 
-需要：Python 3.12+、Node 20+。
+需要：Python 3.12+、Node 20+（构建 Android 原生 App 另需 Flutter 3.x）。
 
 ```bash
 # 1. 后端
@@ -80,11 +77,16 @@ export LLM_MODEL=deepseek-chat                  # 识图功能需多模态模型
 uvicorn app.main:app --reload --port 8000
 # → http://localhost:8000（自动建库、写入种子题库）
 
-# 2. 前端（另开终端）
+# 2. Web 前端（另开终端）
 cd frontend-uni
 npm install
 npm run dev:h5
 # → http://localhost:5173
+
+# 3. Android 原生 App（可选）
+cd app-flutter
+flutter pub get
+flutter run
 ```
 
 生产部署（Docker / Cloudflare Pages + Tunnel）见 [deploy/README.md](deploy/README.md)。
@@ -92,28 +94,35 @@ npm run dev:h5
 ## 🧪 测试
 
 ```bash
-cd frontend-uni && npm test          # Vitest（含组件行为与「源锁」回归测试）
-cd frontend-uni && npm run lint      # eslint + 设计 token lint
-cd backend && python -m pytest tests/    # 后端 pytest
+cd frontend-uni && npm test             # Vitest（213 套件 / 1674 用例，含组件行为与设计契约回归）
+cd frontend-uni && npm run lint         # ESLint + 设计 token strict lint + Edge Functions lint
+cd backend && python -m ruff check . ../scripts
+cd backend && python -m pytest tests/   # 后端 pytest
+cd app-flutter && flutter analyze --no-fatal-infos && flutter test
 ```
 
 ## 📁 目录结构
 
-```
-backend/           FastAPI 后端 + SQLite；app/ 按业务域拆分，alembic/ 迁移
-frontend-uni/      uni-app 源码 → 编译为网页版 H5（/app/）
-miniapp-native/    微信小程序源码（原生 TypeScript，内测中）
-landing/           官网落地页（纯静态单页 + lp-assets 品牌素材）
+```text
+backend/           FastAPI 后端 + SQLite；app/ 按 api/db/seo/services/admin 拆分，alembic/ 迁移
+frontend-uni/      uni-app (Vue3) 源码 → 编译为网页版 H5（/app/，支持电脑/iPad 双栏与 PWA）
+app-flutter/       Android 原生 App（Flutter / Material 3，含离线题包与深色模式）
+miniapp-native/    微信小程序源码（原生 TypeScript，规划内测中）
+landing/           官网落地页（纯静态单页 + lp-assets 品牌与主视觉素材）
 knowledge/         花生十三方法库 + 复盘流程知识库
 data/              题库语料与审计账本（本地保留，不入 git；shizheng_topics.json 除外）
 qimg/              题目配图（由 /qimg/* 接口直出）
 docs/              设计系统、架构文档、QA 报告（docs/qa/）；历史迭代文档在 docs/archive/
-tools/             设计 token 构建、API 类型生成、冒烟检查等开发工具
-scripts/           运维脚本（一次性修复脚本在 scripts/one-off/）
+tools/             设计 token 构建、API 类型生成、组件契约检查等开发工具
+scripts/           运维脚本与 OG 分享图生成脚本
 deploy/            Dockerfile.runtime、docker-compose、CF Pages functions、部署脚本
 eval/              LLM 讲解质量评测集
-.github/           PR / Issue 模板
+.github/           CI 工作流、PR / Issue 模板
 ```
+
+## 🔗 友情链接
+
+- [题舟 Tizhou](https://tizhou.nghqqa.cn/) · 本地优先的开源考公工作台（Windows 离线 / PDF 建库）
 
 ## 📚 方法库与题目版权
 
@@ -128,11 +137,11 @@ eval/              LLM 讲解质量评测集
 
 欢迎 Issue、PR 与产品反馈。开始前请阅读
 [贡献指南](CONTRIBUTING.md) 与 [行为准则](CODE_OF_CONDUCT.md)。
-产品内测反馈入口：https://kaogong.zalize.com/#feedback
+产品反馈入口：https://kaogong.zalize.com/#feedback
 
 ## 📮 联系
 
-- 邮箱：[wookat@qq.com](mailto:wookat@qq.com)
+- 邮箱：[support@zalize.com](mailto:support@zalize.com)
 - 微信：hveary
 - Issue / 讨论：直接在仓库开 Issue 或 Discussion
 
