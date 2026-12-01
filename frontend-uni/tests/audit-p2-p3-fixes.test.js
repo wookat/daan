@@ -113,13 +113,13 @@ describe('P2-F8/F12/Infra: 落地页、管理后台与工具路径', () => {
     expect(gov).toContain('/api/admin/governance?refresh=1');
   });
 
-  it('landing/index.html 统一支持邮箱与题库口径，跑马灯克隆带 aria-hidden 且离屏暂停', () => {
+  it('landing/index.html 统一支持邮箱与题库口径，并具备多端视图切换与动效降级', () => {
     const lp = rootRead('landing/index.html');
     expect(lp).not.toContain('wookat@qq.com');
     expect(lp).not.toContain('63,992');
     expect(lp).toContain('support@zalize.com');
-    expect(lp).toContain("clone.setAttribute('aria-hidden', 'true')");
-    expect(lp).toContain('if (reduce || !inView) return');
+    expect(lp).toContain('stageSwitch');
+    expect(lp).toContain('prefers-reduced-motion');
   });
 
   it('tools/api-types/gen.mjs 写入正确的 src/api/api-openapi.d.ts', () => {

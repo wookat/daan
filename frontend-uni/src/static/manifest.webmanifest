@@ -1,12 +1,12 @@
 {
   "name": "答岸 - 考公行测真题在线刷",
   "short_name": "答岸",
-  "description": "10万+行测题 · 1.5万+历年真题免费在线练习，含讲解、错题本、迷你模考与打卡组队",
+  "description": "16.5万+行测题 · 600+套历年真题免费在线练习，支持 iPad/电脑双栏无纸化刷题、花生十三讲解、错题本与考友打卡",
   "lang": "zh-CN",
   "start_url": "/app/?utm_source=pwa",
   "scope": "/app/",
   "display": "standalone",
-  "theme_color": "#eef3ff",
+  "theme_color": "#f6f7fb",
   "background_color": "#f6f7fb",
   "icons": [
     { "src": "/app/static/logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

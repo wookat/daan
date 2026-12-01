@@ -472,8 +472,16 @@ uni-modal .uni-modal__btn_primary:not([style*='220, 38, 38']):not([style*='#dc26
   border-top: 1px solid var(--line);
 }
 
-/* 桌面/宽屏适配：内容居中限宽 */
+/* 桌面/宽屏适配：内容居中限宽 + Suzhe UI 字体连字防误伤与平板竖屏呼吸感 */
 /* #ifdef H5 */
+html *,
+html *::before,
+html *::after {
+  font-feature-settings: "calt" 0 !important;
+}
+h1, h2, h3 {
+  text-wrap: balance;
+}
 @media (min-width: 700px) {
   uni-page-body .wrap {
     max-width: 680px;

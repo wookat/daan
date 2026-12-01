@@ -1,8 +1,8 @@
 <template>
-  <view class="page">
+  <view class="page" :class="{ 'has-side-mat': !!(matInfo && matInfo.material) }">
     <kg-skeleton v-if="loading" preset="lines" />
 
-    <kg-two-col v-if="!loading && items.length">
+    <kg-two-col v-if="!loading && items.length" tablet :wide-aside="!!(matInfo && matInfo.material)">
       <template #main>
         <view class="topbar">
           <kg-tag tone="module" :module="cur.module">{{ modName(cur.module) }}</kg-tag>
@@ -55,6 +55,13 @@
 
       <!-- #ifdef H5 -->
       <template #aside>
+        <kg-card v-if="matInfo && matInfo.material" class="side-card side-mat">
+          <view class="side-h">
+            <text class="side-t">材料对照</text>
+            <text class="side-hint">平板 / 桌面分栏</text>
+          </view>
+          <view class="side-mat-body q-text">{{ matInfo.material }}</view>
+        </kg-card>
         <kg-card class="side-card">
           <view class="side-h">
             <text class="side-t">答题卡</text>
@@ -704,17 +711,24 @@ export default {
 
 /* #ifdef H5 */
 .page :deep(.kg-two__aside) { display: none; }
+.side-card { margin-bottom: var(--card-gap); }
 .side-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-12); }
 .side-t { font-size: var(--fs-h3); font-weight: 600; color: var(--ink); }
+.side-hint { font-size: var(--fs-caption); color: var(--ink-3); }
+.side-mat-body { max-height: 44vh; overflow-y: auto; overscroll-behavior: contain; font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-question); white-space: pre-wrap; }
 .side-grid { max-height: 46vh; overflow-y: auto; }
 .kbd-note { display: block; text-align: center; font-size: var(--fs-caption); color: var(--ink-3); margin-top: var(--sp-12); }
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; padding-bottom: var(--sp-24); }
   .page :deep(.kg-two__aside) { display: block; }
+  .page.has-side-mat :deep(.kg-q__mat) { display: none; }
   .kg-tool, .acard-n { cursor: pointer; }
+}
+@media (min-width: 1280px) {
+  .page { max-width: 1120px; }
 }
 /* #endif */
 </style>

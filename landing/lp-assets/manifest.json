@@ -1,11 +1,11 @@
 {
-  "name": "答岸 · AI 考公刷题与错题助手",
+  "name": "答岸 · 全端免费公考刷题与错题助手",
   "short_name": "答岸",
-  "description": "拍照识题 AI 讲解、错题本间隔复习、五大模块题库与真题模考。",
+  "description": "面向国考、省考与事业单位的免费刷题平台：iPad/电脑双栏、Android 原生 App、花生十三六段式 AI 讲解与 SM-2 错题本。",
   "lang": "zh-CN",
-  "start_url": "/app/",
+  "start_url": "/app/?utm_source=pwa",
   "scope": "/",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#f6f7fb",
   "theme_color": "#2e5bff",
   "icons": [

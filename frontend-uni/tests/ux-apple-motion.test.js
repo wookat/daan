@@ -125,7 +125,7 @@ describe('共享 UX / 动效原语与双端对齐契约', () => {
     expect(lp).not.toContain('全站先验');
     expect(lp).not.toContain('AI 问泽');
     expect(lp).toContain('scaleX(');
-    expect(lp).toContain('先用手机网页版');
+    expect(lp).toContain('iPad');
     expect(lp).toContain('--dur-fast');
   });
 

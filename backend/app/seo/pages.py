@@ -88,13 +88,13 @@ def tiku_index():
         '<h2>答岸公考题库核心说明</h2>'
         f'<p>答岸免费提供 {total} 道行测题目（覆盖资料分析、数量关系、言语理解、判断推理、常识判断）与 '
         f'<a href="/tiku/papers/">{papers_n} 套国考/省考历年真题卷</a>；'
-        '支持免注册在线刷题与<a href="/tiku/daily/">全站同题每日一练</a>，并结合花生十三六段式解题方法与 '
-        'SM-2 遗忘曲线错题本复习，可在<a href="/app/">主站网页版</a>一键导出错题卷 PDF。</p>'
+        '支持电脑与 iPad/平板浏览器免注册双栏刷题、<a href="/tiku/daily/">全站同题每日一练</a>与 Android 原生 App 云端同步，'
+        '结合花生十三六段式解题方法、SM-2 遗忘曲线错题本与考友热议，可在<a href="/app/">主站网页版</a>一键导出错题卷 PDF。</p>'
         '</section>'
     )
     body = (
         "<h1>公务员考试题库</h1>"
-        f"<p>收录 {total} 道行测题目（含历年真题），按模块、题型、考点分类，可在线刷题并查看花生十三方法讲解。</p>"
+        f"<p>收录 {total} 道行测题目（含历年真题），按模块、题型、考点分类，支持电脑/iPad 平板与手机全端免费刷题并查看花生十三方法讲解。</p>"
         '<p class="meta" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:-4px">'
         '<a href="/tiku/daily/" style="white-space:nowrap">今日每日一练 →</a>'
         '<a href="/tiku/discuss/" style="white-space:nowrap">考友热议题目 →</a></p>'

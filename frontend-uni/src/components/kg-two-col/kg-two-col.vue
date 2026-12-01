@@ -1,16 +1,18 @@
 <template>
-  <view class="kg-two" :class="{ 'kg-two--aside-first': asideFirst }">
+  <view class="kg-two" :class="{ 'kg-two--aside-first': asideFirst, 'kg-two--tablet': tablet, 'kg-two--wide-aside': wideAside }">
     <view class="kg-two__main"><slot name="main" /></view>
     <view v-if="$slots.aside" class="kg-two__aside"><slot name="aside" /></view>
   </view>
 </template>
 
 <script>
-/** KgTwoCol（PAGES §2）：≥1024 双栏 main/aside（aside 320 sticky），窄屏单列顺序 main→aside（asideFirst 反过来）。 */
+/** KgTwoCol（PAGES §2）：≥1024 双栏 main/aside（tablet=true 时 ≥900 启双栏，适配 iPad 横屏/大平板），窄屏单列。 */
 export default {
   name: 'KgTwoCol',
   props: {
     asideFirst: Boolean,
+    tablet: Boolean,
+    wideAside: Boolean,
   },
 };
 </script>
@@ -28,6 +30,26 @@ export default {
 .kg-two--aside-first :deep(.kg-two__main > :first-child) { margin-top: 0 !important; }
 .kg-two:not(.kg-two--aside-first) :deep(.kg-two__aside > .kg-sec:first-child),
 .kg-two--aside-first :deep(.kg-two__main > .kg-sec:first-child) { margin-top: calc(var(--sp-24) - var(--card-gap)) !important; }
+@media (min-width: 900px) {
+  .kg-two.kg-two--tablet, .kg-two--aside-first.kg-two--tablet { flex-direction: row; align-items: flex-start; gap: var(--sp-24); }
+  .kg-two--tablet .kg-two__aside {
+    width: 312px;
+    flex-shrink: 0;
+    position: sticky;
+    top: calc(var(--window-top, 0px) + var(--sp-16));
+    max-height: calc(100vh - var(--window-top, 0px) - var(--sp-32));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: var(--sp-16);
+    box-sizing: border-box;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .kg-two--tablet .kg-two__aside::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .kg-two--tablet.kg-two--wide-aside .kg-two__aside { width: 368px; }
+  .kg-two--tablet :deep(.kg-two__aside > :first-child),
+  .kg-two--tablet :deep(.kg-two__main > :first-child) { margin-top: 0 !important; }
+}
 @media (min-width: 1024px) {
   .kg-two, .kg-two--aside-first { flex-direction: row; align-items: flex-start; gap: var(--sp-24); }
   .kg-two__aside {
@@ -44,10 +66,12 @@ export default {
     -ms-overflow-style: none;
   }
   .kg-two__aside::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .kg-two--wide-aside .kg-two__aside { width: 388px; }
   :deep(.kg-two__aside > :first-child),
   :deep(.kg-two__main > :first-child) { margin-top: 0 !important; }
 }
 @media (min-width: 1280px) {
   .kg-two__aside { width: 344px; }
+  .kg-two--wide-aside .kg-two__aside { width: 420px; }
 }
 </style>
