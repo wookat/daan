@@ -280,7 +280,7 @@ export default {
   .row:hover, .d-row.opener:hover { cursor: pointer; }
 }
 @media (min-width: 900px) {
-  .wrap { max-width: 1064px; margin: 0 auto; }
+  .wrap { max-width: 760px; margin: 0 auto; }
 }
 /* #endif */
 </style>

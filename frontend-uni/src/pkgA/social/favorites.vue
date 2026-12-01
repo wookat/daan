@@ -309,7 +309,10 @@ export default {
       uni.navigateTo({ url: '/pkgA/user/login' });
     },
     fmtDate(ts) {
-      const d = new Date(ts * 1000);
+      if (!ts) return '最近';
+      const n = Number(ts);
+      const d = Number.isFinite(n) && n > 0 ? new Date(n > 1e12 ? n : n * 1000) : new Date(ts);
+      if (Number.isNaN(d.getTime())) return '最近';
       return `${d.getMonth() + 1}/${d.getDate()}`;
     },
     async load(opts) {
@@ -565,6 +568,7 @@ export default {
 @media (min-width: 900px) {
   .wrap { max-width: 1064px !important; margin: 0 auto; }
   .seg { max-width: 420px; }
+  .redo { max-width: 360px; }
   .ngrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap) var(--sp-24); align-items: start; }
 }
 /* #endif */

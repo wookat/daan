@@ -1,5 +1,5 @@
 <template>
-  <view class="wrap ask">
+  <view class="wrap ask" :class="{ 'is-empty': !results.length && !loading }">
     <!-- 顶部工具行 -->
     <view class="topbar">
       <view class="top-l">
@@ -1229,6 +1229,7 @@ export default {
 .reccard { margin-bottom: var(--card-gap); }
 .hubcard { margin-bottom: var(--card-gap); }
 .hub-row { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-12) 0; min-height: var(--hit-min); cursor: pointer; }
+.hub-row:last-child { padding-bottom: var(--sp-4); }
 .hub-row + .hub-row { border-top: 1px solid var(--line); }
 .hub-main { flex: 1; display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .hub-t { font-size: var(--fs-body); color: var(--ink); font-weight: var(--fw-semibold); }
@@ -1323,6 +1324,8 @@ export default {
 @media (min-width: 1024px) {
   .wrap.ask { max-width: 1064px; padding-top: var(--sp-24); }
   .mob-empty { display: none; }
+  .wrap.ask.is-empty .askbar,
+  .wrap.ask.is-empty .bottompad { display: none; }
   .kg-abar.askbar { position: fixed; max-width: 1032px; margin: 0 auto; }
   .deskstart { display: flex; gap: var(--sp-16); align-items: stretch; margin-bottom: var(--card-gap); }
   /* 兄弟卡默认 margin-top 是给纵向堆叠用的；横向双卡会吃掉顶部对齐 */
@@ -1332,10 +1335,10 @@ export default {
   .ds-t { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
   .ds-ta { flex: 1; min-height: 120px; }
   .ds-act { margin-top: var(--sp-16); }
-  .ds-drop { flex: 1; min-height: 180px; border: 2px dashed var(--brand-soft-2); border-radius: var(--r-md); background: var(--brand-soft); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-8); cursor: pointer; transition: border-color var(--dur-fast) var(--ease-standard), transform var(--dur-instant) var(--ease-standard); }
+  .ds-drop { flex: 1; min-height: 180px; padding: var(--sp-24) var(--sp-20); text-align: center; box-sizing: border-box; border: 2px dashed var(--brand-soft-2); border-radius: var(--r-md); background: var(--brand-soft); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-8); cursor: pointer; transition: border-color var(--dur-fast) var(--ease-standard), transform var(--dur-instant) var(--ease-standard); }
   .ds-drop:active { transform: scale(0.99); }
-  .ds-d1 { font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
-  .ds-d2 { font-size: var(--fs-caption); color: var(--ink-3); }
+  .ds-d1 { font-size: var(--fs-sub); font-weight: 600; color: var(--ink); line-height: var(--lh-sub); }
+  .ds-d2 { font-size: var(--fs-caption); color: var(--ink-3); line-height: var(--lh-caption); }
 }
 @media (min-width: 1024px) and (max-width: 1199px) {
   .deskstart { flex-direction: column; }

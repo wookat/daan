@@ -491,8 +491,8 @@ export default {
 .skel { display: flex; flex-direction: column; gap: var(--sp-12); }
 .sec { margin-bottom: var(--sp-16); }
 .qitem { margin-bottom: var(--sp-8); }
-.q-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); margin-bottom: var(--sp-8); }
-.q-code { font-size: var(--fs-caption); color: var(--ink-3); }
+.q-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); margin-bottom: var(--sp-12); }
+.q-code { font-size: var(--fs-caption); color: var(--ink-4); }
 .stem { display: block; font-size: var(--fs-body); line-height: var(--lh-question); color: var(--ink); }
 .q-loading { margin-top: var(--sp-8); }
 .q-detail { margin-top: var(--sp-12); padding-top: var(--sp-12); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-4); animation: qDetailIn var(--dur-fast) var(--ease-decel) both; }
@@ -505,7 +505,7 @@ export default {
 .d-acts { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-8); }
 .more { margin-top: var(--sp-8); }
 .titem { margin-bottom: var(--sp-8); }
-.t-l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-right: var(--sp-24); box-sizing: border-box; }
+.t-l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; box-sizing: border-box; }
 .t-name { font-size: var(--fs-body); color: var(--ink); }
 .t-sub { font-size: var(--fs-caption); color: var(--ink-3); }
 .mt-content { font-size: var(--fs-sub); line-height: var(--lh-sub); color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }

@@ -183,7 +183,7 @@ export default {
 
 /* 月历 */
 .cal-head { display: flex; align-items: center; margin-bottom: var(--sp-4); }
-.cal-title { display: flex; align-items: center; gap: var(--sp-4); }
+.cal-title { display: flex; align-items: center; gap: var(--sp-4); margin-left: calc(-1 * var(--sp-12)); }
 .cal-ym { font-size: var(--fs-h3); font-weight: 600; color: var(--ink); line-height: var(--lh-h3); white-space: nowrap; }
 .cal-btn { width: var(--hit-min); height: var(--hit-min); flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--r-full); }
 .cal-btn--hover { background: var(--fill); }

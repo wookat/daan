@@ -652,8 +652,32 @@ h1, h2, h3 {
   }
 }
 
+/* 子页导航栏：防止绝对定位的居中标题层（.uni-page-head-bd）在宽屏居中后遮挡左侧返回按钮，并扩大返回键点击热区 */
+.uni-page-head-hd,
+.uni-page-head-ft {
+  position: relative;
+  z-index: 2;
+}
+.uni-page-head-bd {
+  pointer-events: none;
+}
+.uni-page-head-hd .uni-page-head-btn {
+  min-width: 36px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-full);
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+@media (hover: hover) and (pointer: fine) {
+  .uni-page-head-hd .uni-page-head-btn:hover {
+    background: var(--fill);
+  }
+}
+
 /* 大桌面（≥1280px）：侧栏保持贴紧视口最左 left:0；非 tab 子页顶栏返回键与居中内容列对齐，
-   tab 页悬浮按钮贴齐居中内容列右下角，避免在 1920px 超宽屏下漂到最右边缘 */
+   tab 页悬浮按钮落在居中内容列右侧留白槽内，既不漂到 1920px 远端边缘也不遮挡辅栏卡片 */
 @media (min-width: 1280px) {
   body {
     overflow-x: hidden;
@@ -662,8 +686,12 @@ h1, h2, h3 {
     padding-left: max(16px, calc((100vw - 1064px) / 2)) !important;
     padding-right: max(16px, calc((100vw - 1064px) / 2)) !important;
   }
+  .uni-page-head-bd {
+    left: max(70px, calc((100vw - 1064px) / 2 + 56px)) !important;
+    right: max(70px, calc((100vw - 1064px) / 2 + 56px)) !important;
+  }
   uni-page[type="tabBar"] uni-page-body .fabmenu {
-    right: max(24px, calc((100vw - 208px - 1064px) / 2 + 16px)) !important;
+    right: max(16px, calc((100vw - 208px - 1064px) / 2 - 68px)) !important;
   }
 }
 /* #endif */
@@ -686,6 +714,14 @@ h1, h2, h3 {
 .kg-cards .kg-card {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
+}
+/* 空态嵌在卡片内时避免与卡片自身 padding 叠加形成双重臃肿留白 */
+.kg-card .kg-empty.is-compact {
+  padding: var(--sp-4) 0;
+}
+/* 区块标题位于卡片内部首项时清掉外置 24px 顶距，使卡片上下内边距对称 */
+.kg-card > .kg-sec:first-child {
+  margin-top: 0;
 }
 /* #ifdef H5 */
 @media (hover: hover) and (pointer: fine) {

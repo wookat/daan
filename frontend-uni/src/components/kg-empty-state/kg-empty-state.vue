@@ -37,7 +37,7 @@ export default {
 </script>
 
 <style scoped>
-.kg-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--sp-32) var(--sp-16); max-width: 280px; margin: 0 auto; gap: var(--sp-12); }
+.kg-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: var(--sp-32) var(--sp-16); max-width: 320px; margin: 0 auto; gap: var(--sp-12); }
 .kg-empty__ico { width: 64px; height: 64px; border-radius: var(--r-full); background: var(--fill); display: flex; align-items: center; justify-content: center; }
 .kg-empty__body { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); }
 .kg-empty__t { font-size: var(--fs-body); font-weight: 500; color: var(--ink); }

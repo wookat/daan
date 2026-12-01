@@ -2506,7 +2506,7 @@ export default {
 /* 题面 */
 .qhl { background: var(--warn-soft); color: var(--warn-strong); border-radius: var(--r-xs); padding: 0 2px; font-weight: 600; }
 .qhl-tip { display: block; margin: var(--sp-8) 0 var(--sp-12); font-size: var(--fs-caption); color: var(--warn-strong); }
-.img-credit { display: block; margin-bottom: var(--sp-12); font-size: var(--fs-caption); color: var(--ink-3); }
+.img-credit { display: block; margin: var(--sp-8) 0 var(--sp-16); font-size: var(--fs-caption); color: var(--ink-3); }
 
 /* 作答后 */
 .after { display: flex; flex-direction: column; gap: var(--sp-12); margin-top: var(--sp-12); animation: kg-fade-in var(--dur-base) var(--ease-decel); }
@@ -2593,7 +2593,7 @@ export default {
 .side-t { display: block; font-size: var(--fs-h3); font-weight: 600; color: var(--ink); }
 .side-hint { font-size: var(--fs-caption); color: var(--ink-3); }
 .side-mat-body { margin-top: var(--sp-12); max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-question); white-space: pre-wrap; }
-.side-grid { max-height: 46vh; overflow-y: auto; }
+.side-grid { display: grid; grid-template-columns: repeat(6, var(--acard-cell)); justify-content: space-between; gap: var(--sp-8); max-height: 46vh; overflow-y: auto; padding-bottom: var(--sp-4); }
 .kbd-row { display: flex; align-items: center; gap: var(--sp-4); margin-top: var(--sp-8); }
 .kbd {
   display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 var(--sp-4); box-sizing: border-box;

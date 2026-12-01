@@ -89,6 +89,7 @@ export default {
 .kg-opt--hover { background: var(--fill); }
 .kg-opt__k {
   flex-shrink: 0; width: var(--opt-letter); height: var(--opt-letter); border-radius: var(--r-full);
+  margin-top: calc((1.6em - var(--opt-letter)) / 2);
   display: flex; align-items: center; justify-content: center; background: var(--fill); color: var(--ink-2);
   font-size: var(--fs-sub); font-weight: 600;
   transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);

@@ -8,7 +8,7 @@
               <kg-tag tone="module" :module="it.module">{{ modName(it.module) }}</kg-tag>
               <view class="cnt">
                 <l-icon name="message-circle" :size="16" tone="muted" />
-                <text class="cnt-t num">{{ it.cnt }}</text>
+                <text class="cnt-t num">{{ it.cnt || 0 }}</text>
                 <text class="cnt-u">条讨论</text>
               </view>
             </view>

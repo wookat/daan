@@ -53,7 +53,7 @@
 
       <kg-section-header title="提醒样式预览" />
       <kg-card class="push">
-        <view class="hd"><text class="appico">岸</text><text>答岸 · <text class="num">{{ time }}</text></text></view>
+        <view class="hd"><image class="appico-img" src="/static/brand/daan.svg" mode="aspectFit" aria-hidden="true" /><text>答岸 · <text class="num">{{ time }}</text></text></view>
         <text class="tt">{{ done >= goal ? '今日目标已达成，保持手感再练一组？' : '今晚还差 ' + previewLeft + ' 题就能守住连续打卡' }}</text>
         <text class="bd">今日目标 {{ goal }} 题已完成 {{ done }} 题{{ done >= goal ? '' : '，练完守住连续打卡～' }}</text>
       </kg-card>
@@ -226,7 +226,7 @@ export default {
 
 .push { margin-bottom: var(--card-gap); }
 .push .hd { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-caption); color: var(--ink-2); margin-bottom: var(--sp-8); }
-.appico { width: 20px; height: 20px; border-radius: var(--r-xs); background: var(--brand); color: var(--on-brand); font-size: var(--fs-caption); font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.appico-img { width: 22px; height: 18px; display: block; flex-shrink: 0; }
 .tt { display: block; font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .bd { display: block; font-size: var(--fs-sub); line-height: var(--lh-sub); color: var(--ink-2); margin-top: var(--sp-4); }
 

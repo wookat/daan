@@ -1,5 +1,5 @@
 <template>
-  <view class="wrap stats">
+  <view class="wrap stats" :class="{ 'is-locked': !hasData }">
     <kg-banner v-if="offlineView" tone="warn" icon="plane" :text="offlineText" action-text="重试" :closable="false" class="offbar" @action="refreshAccountData" />
     <!-- 未登录：横幅（不占首屏大块） -->
     <view v-if="!authUser" class="strip">
@@ -1173,7 +1173,7 @@ export default {
 .m-sub { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-top: 2px; }
 
 /* 掌握度入口 / 考点地图 */
-.km-entry { display: flex; align-items: center; gap: var(--sp-12); padding-right: var(--sp-24); }
+.km-entry { display: flex; align-items: center; gap: var(--sp-12); }
 .km-entry-t { display: block; font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .km-entry-s { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-top: 2px; }
 .km-ring { flex-shrink: 0; }
@@ -1226,6 +1226,7 @@ export default {
 }
 @media (min-width: 1024px) {
   .wrap.stats { max-width: 1064px; padding-top: var(--sp-24); }
+  .wrap.stats.is-locked .strip { max-width: 560px; margin: 0 auto var(--card-gap); }
   .unlock-card { max-width: 560px; margin: 0 auto; }
 }
 /* #endif */

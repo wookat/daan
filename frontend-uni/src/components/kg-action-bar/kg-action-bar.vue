@@ -65,14 +65,14 @@ export default {
   .kg-abar__tools :deep(.kg-tool)::after { content: ''; position: absolute; left: -4px; right: -4px; top: 0; bottom: 0; }
   .kg-abar--answer :deep(.kg-btn) { flex-shrink: 0; padding-left: var(--sp-12); padding-right: var(--sp-12); }
 }
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .kg-abar {
     position: sticky;
     margin-top: var(--card-gap);
     border: 1px solid var(--line);
     border-radius: var(--r-md);
   }
-  /* 仅移动端的工具（如答题卡：≥1024 由右栏常驻卡承担） */
+  /* 仅移动端的工具（如答题卡：≥900 双栏起由右栏常驻卡承担） */
   .kg-abar__tools :deep(.kg-tool--m) { display: none; }
 }
 </style>

@@ -175,7 +175,7 @@
                   <kg-tag v-if="!szTodayDone" tone="warn">今日更新</kg-tag>
                   <kg-tag v-else tone="ok">已完成</kg-tag>
                 </view>
-                <text class="modrow-s">每日 10 题 · 全站同题<text class="modrow-lnk" @click.stop="openSzArchive"> · 往期 ›</text></text>
+                <text class="modrow-s">每日 10 题 · 全站同题&nbsp;<text class="modrow-lnk" @click.stop="openSzArchive"> · 往期 ›</text></text>
               </view>
             </view>
           </kg-card>
@@ -207,7 +207,7 @@
           <kg-card clickable class="more-c" @click="goExamList">
             <view class="more-ico"><l-icon name="timer" :size="24" tone="brand" /></view>
             <text class="more-t">模考</text>
-            <text class="more-s">历年真题卷 · 迷你模考 · PDF</text>
+            <text class="more-s">历年真题 · 迷你模考</text>
           </kg-card>
           <kg-card clickable class="more-c" @click="goShenlun">
             <view class="more-ico"><l-icon name="pen-line" :size="24" tone="brand" /></view>
@@ -1237,6 +1237,7 @@ export default {
 .sec { margin-top: var(--card-gap); }
 .sec-h { margin-top: var(--sp-24); }
 .plan { display: grid; gap: var(--sp-12); }
+.plan :deep(.kg-sec) { margin-bottom: 0; }
 .plan-s { font-size: var(--fs-sub); color: var(--ink-3); line-height: var(--lh-sub); }
 .plan-y { font-size: var(--fs-caption); color: var(--ink-3); }
 .plan-prog { display: flex; align-items: center; gap: var(--sp-12); }
@@ -1258,7 +1259,7 @@ export default {
 .modlist { margin-top: var(--sp-12); }
 .modrow { min-height: 72px; box-sizing: border-box; display: flex; align-items: center; }
 .modrow--weak { border-color: var(--brand-soft-2); }
-.modrow-in { width: 100%; display: flex; align-items: center; gap: var(--sp-12); padding-right: var(--sp-24); box-sizing: border-box; }
+.modrow-in { width: 100%; display: flex; align-items: center; gap: var(--sp-12); box-sizing: border-box; }
 .modrow-ico { width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--brand-soft); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .modrow-ico.is-warn { background: var(--warn-soft); }
 .modrow-tr { display: flex; align-items: center; gap: var(--sp-8); }

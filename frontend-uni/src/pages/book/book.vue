@@ -335,7 +335,7 @@
             </view>
             <text class="side-s">近 7 天新增 {{ weekTrend.last7 }} 道 · 消灭 {{ weekTrend.klast7 }} 道 · 累计已掌握 {{ doneItems.length }} 道</text>
           </kg-card>
-          <kg-card v-if="monthRecap.total" class="side recap">
+          <kg-card v-if="monthRecap.total" class="side recap" :class="{ 'is-open': recapOpen }">
             <kg-section-header :title="'本月错题复盘 · 新增 ' + monthRecap.total + ' 道'" :more="recapOpen ? '收起' : '展开'" @more="recapOpen = !recapOpen" />
             <kg-collapse :open="recapOpen">
               <view class="recap-sec">
@@ -2096,7 +2096,7 @@ export default {
 
 /* 吸顶分段切换（Underline 40px 轻盈底线）+ 30px 齐平工具行 */
 .sticky-bar { position: sticky; top: var(--window-top, 0px); z-index: var(--z-sticky); background: var(--bg); margin: 0 calc(-1 * var(--page-x)) var(--sp-12); padding: 0 var(--page-x) var(--sp-8); }
-.segrow { display: flex; align-items: center; margin-bottom: var(--sp-8); }
+.segrow { display: flex; align-items: center; margin-bottom: var(--sp-12); }
 .seg { position: relative; flex: 1; min-width: 0; display: flex; border-bottom: 1px solid var(--line); }
 .seg-i { position: relative; flex: 1; min-width: 0; text-align: center; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 3px; font-size: var(--fs-body); color: var(--ink-3); white-space: nowrap; padding: 0 var(--sp-4); transition: color var(--dur-fast) var(--ease-standard); }
 .seg-i.on { color: var(--brand-text); font-weight: 600; }
@@ -2112,7 +2112,7 @@ export default {
 
 /* 入口卡（重练 / 收藏夹 / AI 分析） */
 .entry { margin-bottom: var(--card-gap); }
-.entry-in { display: flex; align-items: center; gap: var(--sp-12); padding-right: var(--sp-20); }
+.entry-in { display: flex; align-items: center; gap: var(--sp-12); }
 .entry-ico { width: 40px; height: 40px; border-radius: var(--r-sm); background: var(--brand-soft); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .entry-ico.is-warn { background: var(--warn-soft); }
 .entry-t { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
@@ -2189,6 +2189,8 @@ export default {
 .trend-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--brand); }
 .trend-dot.killed { background: var(--ok); }
 .trend-lgt { font-size: var(--fs-caption); color: var(--ink-3); }
+.recap :deep(.kg-sec) { margin-top: 0; }
+.recap:not(.is-open) :deep(.kg-sec) { margin-bottom: 0; }
 .recap-sec { margin-top: var(--sp-8); }
 .recap-st { font-size: var(--fs-caption); color: var(--ink-3); }
 .recap-row { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); min-height: 24px; }
@@ -2336,9 +2338,13 @@ export default {
 .sj-row > * { flex: 1; }
 
 /* #ifdef H5 */
+@media (max-width: 1023.9px) {
+  .wrap.book :deep(.kg-two__main) .fabspace { height: 0; }
+  .wrap.book :deep(.kg-two__aside) { padding-bottom: calc(52px + var(--sp-16)); }
+}
 @media (min-width: 1024px) {
   .wrap.book { max-width: 1064px; padding-top: var(--sp-24); }
-  .wrap.book :deep(.kg-two__aside) { padding-bottom: 68px; }
+  .wrap.book :deep(.kg-two__aside) { padding-bottom: 92px; }
   .batchbar { max-width: 1032px; margin: 0 auto; }
   .sticky-bar { margin: 0 0 var(--sp-8); padding-left: 0; padding-right: 0; }
   .trendcard, .kbdcard { display: block; }

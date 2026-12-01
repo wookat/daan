@@ -1231,6 +1231,7 @@ export default {
 /* #ifdef H5 */
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
+  .seg { max-width: 480px; }
   .qgrid, .mgrid, .rgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
 }
 @media (min-width: 900px) {

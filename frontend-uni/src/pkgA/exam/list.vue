@@ -646,6 +646,9 @@ export default {
   .plist .paper { display: flex; flex-direction: column; }
   .plist .paper .paper-top { flex: 1; }
 }
+@media (min-width: 900px) and (max-width: 1199px) {
+  .plist { grid-template-columns: 1fr; }
+}
 @media (min-width: 900px) {
   .page { max-width: 1064px; margin: 0 auto; }
   .page :deep(.kg-two__aside) { display: block; }

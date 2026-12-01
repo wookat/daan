@@ -1,7 +1,7 @@
 <template>
   <view
     class="kg-card"
-    :class="[`kg-card--${variant}`, { 'is-clickable': clickable, 'is-selected': selected, 'kg-card--p12': padding === 12 }]"
+    :class="[`kg-card--${variant}`, { 'is-clickable': clickable, 'is-selected': selected, 'kg-card--p12': padding === 12, 'kg-card--chev': clickable && chevron }]"
     :hover-class="clickable ? 'kg-card--hover' : 'none'"
     :hover-stay-time="80"
     :role="clickable ? 'button' : undefined"
@@ -38,6 +38,7 @@ export default {
 }
 .kg-card + .kg-card { margin-top: var(--card-gap); }
 .kg-card--p12 { padding: var(--sp-12); }
+.kg-card--chev { padding-right: 36px; }
 .kg-card--flat { border: 1px solid var(--line); }
 .kg-card--raised { box-shadow: var(--sh-1); }
 .kg-card--soft { background: var(--fill); }

@@ -594,6 +594,10 @@ export default {
 .back-row { display: flex; justify-content: center; }
 
 /* #ifdef H5 */
+@media (min-width: 600px) {
+  .acts { flex-direction: row; gap: var(--sp-12); }
+  .acts :deep(.kg-btn) { flex: 1; }
+}
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
 }

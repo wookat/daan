@@ -346,13 +346,13 @@ export default {
 .panel-back { margin-bottom: var(--sp-8); }
 .skel { display: flex; flex-direction: column; gap: var(--sp-12); }
 .hero { margin-bottom: var(--card-gap); }
-.hero-s { display: block; font-size: var(--fs-sub); line-height: var(--lh-sub); color: var(--on-brand-2); margin-bottom: var(--sp-8); }
+.hero-s { display: block; font-size: var(--fs-sub); line-height: var(--lh-sub); color: var(--on-brand-2); }
 
 .join { margin-bottom: var(--card-gap); }
 .join-t { display: block; font-size: var(--fs-sub); color: var(--ink-2); margin-bottom: var(--sp-8); }
 
 .t-row { margin-bottom: 0; }
-.t-l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-right: var(--sp-24); box-sizing: border-box; }
+.t-l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; box-sizing: border-box; }
 .t-name { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .t-sub { font-size: var(--fs-caption); color: var(--ink-2); }
 

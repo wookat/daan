@@ -10,7 +10,7 @@
           <kg-card v-for="it in items" :key="it.id" clickable chevron class="item" @click="openSession(it.id)">
             <view class="item-top">
               <kg-tag tone="brand">{{ it.category }}</kg-tag>
-              <text class="score num" :class="{ good: it.total >= 80 }">{{ it.total }} 分</text>
+              <text class="score num" :class="{ good: it.total >= 80 }">{{ it.total != null ? it.total + ' 分' : '—' }}</text>
             </view>
             <text class="q q-text ellip2">{{ it.question_text }}</text>
             <text class="meta">{{ fmtTime(it.created_at) }} · 作答 {{ fmtDur(it.duration_sec || 0) }}</text>
@@ -108,10 +108,10 @@ export default {
 <style scoped>
 .wrap { padding: var(--sp-16) var(--page-x) var(--sp-48); }
 .stats { margin-bottom: var(--sp-16); }
-.item-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); padding-right: var(--sp-24); }
+.item-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); }
 .score { font-size: var(--fs-h3); color: var(--ink); flex-shrink: 0; }
 .score.good { color: var(--ok-strong); }
-.q { display: block; font-size: var(--fs-body); color: var(--ink); padding-right: var(--sp-24); }
+.q { display: block; font-size: var(--fs-body); color: var(--ink); }
 .ellip2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .meta { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-top: var(--sp-8); }
 .aside-card { display: flex; flex-direction: column; gap: var(--sp-8); }

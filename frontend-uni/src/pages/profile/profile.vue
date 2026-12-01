@@ -11,9 +11,9 @@
             </view>
             <view class="grow">
               <text class="acct-name">{{ user ? user.nickname || maskPhone(user.phone) : '未登录' }}</text>
-              <text class="acct-sub">{{ user ? maskPhone(user.phone) + ' · 记录多端同步中' : '登录后错题、做题记录多端同步' }}</text>
+              <text class="acct-sub">{{ user ? maskPhone(user.phone) + ' · 记录多端同步中' : '登录后错题与记录多端同步' }}</text>
             </view>
-            <kg-button v-if="!user" variant="primary" size="lg" @click.stop="goLogin">登录 / 注册</kg-button>
+            <kg-button v-if="!user" variant="primary" size="md" @click.stop="goLogin">登录 / 注册</kg-button>
           </view>
           <view class="acct-stats">
             <kg-stat-row :items="statItems" />
@@ -732,7 +732,7 @@ export default {
 
 /* 连签一行 */
 .streak { margin-bottom: var(--sp-4); }
-.streak-row { display: flex; align-items: center; gap: var(--sp-8); min-height: 24px; padding-right: var(--sp-24); }
+.streak-row { display: flex; align-items: center; gap: var(--sp-8); min-height: 24px; }
 .streak-t { font-size: var(--fs-body); font-weight: 500; color: var(--ink); flex-shrink: 0; white-space: nowrap; }
 .streak-best { flex: 1; min-width: 0; font-size: var(--fs-caption); color: var(--ink-3); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .streak-best :deep(uni-text), .streak-best text { white-space: nowrap; }
