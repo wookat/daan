@@ -244,10 +244,13 @@ h1,h2,h3,p,ul,ol{margin:0}
 .nav{position:fixed;top:0;left:0;right:0;z-index:40;height:var(--nav-h);background:transparent;border-bottom:1px solid transparent;transition:background var(--dur-base) var(--ease),border-color var(--dur-base) var(--ease)}
 .nav.is-scrolled{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom-color:var(--line)}
 .nav-in{max-width:var(--wrap);height:100%;margin:0 auto;padding:0 var(--gut);display:flex;align-items:center;justify-content:space-between;gap:24px}
-.brand{display:inline-flex;align-items:center;gap:10px;color:var(--ink);font:600 17px/1 var(--f-sans);letter-spacing:-.01em;text-decoration:none}
+.brand{display:inline-flex;align-items:center;gap:9px;color:var(--ink);text-decoration:none}
 .brand:hover{text-decoration:none}
-.brand-mark{width:28px;height:28px;border-radius:8px;background:var(--brand);color:#fff;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
-.brand-mark svg{width:16px;height:13px}
+.brand-logo{width:30px;height:24px;object-fit:contain;display:block;flex-shrink:0}
+.brand-wordmark{height:20px;width:auto;display:block;margin-top:2px}
+@media (prefers-color-scheme: dark){
+  .brand-wordmark{filter:brightness(0) invert(1)}
+}
 .nav-links{display:flex;align-items:center;gap:28px}
 .nav-links a{color:var(--ink-2);font:500 14px/1 var(--f-sans);padding:8px 0;transition:color var(--dur-fast) var(--ease)}
 .nav-links a:hover{color:var(--ink);text-decoration:none}
@@ -504,6 +507,7 @@ textarea.field{min-height:104px;resize:vertical}
 /* ---------- Luminous Shore-Tint Closing Band ---------- */
 .closing{padding:88px 0;text-align:center;
   background:radial-gradient(64% 110% at 50% 100%,var(--brand-soft) 0%,var(--bg) 76%)}
+.closing-logo{width:46px;height:38px;object-fit:contain;margin:0 auto 20px}
 .closing h2{font:600 clamp(28px,3.6vw,42px)/1.18 var(--f-sans);letter-spacing:-.022em;color:var(--ink)}
 .closing p{margin:14px auto 0;font:400 16px/1.7 var(--f-sans);color:var(--ink-2);max-width:34rem}
 .closing-cta{margin-top:28px;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap}
@@ -545,13 +549,8 @@ textarea.field{min-height:104px;resize:vertical}
 <header class="nav" id="siteNav">
   <div class="nav-in">
     <a class="brand" href="#top" aria-label="答岸 首页">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="-17.24 -0.33 466.48 363.05" fill="currentColor">
-          <path d="M433.07 353.26 C431.67 355.87 428.14 359.23 425.51 360.70 C422.89 362.18 485.48 361.85 417.31 362.12 C349.15 362.40 85.51 363.16 16.51 362.38 C-52.49 361.59 6.16 359.83 3.31 357.39 C0.47 354.96 -0.14 350.74 -0.55 347.75 C-0.96 344.77 -0.65 342.69 0.84 339.51 C2.33 336.34 1.46 335.27 8.38 328.73 C15.30 322.19 29.61 309.12 42.37 300.27 C55.13 291.43 70.20 282.71 84.94 275.68 C99.69 268.64 128.83 267.95 130.84 258.06 C132.85 248.16 103.64 225.42 97.01 216.29 C90.38 207.17 91.89 207.04 91.05 203.31 C90.21 199.57 90.94 197.02 91.98 193.91 C93.02 190.79 95.07 187.00 97.28 184.59 C99.49 182.19 102.36 180.63 105.25 179.47 C108.14 178.30 110.51 176.92 114.62 177.62 C118.74 178.33 124.99 179.81 129.94 183.71 C134.89 187.60 140.89 200.94 144.33 201.00 C147.77 201.07 140.09 214.53 150.58 184.09 C161.08 153.66 196.73 47.64 207.30 18.36 C217.87 -10.91 211.33 11.34 214.01 8.46 C216.70 5.59 220.07 2.54 223.41 1.09 C226.75 -0.35 230.74 -0.49 234.06 -0.21 C237.39 0.06 240.73 1.34 243.35 2.73 C245.97 4.11 247.93 5.80 249.78 8.07 C251.63 10.35 253.77 12.44 254.45 16.39 C255.14 20.35 266.26 -6.74 253.88 31.79 C241.50 70.31 186.62 212.06 180.18 247.53 C173.75 283.01 202.05 244.79 215.28 244.62 C228.52 244.46 245.59 244.74 259.60 246.56 C273.62 248.38 285.96 251.65 299.37 255.54 C312.79 259.44 326.69 264.22 340.08 269.93 C353.48 275.63 368.12 282.84 379.75 289.77 C391.38 296.71 401.34 303.82 409.87 311.52 C418.40 319.23 426.92 330.41 430.92 336.00 C434.93 341.58 433.55 342.18 433.91 345.06 C434.27 347.93 434.47 350.66 433.07 353.26 Z"/>
-          <path d="M229.10 158.05 C228.20 155.66 225.45 164.81 231.78 145.24 C238.12 125.68 260.41 59.14 267.12 40.65 C273.84 22.17 267.71 35.98 272.08 34.34 C276.45 32.70 286.42 31.12 293.34 30.81 C300.27 30.51 307.39 31.32 313.61 32.53 C319.84 33.74 322.53 34.62 330.71 38.07 C338.89 41.52 353.87 49.88 362.69 53.23 C371.52 56.59 378.37 57.32 383.66 58.18 C388.96 59.05 390.87 58.63 394.45 58.43 C398.03 58.24 399.04 58.78 405.14 57.02 C411.25 55.27 425.59 49.28 431.09 47.91 C436.60 46.55 436.20 48.11 438.18 48.83 C440.17 49.56 441.55 50.71 443.02 52.27 C444.50 53.83 446.47 55.02 447.02 58.19 C447.57 61.37 450.43 57.17 446.32 71.30 C442.22 85.44 427.67 128.36 422.39 143.00 C417.12 157.65 416.76 155.60 414.65 159.17 C412.55 162.75 411.75 162.79 409.77 164.44 C407.80 166.10 405.83 167.63 402.79 169.09 C399.76 170.56 395.38 172.13 391.54 173.22 C387.71 174.32 383.76 175.14 379.80 175.64 C375.85 176.15 371.81 176.35 367.82 176.25 C363.84 176.16 360.96 176.14 355.89 175.08 C350.83 174.02 346.04 173.57 337.45 169.89 C328.87 166.21 311.62 156.31 304.37 153.00 C297.13 149.70 297.51 150.80 293.99 150.06 C290.48 149.33 288.47 148.60 283.30 148.59 C278.14 148.59 270.70 148.19 263.01 150.02 C255.33 151.86 242.86 158.27 237.20 159.60 C231.55 160.94 230.01 160.45 229.10 158.05 Z"/>
-        </svg>
-      </span>
-      <span>答岸</span>
+      <img class="brand-logo" src="/lp-assets/logo.svg" width="30" height="24" alt="" aria-hidden="true">
+      <img class="brand-wordmark" src="/lp-assets/daan-wordmark.svg" width="34" height="20" alt="答岸">
     </a>
     <nav class="nav-links" aria-label="主导航">
       <a href="/tiku/">公开题库</a>
@@ -935,6 +934,7 @@ textarea.field{min-height:104px;resize:vertical}
 <!-- 6. Luminous Horizon Closing Band -->
 <section class="closing" id="start">
   <div class="wrap">
+    <img class="closing-logo" src="/lp-assets/logo.svg" width="46" height="38" loading="lazy" decoding="async" alt="" aria-hidden="true">
     <h2>今天练的题，考场都作数</h2>
     <p>打开电脑、iPad 或手机浏览器，免注册立刻开始第一组行测真题。</p>
     <div class="closing-cta">
