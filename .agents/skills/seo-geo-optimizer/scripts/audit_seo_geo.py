@@ -22,7 +22,8 @@ import xml.etree.ElementTree as ET
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[4]
+_SCRIPT_PATH = Path(__file__).resolve()
+ROOT = _SCRIPT_PATH.parents[4] if len(_SCRIPT_PATH.parents) > 4 else _SCRIPT_PATH.parent
 LANDING_DIR = ROOT / "landing"
 H5_DIR = ROOT / "frontend-uni" / "dist" / "build" / "h5"
 
@@ -145,8 +146,21 @@ class PageInspector(html.parser.HTMLParser):
             self._ans_buf.append(data)
 
 
-def fetch(url: str, ua: str = "Mozilla/5.0 (compatible; Googlebot/2.1)") -> tuple[int, dict, str]:
-    req = urllib.request.Request(url, headers={"User-Agent": ua})
+DEFAULT_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def fetch(url: str, ua: str = DEFAULT_UA) -> tuple[int, dict, str]:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": ua,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+        },
+    )
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return r.status, dict(r.headers), r.read().decode("utf-8", errors="replace")
