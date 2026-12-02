@@ -36,13 +36,15 @@ describe('isBlockedBot', () => {
       expect(isBlockedBot('/tiku/q/3', ua)).toBe(true);
     }
   });
-  it('robots.txt 与 AI 知识入口（llms / 备考指南）放行被拦截 UA，单题页仍拦截', () => {
+  it('robots.txt 与 AI 知识入口（llms / 备考指南 / 申论）放行被拦截 UA，单题页仍拦截', () => {
     expect(isBlockedBot('/robots.txt', 'SemrushBot')).toBe(false);
     expect(isBlockedBot('/robots.txt', 'GPTBot')).toBe(false);
     expect(isBlockedBot('/llms.txt', 'GPTBot')).toBe(false);
     expect(isBlockedBot('/llms-full.txt', 'Bytespider')).toBe(false);
     expect(isBlockedBot('/tiku/guide/', 'ClaudeBot/1.0')).toBe(false);
     expect(isBlockedBot('/tiku/guide/compare/', 'GPTBot/1.2')).toBe(false);
+    expect(isBlockedBot('/tiku/shenlun/', 'GPTBot/1.2')).toBe(false);
+    expect(isBlockedBot('/tiku/shenlun/p/2025/', 'Bytespider')).toBe(false);
     expect(isBlockedBot('/tiku/q/3', 'GPTBot/1.2')).toBe(true);
     expect(isBlockedBot('/tiku/q/3', 'Bytespider')).toBe(true);
   });

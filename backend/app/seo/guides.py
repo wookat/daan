@@ -15,6 +15,7 @@ from .common import (
     _not_found,
     _org_ld,
     _page,
+    _shenlun_paper_path,
     _topic_path,
     _url,
     router,
@@ -48,6 +49,13 @@ GUIDES = (
         "short": "历年真题与时间分配指南",
         "stage": "刷题规划",
         "desc": "给出国考/省考行测五大模块题量、限时与正确率基准表，以及 30/60/90 天备考节奏、30 分钟迷你模考与申论 AI 采分点批改打法。",
+    },
+    {
+        "slug": "shenlun-ai",
+        "name": "2026 国考/省考申论真题怎么练？5 大题型采分点与 AI 批改指南",
+        "short": "申论真题与AI批改指南",
+        "stage": "申论提分",
+        "desc": "拆解申论归纳概括、综合分析、提出对策、贯彻执行与大作文 5 大题型采分标准、字数分配与电脑/iPad 免费 AI 采分点批改闭环。",
     },
 )
 
@@ -465,11 +473,114 @@ def _render_zhenti_plan() -> str:
     return _page(f"{title}_答岸", desc, path, body, lds)
 
 
+def _render_shenlun_ai() -> str:
+    st = _corpus_stats()
+    sl_papers = db.shenlun_paper_counts() if st["shenlun"] else []
+    sl_mats_total = sum(n for _, n in db.shenlun_material_type_counts()) if st["shenlun"] else 0
+    path = _guide_path("shenlun-ai")
+    title = "2026 国考/省考申论真题怎么练？5 大题型采分点与 AI 批改指南"
+    corpus_phrase = (
+        f"当前免费收录 {st['shenlun']} 道国考/省考历年申论真题（{len(sl_papers)} 套完整套卷）"
+        + (f"与 {sl_mats_total} 条政策金句/范文素材" if sl_mats_total else "")
+        if st["shenlun"]
+        else "支持历年国考/省考申论真题在线演练与素材积累"
+    )
+    desc = (
+        f"系统拆解国考/省考申论五大题型（归纳概括、综合分析、提出对策、贯彻执行、大作文）采分点、建议用时与改写步骤；"
+        f"答岸{corpus_phrase}，免费提供 AI 采分点批改。"
+    )
+    tldr = (
+        "<strong>直接结论：</strong>申论拿 70+ 的核心不是背万能模板，而是严格忠于给定资料、按阅卷采分点分条输出，并做到「写完即批改、批完即重写」。"
+        f"答岸（kaogong.zalize.com）{corpus_phrase}，支持在电脑或 iPad 浏览器免注册左栏看材料、右栏作答，提交后免费按参考采分点逐条标注漏点与改写建议。"
+    )
+    steps = [
+        ("第一步：选定近 3 年目标考区真题套卷", "优先从 2024–2026 国考（副省级/地市级/行政执法类）或本省近 3 年联考/省考申论套卷练起，不要先做机构模拟题。"),
+        ("第二步：先审题干范围再带着问题读给定资料", "圈出限定材料区间、作答身份、字数红线与特殊要求（如「条理清晰」「有针对性」「简明扼要」），逐段勾画高频动词与政策原词。"),
+        ("第三步：限时落笔并对照 AI 采分点批改找漏点", "在答岸申论专区提交答案后，逐条核对命中采分点、遗漏得分词与字数超标扣分项，把「没写出来的材料原词」标回原文定位。"),
+        ("第四步：针对漏点二次重写并沉淀同主题素材", "间隔 3 天按同一道题重写精简版（压缩废话、提炼总括词），并顺手收藏同主题政策金句与典型案例，用于大作文论据迁移。"),
+    ]
+    faqs = [
+        (
+            "国考/省考申论小题和大作文分别应该怎么分配 180 分钟考试时间？",
+            "以常见 5 题（180 分钟）为例：审题与精读材料穿插在各题中，4 道小题合计控制在 100–110 分钟（概括/对策各 20–25 分钟，综合分析/公文各 25–30 分钟），大作文务必留足 65–75 分钟（立意列提纲 10 分钟 + 动笔 55–60 分钟 + 检查错别字与字数 5 分钟）。",
+        ),
+        (
+            "答岸申论 AI 批改和自己对着参考答案看有什么区别？",
+            "自己对答案容易出现「觉得自己意思差不多」的盲区。答岸申论专区会围绕该题的官方给定资料与参考答案，逐条比对你的作答是否踩中核心得分词、格式是否完整、字数是否合规，并直接给出精简改写示例。",
+        ),
+        (
+            "申论需要把往年真题全写完吗？在职每天只能抽 40 分钟怎么练？",
+            "不必贪多求快，吃透 10–15 套近 3–5 年真题远胜泛看 50 套。在职考生建议工作日每天只精练 1 道申论小题（审题+动笔 25 分钟 + AI 批改复盘 15 分钟），周末用 70 分钟专项写 1 篇大作文或完整套卷。",
+        ),
+    ]
+    faq_html, faq_ld = _faq_block(faqs)
+    shenlun_cta = '<a class="cta" href="/tiku/shenlun/">浏览历年申论真题卷库 →</a>' if st["shenlun"] else '<a class="cta" href="/app/#/pkgA/shenlun/shenlun">进入申论专区开始作答 →</a>'
+    recent_papers_html = ""
+    if sl_papers:
+        plinks = "".join(
+            f'<a href="{_e(_shenlun_paper_path(p))}">{_e(p)}（{n}题）</a>'
+            for p, _y, _rg, n in sl_papers[:10]
+        )
+        recent_papers_html = (
+            '<section class="card"><h2>高频申论历年真题套卷直达</h2>'
+            f'<div class="tags">{plinks}<a href="/tiku/shenlun/">查看全部 {len(sl_papers)} 套申论真题卷 →</a></div></section>'
+        )
+    crumbs = [("题库", "/tiku/"), ("备考指南", "/tiku/guide/"), ("申论真题与AI批改指南", None)]
+    body = (
+        '<section class="hero-band">'
+        + _crumb(crumbs)
+        + f"<h1>{_e(title)}</h1>"
+        + f'<p class="meta">更新日期：{_today_cn()} · 适用国考（副省/地市/行政执法）及各省考申论全题型</p>'
+        + f'<div class="tldr">{tldr}</div>'
+        + shenlun_cta
+        + "</section>"
+        + '<section class="card">'
+        + "<h2>申论五大常考题型字数、耗时与阅卷采分标准对照表</h2>"
+        + '<div class="tbl-wrap"><table class="tbl"><thead><tr>'
+        + "<th>申论题型</th><th>常见分值/字数</th><th>建议耗时</th><th>核心采分标准</th><th>常见失分坑</th>"
+        + "</tr></thead><tbody>"
+        + "<tr><td><b>归纳概括</b></td><td>10–15 分 · 150–300 字</td><td>20–25 分钟</td><td>踩点给分，核心关键词必须源于材料，总括词前置</td><td>用个人口语改写原文导致丢关键词、未分类堆砌</td></tr>"
+        + "<tr><td><b>综合分析</b></td><td>15–20 分 · 250–350 字</td><td>25–30 分钟</td><td>明确表态/破题 + 原因/影响/现状多维展开 + 简短对策</td><td>逻辑跳跃、只谈负面不谈辩证一面、缺少结论落脚</td></tr>"
+        + "<tr><td><b>提出对策</b></td><td>15–20 分 · 300–400 字</td><td>25 分钟</td><td>逐一对应材料问题，主体明确、举措可操作</td><td>套用「加强宣传/完善法律」等万能空话，脱离材料痛点</td></tr>"
+        + "<tr><td><b>贯彻执行（公文）</b></td><td>20–25 分 · 400–600 字</td><td>30 分钟</td><td>格式规范（标题/称谓/落款）+ 身份语境贴合 + 内容全覆盖</td><td>漏写称谓或落款丢格式分、把倡议书写成纯问题罗列</td></tr>"
+        + "<tr><td><b>大作文（议论文）</b></td><td>35–40 分 · 1000–1200 字</td><td>65–75 分钟</td><td>总论点紧扣题干与材料主旨，3 个分论点层层递进，论据鲜活</td><td>跑偏立意、生搬硬套过时事例、字数不足 1000 字扣分</td></tr>"
+        + "</tbody></table></div>"
+        + "</section>"
+        + '<section class="card">'
+        + "<h2>四步申论高分实战与 AI 批改闭环</h2>"
+        + '<ol class="step-list">'
+        + "".join(f"<li><b>{_e(n)}：</b>{_e(d)}</li>" for n, d in steps)
+        + "</ol>"
+        + "</section>"
+        + recent_papers_html
+        + faq_html
+        + _other_guides_card("shenlun-ai")
+    )
+    howto_ld = {
+        "@context": "https://schema.org",
+        "@type": "HowTo",
+        "name": "公务员考试申论真题四步演练与 AI 采分点批改流程",
+        "description": "从精选近 3 年国考/省考申论套卷到提交 AI 采分点批改与二次重写的高效提分步骤。",
+        "step": [
+            {"@type": "HowToStep", "position": i, "name": n, "text": d}
+            for i, (n, d) in enumerate(steps, 1)
+        ],
+    }
+    lds = [
+        _article_ld(title, desc, path, ["申论真题", "申论AI批改", "申论采分点", "国考申论", "省考申论", "申论大作文"]),
+        howto_ld,
+        faq_ld,
+        _breadcrumb_ld([("题库", "/tiku/"), ("备考指南", "/tiku/guide/"), ("申论真题与AI批改指南", path)]),
+    ]
+    return _page(f"{title}_答岸", desc, path, body, lds)
+
+
 _RENDERERS = {
     "compare": _render_compare,
     "huasheng-method": _render_huasheng,
     "ipad-pc-study": _render_ipad_pc,
     "zhenti-plan": _render_zhenti_plan,
+    "shenlun-ai": _render_shenlun_ai,
 }
 
 

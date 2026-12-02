@@ -49,7 +49,13 @@ const BLOCKED_BOT_UA = /awariobot|semrushbot|ahrefsbot|mj12bot|dotbot|petalbot|g
 const AI_HUB_PATHS = new Set(["/robots.txt", "/llms.txt", "/llms-full.txt"]);
 
 export function isBlockedBot(pathname, ua) {
-  if (AI_HUB_PATHS.has(pathname) || pathname.startsWith("/tiku/guide/")) return false;
+  if (
+    AI_HUB_PATHS.has(pathname) ||
+    pathname.startsWith("/tiku/guide/") ||
+    pathname.startsWith("/tiku/shenlun/")
+  ) {
+    return false;
+  }
   return BLOCKED_BOT_UA.test(ua || "");
 }
 

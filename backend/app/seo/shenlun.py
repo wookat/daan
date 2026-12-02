@@ -5,7 +5,16 @@ from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app import db
-from .common import _EMPTY_MODULE_OUTLET, PAGE_SIZE, _collection_ld, _crumb, _e, _not_found, _page, _pager, _pager_links, _shenlun_paper_path, _shenlun_sucai_path, _sub_path, _year_path, router
+from .common import _EMPTY_MODULE_OUTLET, PAGE_SIZE, _collection_ld, _crumb, _e, _guide_path, _not_found, _page, _pager, _pager_links, _shenlun_paper_path, _shenlun_sucai_path, _sub_path, _url, _year_path, router
+
+_QTYPE_TIPS = {
+    "归纳概括": "紧扣给定资料逐段提炼关键词，分条总括、忠于原文，按点给分",
+    "概括归纳": "紧扣给定资料逐段提炼关键词，分条总括、忠于原文，按点给分",
+    "综合分析": "亮明观点（本质/态度）→ 多维原因/影响拆解 → 对策落脚，逻辑闭环",
+    "提出对策": "先定问题主体与根源，再给可落地、分主体的具体举措，切忌空喊口号",
+    "贯彻执行": "先定公文格式（标题/称谓/落款）与身份立场，再按「背景→主体→呼吁」成文",
+    "大作文": "紧扣题干立意与材料核心案例，总分总三段式分论点展开，避免脱离材料自说自话",
+}
 
 
 def _shenlun_q_items(items) -> str:
@@ -40,7 +49,7 @@ def _render_shenlun_paper(paper: str) -> str:
     first = items[0]
     material_html = _e((first["material"] or "").strip()).replace("\n", "<br>")
     q_cards = "".join(
-        f'<div class="card"><h2>第{i}题{(" · " + _e(q["qtype"])) if q["qtype"] else ""}</h2>'
+        f'<div class="card" id="q{i}"><h2>第{i}题{(" · " + _e(q["qtype"])) if q["qtype"] else ""}</h2>'
         f'<p>{_e((q["question"] or "").strip()).replace(chr(10), "<br>")}</p>'
         + (
             '<details class="ans"><summary>参考解析</summary>'
@@ -49,6 +58,22 @@ def _render_shenlun_paper(paper: str) -> str:
         )
         + f'<p><a href="/app/#/pkgA/shenlun/shenlun?id={q["id"]}">去作答本题 →</a></p></div>'
         for i, q in enumerate(items, 1)
+    )
+    qtype_list = list(dict.fromkeys(q["qtype"] for q in items if q["qtype"]))
+    qtype_summary = "、".join(qtype_list) if qtype_list else "综合申论小题"
+    overview_rows = "".join(
+        f'<tr><td><a href="#q{i}">第 {i} 题</a></td>'
+        f'<td>{_e(q["qtype"] or "申论小题")}</td>'
+        f'<td>{_e(((q["question"] or "").strip().replace(chr(10), " "))[:56])}{"…" if len((q["question"] or "").strip()) > 56 else ""}</td>'
+        f'<td><a href="/app/#/pkgA/shenlun/shenlun?id={q["id"]}">在线作答</a></td></tr>'
+        for i, q in enumerate(items, 1)
+    )
+    overview_table = (
+        '<section class="card"><h2>本卷小题速览与采分结构</h2>'
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr>'
+        '<th>题号</th><th>题型</th><th>题干与作答要求摘要</th><th>快捷入口</th>'
+        f'</tr></thead><tbody>{overview_rows}</tbody></table></div>'
+        f'<p class="meta">不会抓采分点？查看<a href="{_e(_guide_path("shenlun-ai"))}">申论五大题型采分点与 AI 批改指南 →</a></p></section>'
     )
     other_papers = [pc for pc in db.shenlun_paper_counts() if pc[0] != paper]
     other_papers.sort(key=lambda pc: (pc[1] != first["exam_year"], -(pc[1] or 0)))
@@ -67,8 +92,11 @@ def _render_shenlun_paper(paper: str) -> str:
         + _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (paper, None)])
         + f'<h1><span class="mdot" style="background:var(--mod-shenlun);margin-right:8px;vertical-align:middle"></span>{_e(paper)}申论真题（{len(items)} 题）</h1>'
         + f'<p class="meta">{_e(meta)} · 给定资料 + {len(items)} 道小题，附参考解析，支持电脑 / iPad 网页版与 App 在线作答</p>'
+        + f'<div class="tldr"><strong>试卷核心概览：</strong>{_e(paper)}共收录 {len(items)} 道申论真题，涵盖 {_e(qtype_summary)}。'
+        + '本页已整理完整给定资料与逐题参考解析，可直接点击下方小题锚点定位，或在答岸申论专区免费提交作答获取 AI 逐条采分点批改。</div>'
         + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?paper={quote(paper)}">进入申论专区在线作答本套真题 →</a>'
         + "</section>"
+        + overview_table
         + f'<div class="card"><h2>给定资料</h2><p>{material_html}</p></div>'
         + q_cards
         + (f'<div class="card"><h2>其他套卷申论真题</h2><div class="tags">{others}</div></div>' if others else "")
@@ -81,9 +109,22 @@ def _render_shenlun_paper(paper: str) -> str:
     )
     paper_ld["educationalLevel"] = "公务员考试"
     paper_ld["numberOfItems"] = len(items)
+    paper_ld["mainEntity"] = {
+        "@type": "ItemList",
+        "numberOfItems": len(items),
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": i,
+                "name": f'第{i}题 {q["qtype"] or ""}：{(q["question"] or "").strip()[:48]}',
+                "url": _url(_shenlun_paper_path(paper)) + f"#q{i}",
+            }
+            for i, q in enumerate(items, 1)
+        ],
+    }
     return _page(
         f"{paper}申论真题_给定资料与参考解析_答岸",
-        f"{paper}申论真题共 {len(items)} 题，含完整给定资料与参考解析，可在线作答。",
+        f"{paper}申论真题共 {len(items)} 题（含{qtype_summary}），附完整给定资料与逐题参考解析，支持电脑/iPad 在线作答与 AI 采分点批改。",
         _shenlun_paper_path(paper),
         body,
         paper_ld,
@@ -276,14 +317,37 @@ def _tiku_shenlun(page: int):
         f'<a href="/app/#/pkgA/shenlun/shenlun?region={quote(r)}">{_e(r)}</a>'
         for r in filters["regions"][:12]
     )
+    qtypes_all = db.shenlun_qtype_counts()
     qtype_chips = "".join(
         f'<a href="{_e(_sub_path("shenlun", t))}">{_e(t)}（{n}）</a>'
-        for t, n in db.shenlun_qtype_counts()
+        for t, n in qtypes_all
     )
+    papers_all = db.shenlun_paper_counts() if page == 1 else []
     paper_chips = "".join(
         f'<a href="{_e(_shenlun_paper_path(p))}">{_e(p)}（{n}）</a>'
-        for p, _y, _rg, n in db.shenlun_paper_counts()
+        for p, _y, _rg, n in papers_all
     ) if page == 1 else ""
+    hub_overview = ""
+    if page == 1:
+        qtype_rows = "".join(
+            f'<tr><td><a href="{_e(_sub_path("shenlun", t))}">{_e(t)}</a></td>'
+            f'<td>{n} 题</td>'
+            f'<td>{_e(_QTYPE_TIPS.get(t, "紧扣给定资料分条作答，对照参考答案复盘采分点"))}</td></tr>'
+            for t, n in qtypes_all
+        )
+        hub_overview = (
+            '<section class="card"><h2>答岸申论真题库核心说明与题型采分对照</h2>'
+            f'<div class="tldr"><strong>核心结论：</strong>答岸免费收录 {total} 道国考/省考历年申论真题（覆盖 {len(papers_all)} 套完整真题卷），'
+            '每套真题均配完整给定资料与参考解析，支持电脑/iPad 宽屏对照阅读材料并在<a href="/app/#/pkgA/shenlun/shenlun">申论专区</a>'
+            f'使用 AI 逐条对照采分点批改；新手入门可先读<a href="{_e(_guide_path("shenlun-ai"))}">申论五大题型采分点与 AI 批改指南</a>。</div>'
+            + (
+                '<div class="tbl-wrap"><table class="tbl"><thead><tr>'
+                '<th>申论题型</th><th>收录题量</th><th>阅卷采分要点</th>'
+                f'</tr></thead><tbody>{qtype_rows}</tbody></table></div>'
+                if qtype_rows else ""
+            )
+            + "</section>"
+        )
     mat_html = ""
     mat_desc = ""
     if page == 1:
@@ -307,6 +371,7 @@ def _tiku_shenlun(page: int):
         + "<p>历年公务员考试申论真题（概括、对策、公文、大作文等题型），附参考解析与写作素材，可在答岸申论专区在线作答并获取 AI 采分点批改。</p>"
         + '<a class="cta" href="/app/#/pkgA/shenlun/shenlun">进入申论专区在线作答（真题 + 素材范文）→</a>'
         + "</section>"
+        + hub_overview
         + (f'<div class="card"><h2>按题型刷题</h2><div class="tags">{qtype_chips}</div></div>' if qtype_chips else "")
         + (f'<div class="card"><h2>覆盖年份</h2><div class="tags">{year_chips}</div></div>' if year_chips else "")
         + (f'<div class="card"><h2>覆盖地区</h2><div class="tags">{region_chips}</div></div>' if region_chips else "")
@@ -320,17 +385,27 @@ def _tiku_shenlun(page: int):
     suffix = f"（第{page}页）" if page > 1 else ""
     page_path = "/tiku/shenlun/" + (f"?page={page}" if page > 1 else "")
     prev_p, next_p = _pager_links("/tiku/shenlun/", page, total)
+    col_ld = _collection_ld(
+        "申论真题库",
+        f"申论真题库共 {total} 题，覆盖概括、对策、公文、大作文等题型，附参考解析。{mat_desc}",
+        page_path,
+        [("题库", "/tiku/"), ("申论", "/tiku/shenlun/")],
+    )
+    if papers_all:
+        col_ld["mainEntity"] = {
+            "@type": "ItemList",
+            "numberOfItems": len(papers_all),
+            "itemListElement": [
+                {"@type": "ListItem", "position": i, "name": p, "url": _url(_shenlun_paper_path(p))}
+                for i, (p, _y, _rg, _n) in enumerate(papers_all[:15], 1)
+            ],
+        }
     return _page(
         f"申论真题库{suffix}_历年申论真题及参考解析_答岸",
         f"申论真题库共 {total} 题，覆盖概括、对策、公文、大作文等题型，附参考解析，可在线作答。{mat_desc}{suffix}",
         page_path,
         body,
-        _collection_ld(
-            "申论真题库",
-            f"申论真题库共 {total} 题，覆盖概括、对策、公文、大作文等题型，附参考解析。{mat_desc}",
-            page_path,
-            [("题库", "/tiku/"), ("申论", "/tiku/shenlun/")],
-        ),
+        col_ld,
         prev_path=prev_p,
         next_path=next_p,
     )

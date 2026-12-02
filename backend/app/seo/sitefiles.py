@@ -90,29 +90,33 @@ def sitemap_index():
     return Response(content=body, media_type="application/xml")
 
 
-def _sitemap_page_urls() -> list[tuple[str, float | None]]:
-    urls: list[tuple[str, float | None]] = [
-        (_url("/"), None),
-        (_url("/tiku/"), None),
-        (_url("/tiku/guide/"), None),
-        *([(_url(_guide_path(g["slug"])), None) for g in GUIDES]),
-        (_url("/tiku/papers/"), None),
-        (_url("/tiku/discuss/"), None),
-        (_url("/tiku/daily/"), None),
+_HUB_LASTMOD = "2026-12-02"
+
+
+def _sitemap_page_urls() -> list[tuple[str, float | str | None]]:
+    today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
+    urls: list[tuple[str, float | str | None]] = [
+        (_url("/"), _HUB_LASTMOD),
+        (_url("/tiku/"), _HUB_LASTMOD),
+        (_url("/tiku/guide/"), _HUB_LASTMOD),
+        *([(_url(_guide_path(g["slug"])), _HUB_LASTMOD) for g in GUIDES]),
+        (_url("/tiku/papers/"), _HUB_LASTMOD),
+        (_url("/tiku/discuss/"), today),
+        (_url("/tiku/daily/"), today),
     ]
-    urls += [(_url(f"/tiku/daily/{d}/"), None) for d in _daily_archive_days()]
+    urls += [(_url(f"/tiku/daily/{d}/"), d) for d in _daily_archive_days()]
     for r in db.question_counts():
         if not _module_name(r["module"]):
             continue
-        urls.append((_url(f'/tiku/{quote(r["module"])}/'), None))
+        urls.append((_url(f'/tiku/{quote(r["module"])}/'), _HUB_LASTMOD))
         for s in db.submodule_counts(r["module"]):
-            urls.append((_url(_sub_path(r["module"], s["submodule"])), None))
+            urls.append((_url(_sub_path(r["module"], s["submodule"])), _HUB_LASTMOD))
     if db.shenlun_questions(limit=1)["total"]:
-        urls.append((_url("/tiku/shenlun/"), None))
-        urls += [(_url(_sub_path("shenlun", t)), None) for t, _n in db.shenlun_qtype_counts()]
-        urls += [(_url(_shenlun_paper_path(p)), None) for p, _y, _rg, _n in db.shenlun_paper_counts()]
-        urls += [(_url(_shenlun_sucai_path(t)), None) for t, _n in db.shenlun_material_type_counts()]
-    urls += [(_url(f'/tiku/papers/{p["id"]}'), p["created_at"]) for p in db.list_exam_papers(kind="zhenti")]
+        urls.append((_url("/tiku/shenlun/"), _HUB_LASTMOD))
+        urls += [(_url(_sub_path("shenlun", t)), _HUB_LASTMOD) for t, _n in db.shenlun_qtype_counts()]
+        urls += [(_url(_shenlun_paper_path(p)), _HUB_LASTMOD) for p, _y, _rg, _n in db.shenlun_paper_counts()]
+        urls += [(_url(_shenlun_sucai_path(t)), _HUB_LASTMOD) for t, _n in db.shenlun_material_type_counts()]
+    urls += [(_url(f'/tiku/papers/{p["id"]}'), p["created_at"] or _HUB_LASTMOD) for p in db.list_exam_papers(kind="zhenti")]
     return urls
 
 
@@ -418,7 +422,7 @@ def robots_txt():
         if b in _AI_KNOWLEDGE_HUB_BOTS:
             blocked_parts.append(
                 f"User-agent: {b}\nDisallow: /\n"
-                "Allow: /$\nAllow: /llms.txt\nAllow: /llms-full.txt\nAllow: /tiku/guide/\n\n"
+                "Allow: /$\nAllow: /llms.txt\nAllow: /llms-full.txt\nAllow: /tiku/guide/\nAllow: /tiku/shenlun/\n\n"
             )
         else:
             blocked_parts.append(f"User-agent: {b}\nDisallow: /\n\n")

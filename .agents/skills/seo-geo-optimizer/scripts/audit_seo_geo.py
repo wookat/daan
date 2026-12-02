@@ -35,6 +35,7 @@ TARGET_PAGES = [
     "/tiku/guide/huasheng-method/",
     "/tiku/guide/ipad-pc-study/",
     "/tiku/guide/zhenti-plan/",
+    "/tiku/guide/shenlun-ai/",
     "/tiku/papers/",
     "/tiku/daily/",
     "/tiku/ziliao/",
@@ -287,7 +288,7 @@ def audit_sitefiles(base: str) -> list[str]:
             if f"User-agent: {bot}" not in txt:
                 issues.append(f"robots.txt missing explicit AI search rule for {bot}")
         for kb_bot in ("GPTBot", "ClaudeBot", "Bytespider"):
-            if f"User-agent: {kb_bot}\nDisallow: /\nAllow: /$\nAllow: /llms.txt\nAllow: /llms-full.txt\nAllow: /tiku/guide/" not in txt:
+            if f"User-agent: {kb_bot}\nDisallow: /\nAllow: /$\nAllow: /llms.txt\nAllow: /llms-full.txt\nAllow: /tiku/guide/\nAllow: /tiku/shenlun/" not in txt:
                 issues.append(f"robots.txt missing RFC9309 hub-allow for {kb_bot}")
         if "Sitemap:" not in txt:
             issues.append("robots.txt missing Sitemap directive")
@@ -317,7 +318,14 @@ def audit_sitefiles(base: str) -> list[str]:
     if st != 200:
         issues.append(f"sitemap-pages.xml HTTP {st}")
     else:
-        for g in ("/tiku/guide/", "/tiku/guide/compare/", "/tiku/guide/huasheng-method/", "/tiku/guide/ipad-pc-study/", "/tiku/guide/zhenti-plan/"):
+        for g in (
+            "/tiku/guide/",
+            "/tiku/guide/compare/",
+            "/tiku/guide/huasheng-method/",
+            "/tiku/guide/ipad-pc-study/",
+            "/tiku/guide/zhenti-plan/",
+            "/tiku/guide/shenlun-ai/",
+        ):
             if g not in sp:
                 issues.append(f"sitemap-pages.xml missing {g}")
     return issues
