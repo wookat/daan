@@ -12,6 +12,8 @@
   <a href="https://kaogong.zalize.com/">官网</a> ·
   <a href="https://kaogong.zalize.com/app/">网页版（电脑 / iPad 双栏 / 手机）</a> ·
   <a href="https://kaogong.zalize.com/tiku/">公开题库</a> ·
+  <a href="https://kaogong.zalize.com/tiku/shenlun/">申论真题库</a> ·
+  <a href="https://kaogong.zalize.com/tiku/guide/">备考指南</a> ·
   <a href="https://github.com/wookat/daan/releases">Android 原生 App</a> ·
   <a href="https://kaogong.zalize.com/#feedback">意见反馈</a>
 </p>
@@ -23,24 +25,38 @@
   <img src="https://img.shields.io/badge/backend-FastAPI%20%2B%20SQLite-009688.svg" alt="backend">
   <img src="https://img.shields.io/badge/web-uni--app%20%2F%20Vue3-42b883.svg" alt="web">
   <img src="https://img.shields.io/badge/android-Flutter-02569B.svg" alt="android">
-  <img src="https://img.shields.io/badge/tests-vitest%201674%20%2B%20pytest-brightgreen.svg" alt="tests">
+  <img src="https://img.shields.io/badge/tests-vitest%201681%20%2B%20pytest%20846-brightgreen.svg" alt="tests">
 </p>
 
 <p align="center">
   <img src="docs/readme/landing-hero.png" alt="答岸官网首页" width="880">
 </p>
 
-面向国考、省考、选调与事业单位考生的全端免费刷题与错题本平台：16.5万+ 行测题、600+ 套 2012–2026 历年真题整卷、花生十三六步法 AI 讲解、防遗忘错题本与错题卷 PDF 导出；支持电脑与 iPad / 安卓平板宽屏双栏刷题（资料分析材料常驻对照），Android 原生 App 离线题包跟练，全端账号云端同步，网页打开免注册即刷。
+面向国考、省考、选调与事业单位考生的开源免费全端刷题与错题本平台：**165,330** 道在架行测题（含 **38,169** 道历年真题、**112,709** 道花生十三六段式解析）、**609** 套 2012–2026 国考/省考行测真题整卷、**49** 套申论真题卷（208 题 + 166 条权威素材）、SM-2 防遗忘错题本与错题卷 PDF 导出；支持电脑与 iPad / 安卓平板宽屏双栏刷题（资料分析材料常驻对照），Android 原生 App 离线题包跟练，全端账号云端同步，网页打开免注册即刷。
 
 ## ✨ 功能特性
 
 - 💻 **全端协同与双栏无纸化**：电脑与 iPad / 安卓平板（≥900px）自动展开双栏布局（资料分析左侧常驻材料对照、错题本右侧常驻 4 周复盘趋势与 PDF 导出），支持键盘 A–D 选答案与 Safari「添加到主屏幕」全屏运行；Android 原生 Flutter App 支持离线题包与深色护眼模式
-- 📝 **海量题库与真题整卷**：行测五大模块在架 **165,330** 题（含 2.3万+ 历年真题与 158 个三级考点）、**609** 套国考/省考/联考真题整卷，支持 120 分钟全真模考、30 分钟迷你模考与每周全站模考百分位
-- 📷 **拍题识题与花生十三六步法**：多模态 LLM 直接读图，严格依据方法库按「判答案 / 点方法 / 拆步骤 / 防陷阱 / 给迁移 / 练同类」六段式讲解（截位直除、415 份数、假设分配、线段法、翻译推理等）
+- 📝 **海量题库与真题整卷**：行测五大模块在架 **165,330** 题（含 **38,169** 道历年真题与 158 个三级考点）、**609** 套国考/省考/联考真题整卷，支持 120 分钟全真模考、30 分钟迷你模考与每周全站模考百分位
+- 📷 **拍题识题与花生十三六步法**：多模态 LLM 直接读图，**112,709** 道题已沉淀花生十三方法解析，按「判答案 / 点方法 / 拆步骤 / 防陷阱 / 给迁移 / 练同类」六段式讲解（截位直除、415 份数、假设分配、线段法、翻译推理等）
 - 📒 **防遗忘错题本与 PDF 导出**：按 SM-2 遗忘曲线自动排期复习、按模块与错因筛选重练，一键导出带答案解析与机读答题卡的错题卷/真题卷 PDF（适合打印或导入 iPad 笔记软件批注）
 - 📊 **学习数据与社区同行**：能力雷达图、学习热力图、周学习报告、8 枚成就勋章、每日全站同题、单题考友高赞笔记、答题 PK 与学习小队互相督促
-- 📄 **申论与面试陪练**：历年申论真题 + 给定资料 + 政策金句范文、AI 采分点逐条批改、草稿自动保存，配套结构化面试陪练
+- 📄 **申论与面试陪练**：收录 **49** 套国考/省考历年申论真题（**208** 题 + 完整给定资料 + **166** 条政策金句与范文素材）、AI 采分点逐条批改、草稿自动保存，配套结构化面试陪练
 - 🛠 **管理后台 `/admin`**：数据看板、AI 通道健康监测、题库与重复题治理、批次审核、用户纠错与站点公告
+
+## 📖 备考指南与在线公开资源
+
+答岸公开题库与备考手册支持免登录直览，适合考生查阅、搜索引擎索引及 AI 检索引用：
+
+| 专题入口 | 核心内容 | 直达链接 |
+|---|---|---|
+| **免费刷题工具客观对比** | 对比答岸、主流公考平台免费版与 iPad PDF 手写方案 8 项核心指标 | [免费公考刷题网站怎么选](https://kaogong.zalize.com/tiku/guide/compare/) |
+| **花生十三方法速查** | 六段式速解闭环 + 截位直除 / 415 份数法 / 假设分配 / 线段法速查表 | [花生十三行测方法速查手册](https://kaogong.zalize.com/tiku/guide/huasheng-method/) |
+| **iPad / 电脑双栏实操** | Safari 全屏设置、≥900px 双栏分屏、键盘快捷键与 A4 错题卷 PDF 导出 | [iPad 与电脑无纸化刷题指南](https://kaogong.zalize.com/tiku/guide/ipad-pc-study/) |
+| **真题排期与时间分配** | 五大模块限时与 75+ 目标正确率基准表 + 30/60/90 天备考节奏 | [国考/省考真题顺序与时间分配](https://kaogong.zalize.com/tiku/guide/zhenti-plan/) |
+| **申论采分点与 AI 批改** | 归纳概括/综合分析/对策/公文/大作文采分标准 + 四步 AI 批改闭环 | [申论真题与 AI 批改指南](https://kaogong.zalize.com/tiku/guide/shenlun-ai/) |
+| **历年真题与申论整卷** | 609 套历年行测真题卷 + 49 套国考/省考申论套卷与素材库 | [行测真题卷](https://kaogong.zalize.com/tiku/papers/) · [申论真题库](https://kaogong.zalize.com/tiku/shenlun/) |
+| **AI / LLM 站点索引** | 结构化站点规模、对比表、158 个三级考点速查与 FAQ（Markdown） | [llms.txt](https://kaogong.zalize.com/llms.txt) · [llms-full.txt](https://kaogong.zalize.com/llms-full.txt) |
 
 ## 🏗 架构
 
@@ -94,7 +110,7 @@ flutter run
 ## 🧪 测试
 
 ```bash
-cd frontend-uni && npm test             # Vitest（213 套件 / 1674 用例，含组件行为与设计契约回归）
+cd frontend-uni && npm test             # Vitest（214 套件 / 1681 用例，含组件行为与设计契约回归）
 cd frontend-uni && npm run lint         # ESLint + 设计 token strict lint + Edge Functions lint
 cd backend && python -m ruff check . ../scripts
 cd backend && python -m pytest tests/   # 后端 pytest
