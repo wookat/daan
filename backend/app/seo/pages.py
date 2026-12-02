@@ -11,7 +11,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from app import db
 from app.services import quality
 from app.services import taxonomy
-from .common import PAGE_SIZE, SITE_BASE, _breadcrumb_ld, _collection_ld, _crumb, _e, _module_name, _not_found, _page, _pager, _pager_links, _q_items, _shenlun_sucai_path, _sub_path, _topic_path, _url, _year_path, router
+from .common import PAGE_SIZE, SITE_BASE, _breadcrumb_ld, _collection_ld, _crumb, _e, _guide_path, _module_name, _not_found, _org_ld, _page, _pager, _pager_links, _q_items, _shenlun_sucai_path, _sub_path, _topic_path, _url, _year_path, router
+from .guides import GUIDES
 from .shenlun import _render_shenlun_year
 
 
@@ -97,16 +98,43 @@ def tiku_index():
     jump_links.extend([
         f'<a href="/tiku/papers/">历年真题卷（{papers_n} 套）</a>',
         '<a href="/tiku/daily/">今日每日一练 →</a>',
+        '<a href="/tiku/guide/">备考指南与选型 →</a>',
         '<a href="/tiku/discuss/">考友热议题目 →</a>',
     ])
+    mod_methods = {
+        "ziliao": "截位直除、415 份数法、假设分配、混合增长率",
+        "panduan": "对称/笔画扫描、另有他因削弱、翻译逆否、二级辨析",
+        "yanyu": "转折/对策主题句定位、语境对应与高频成语辨析",
+        "shuliang": "赋值法、线段法、比例倍数特性、可选排除数字推理",
+        "changshi": "政治理论、最新时政、法律原则与人文科技速记",
+    }
+    mod_table_rows = "".join(
+        f'<tr><td><a href="/tiku/{_e(m["key"])}/">{_e(m["name"])}</a></td>'
+        f'<td>{counts.get(m["key"], 0)} 题</td>'
+        f'<td>{_e(mod_methods.get(m["key"], ""))}</td></tr>'
+        for m in taxonomy.tree()["modules"]
+        if counts.get(m["key"])
+    )
+    guide_chips = "".join(
+        f'<a href="{_e(_guide_path(g["slug"]))}">{_e(g["short"])}</a>'
+        for g in GUIDES
+    )
     overview_card = (
         '<section class="card">'
         '<h2>答岸公考题库核心说明</h2>'
-        f'<p>答岸免费提供 {total} 道行测题目（覆盖资料分析、数量关系、言语理解、判断推理、常识判断）与 '
+        f'<div class="tldr"><strong>核心结论：</strong>答岸免费提供 {total} 道行测题目（覆盖资料分析、数量关系、言语理解、判断推理、常识判断）与 '
         f'<a href="/tiku/papers/">{papers_n} 套国考/省考历年真题卷</a>；'
         '支持电脑与 iPad/平板浏览器免注册双栏刷题、<a href="/tiku/daily/">全站同题每日一练</a>与 Android 原生 App 云端同步，'
-        '结合花生十三六段式解题方法、SM-2 遗忘曲线错题本与考友热议，可在<a href="/app/">主站网页版</a>一键导出错题卷 PDF。</p>'
-        '</section>'
+        '结合花生十三六段式解题方法、SM-2 遗忘曲线错题本与考友热议，可在<a href="/app/">主站网页版</a>一键导出错题卷 PDF。</div>'
+        + (
+            '<div class="tbl-wrap"><table class="tbl"><thead><tr>'
+            '<th>行测模块</th><th>在架题量</th><th>核心高频方法</th></tr></thead>'
+            f'<tbody>{mod_table_rows}</tbody></table></div>'
+            if mod_table_rows
+            else ""
+        )
+        + f'<p class="meta">备考手册与工具对比：</p><div class="tags">{guide_chips}</div>'
+        + '</section>'
     )
     body = (
         '<section class="hero-band">'
@@ -118,25 +146,35 @@ def tiku_index():
         + "".join(sections)
         + f'<a class="cta" href="{_e(SITE_BASE)}/app/">进入刷题主站 →</a>'
     )
+    col_ld = _collection_ld(
+        "公务员考试题库",
+        f"免费公务员考试题库，收录 {total} 道行测题目与历年真题，附答案解析。",
+        "/tiku/",
+        [("题库", "/tiku/")],
+    )
+    col_ld["mainEntity"] = {
+        "@type": "ItemList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": i, "name": m["name"] + "题库", "url": _url(f'/tiku/{m["key"]}/')}
+            for i, m in enumerate(
+                [x for x in taxonomy.tree()["modules"] if counts.get(x["key"])], 1
+            )
+        ],
+    }
     return _page(
         "公务员考试题库_行测真题在线刷题_答岸",
         f"免费公务员考试题库，收录 {total} 道行测题目与历年真题，覆盖资料分析、数量关系、言语理解、判断推理、常识判断，附答案解析。",
         "/tiku/",
         body,
         [
-            _collection_ld(
-                "公务员考试题库",
-                f"免费公务员考试题库，收录 {total} 道行测题目与历年真题，附答案解析。",
-                "/tiku/",
-                [("题库", "/tiku/")],
-            ),
+            col_ld,
             {
                 "@context": "https://schema.org",
                 "@type": "WebSite",
                 "name": "答岸",
-                "url": SITE_BASE,
+                "url": SITE_BASE + "/",
                 "inLanguage": "zh-CN",
-                "publisher": {"@type": "Organization", "name": "答岸", "url": SITE_BASE},
+                "publisher": _org_ld(),
                 "potentialAction": {
                     "@type": "SearchAction",
                     "target": {
@@ -360,7 +398,8 @@ def tiku_papers():
         '<section class="hero-band">'
         + _crumb([("题库", "/tiku/"), ("真题卷", None)])
         + f"<h1>历年公务员考试真题卷（{len(papers)} 套）</h1>"
-        + "<p>覆盖 2012–2026 国考、联考与各省考历年行测真题卷，支持在线全真限时模考、电脑 / iPad 双栏作答与导出 PDF 打印。</p>"
+        + "<p>覆盖 2012–2026 国考、联考与各省考历年行测真题卷，支持在线全真限时模考、电脑 / iPad 双栏作答与导出 PDF 打印；"
+        + '不知如何排期可先看<a href="/tiku/guide/zhenti-plan/">真题三轮复习排期指南</a>。</p>'
         + f'<a class="cta" href="{_e(SITE_BASE)}/app/#/pkgA/exam/list">进入主站全真模考 →</a>'
         + "</section>"
         + (f'<div class="card"><h2>按年份筛卷</h2><div class="tags">{year_chips}</div></div>' if year_chips else "")
@@ -368,17 +407,32 @@ def tiku_papers():
         + (f'<div class="card"><h2>按模块刷历年真题</h2><div class="tags">{mod_chips}</div></div>' if mod_chips else "")
         + (f'<div class="card"><ul class="qlist">{lis}</ul></div>' if lis else "")
     )
+    col_ld = _collection_ld(
+        "历年公务员考试真题卷",
+        f"{len(papers)} 套历年国考/省考行测真题卷，在线全真模考，附逐题答案解析。",
+        "/tiku/papers/",
+        [("题库", "/tiku/"), ("真题卷", "/tiku/papers/")],
+    )
+    if papers:
+        col_ld["mainEntity"] = {
+            "@type": "ItemList",
+            "numberOfItems": len(papers),
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": i,
+                    "name": p["title"],
+                    "url": _url(f'/tiku/papers/{p["id"]}'),
+                }
+                for i, p in enumerate(papers[:15], 1)
+            ],
+        }
     return _page(
         "历年公务员考试真题卷_国考省考真题在线模考_答岸",
-        f"{len(papers)} 套历年国考/省考行测真题卷，在线全真模考并生成成绩报告，附逐题答案解析。",
+        f"免费提供 {len(papers)} 套 2012–2026 国考、联考与各省考历年行测真题卷，支持在线全真限时模考、电脑 / iPad 双栏作答、导出 PDF 打印并查看逐题解析。",
         "/tiku/papers/",
         body,
-        _collection_ld(
-            "历年公务员考试真题卷",
-            f"{len(papers)} 套历年国考/省考行测真题卷，在线全真模考，附逐题答案解析。",
-            "/tiku/papers/",
-            [("题库", "/tiku/"), ("真题卷", "/tiku/papers/")],
-        ),
+        col_ld,
     )
 
 
@@ -479,7 +533,7 @@ def tiku_paper_detail(pid: int):
         "isAccessibleForFree": True,
         "educationalLevel": "公务员考试",
         "numberOfItems": len(rows),
-        "publisher": {"@type": "Organization", "name": "答岸", "url": SITE_BASE},
+        "publisher": _org_ld(),
         "isPartOf": {"@type": "WebSite", "name": "答岸", "url": SITE_BASE},
         "breadcrumb": {
             "@type": "BreadcrumbList",
@@ -631,7 +685,7 @@ def _render_year(year: int, module: str, page: int, version: tuple = (0, None)) 
         "url": _url(page_path),
         "inLanguage": "zh-CN",
         "isAccessibleForFree": True,
-        "publisher": {"@type": "Organization", "name": "答岸", "url": SITE_BASE},
+        "publisher": _org_ld(),
         "isPartOf": {"@type": "WebSite", "name": "答岸", "url": SITE_BASE},
         "breadcrumb": {
             "@type": "BreadcrumbList",
@@ -1022,7 +1076,7 @@ def _render_question(qid: int, version: float | None = None) -> str:
         "educationalLevel": "公务员考试",
         "keywords": ",".join(kw_list),
         "about": {"@type": "Thing", "name": topic["name"] if topic else mod_name},
-        "publisher": {"@type": "Organization", "name": "答岸", "url": SITE_BASE},
+        "publisher": _org_ld(),
         "isPartOf": {"@type": "WebSite", "name": "答岸", "url": SITE_BASE},
         "hasPart": {
             "@type": "Question",

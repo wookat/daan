@@ -99,12 +99,18 @@
       "primaryImageOfPage": "https://kaogong.zalize.com/lp-assets/og-card.png",
       "description": "面向高校平板党、脱产自习室党与在职通勤党的免费公考备考平台：iPad/电脑双栏沉浸刷题，Android 原生 App 碎片复盘，全端数据云端同步。",
       "inLanguage": "zh-CN",
-      "dateModified": "2026-12-01"
+      "dateModified": "2026-12-02",
+      "speakable": {
+        "@type": "SpeakableSpecification",
+        "cssSelector": [".hero-sub", "#tiku .sec-sub", ".spec-tbl", ".faq-list"]
+      }
     },
     {
       "@type": "Organization",
       "@id": "https://kaogong.zalize.com/#org",
       "name": "答岸",
+      "alternateName": ["Daan", "答岸公考"],
+      "description": "面向中国公务员与事业单位考试的开源免费全端刷题与错题复盘平台。",
       "url": "https://kaogong.zalize.com/",
       "logo": "https://kaogong.zalize.com/lp-assets/logo.svg",
       "sameAs": ["https://github.com/wookat/daan"],
@@ -476,7 +482,30 @@ h1,h2,h3,p,ul,ol{margin:0}
 .dev-list li::before{content:"";position:absolute;left:0;top:9px;width:4px;height:4px;border-radius:50%;background:var(--brand)}
 .dev-foot{margin-top:28px;font:400 14px/1.7 var(--f-sans);color:var(--ink-3);max-width:56rem}
 .dev-foot b{color:var(--ink);font-weight:500}
+.spec-block{margin-top:44px}
+.spec-hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.spec-hd h3{font:600 18px/1.35 var(--f-sans);color:var(--ink)}
+.spec-hd a{font:500 13.5px/1 var(--f-sans);color:var(--brand)}
+.spec-wrap{margin-top:16px;overflow-x:auto;-webkit-overflow-scrolling:touch;border-top:1px solid var(--line)}
+.spec-tbl{width:100%;border-collapse:collapse;font:400 14px/1.68 var(--f-sans);min-width:560px}
+.spec-tbl th,.spec-tbl td{padding:13px 16px 13px 0;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.spec-tbl th{font:600 12.5px/1.4 var(--f-sans);color:var(--ink-3);white-space:nowrap}
+.spec-tbl td{color:var(--ink-2)}
+.spec-tbl td:first-child{font-weight:600;color:var(--ink);white-space:nowrap;width:156px}
+.guide-row{margin-top:20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.guide-row-lbl{font:500 13px/1 var(--f-sans);color:var(--ink-3);margin-right:2px}
+.guide-pill{display:inline-flex;align-items:center;padding:7px 14px;border-radius:999px;background:var(--bg-soft);color:var(--ink-2);font:500 13px/1.2 var(--f-sans);transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.guide-pill:hover{background:var(--brand-soft);color:var(--brand);text-decoration:none}
 @media (max-width:860px){ .dev-grid{grid-template-columns:1fr} }
+@media (max-width:640px){
+  .spec-wrap{overflow-x:visible}
+  .spec-tbl{min-width:0}
+  .spec-tbl thead{display:none}
+  .spec-tbl tbody,.spec-tbl tr,.spec-tbl td{display:block;width:100%}
+  .spec-tbl tr{padding:12px 0;border-bottom:1px solid var(--line)}
+  .spec-tbl td{padding:0;border-bottom:none}
+  .spec-tbl td:first-child{width:auto;white-space:normal;margin-bottom:4px;font-size:14.5px}
+}
 
 /* ---------- Section 5: FAQ & Quiet Feedback ---------- */
 .faq-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.85fr);gap:48px;align-items:start}
@@ -555,6 +584,7 @@ textarea.field{min-height:104px;resize:vertical}
     <nav class="nav-links" aria-label="主导航">
       <a href="/tiku/">公开题库</a>
       <a href="/tiku/papers/">历年真题</a>
+      <a href="/tiku/guide/">备考指南</a>
       <a href="#workflow">刷题闭环</a>
       <a href="#devices">多端使用</a>
       <a href="#faq">常见问题</a>
@@ -571,6 +601,7 @@ textarea.field{min-height:104px;resize:vertical}
 <div class="drawer" id="navDrawer" data-open="false" aria-label="移动导航">
   <a href="/tiku/">公开题库</a>
   <a href="/tiku/papers/">历年真题</a>
+  <a href="/tiku/guide/">备考指南</a>
   <a href="#workflow">刷题闭环</a>
   <a href="#devices">多端使用</a>
   <a href="#faq">常见问题</a>
@@ -889,6 +920,35 @@ textarea.field{min-height:104px;resize:vertical}
       </article>
     </div>
 
+    <div class="spec-block">
+      <div class="spec-hd">
+        <h3>答岸核心参数与多端能力一览</h3>
+        <a href="/tiku/guide/compare/">查看完整免费刷题工具对比 →</a>
+      </div>
+      <div class="spec-wrap">
+        <table class="spec-tbl">
+          <thead>
+            <tr><th>能力维度</th><th>实测规格与说明</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>题库与真题规模</td><td>165,330 道在架行测题（含 2.3万+ 历年真题）、609 套 2012–2026 国考/省考整卷与 158 个三级考点</td></tr>
+            <tr><td>免费范围与门槛</td><td>刷题、历年真题卷、SM-2 错题本、能力雷达与 PDF 导出全免费；网页版免注册即刷，无卖课弹窗</td></tr>
+            <tr><td>双栏与多端形态</td><td>电脑与 iPad/安卓平板浏览器 ≥900px 自动双栏（资料左栏固定、右侧作答）；Android 原生 App 支持离线题包与深色模式</td></tr>
+            <tr><td>方法体系与批改</td><td>花生十三六段式解题法（判答案→点方法→拆步骤→防陷阱→给迁移→练同类）；历年申论真题 AI 采分点批改</td></tr>
+            <tr><td>抗遗忘与 PDF 导出</td><td>SM-2 遗忘曲线自动排期错题到期复盘；错题本与真题卷支持一键导出带解析与机读答题卡的高清 PDF</td></tr>
+            <tr><td>同步与开源透明</td><td>登录后手机/平板/电脑云端实时同步（匿名用户支持恢复码迁移）；项目代码托管于 GitHub（wookat/daan）</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="guide-row" aria-label="公考备考指南直达">
+        <span class="guide-row-lbl">实用备考手册：</span>
+        <a class="guide-pill" href="/tiku/guide/compare/">免费刷题工具客观对比</a>
+        <a class="guide-pill" href="/tiku/guide/huasheng-method/">花生十三六步法速查</a>
+        <a class="guide-pill" href="/tiku/guide/ipad-pc-study/">iPad / 电脑双栏无纸化指南</a>
+        <a class="guide-pill" href="/tiku/guide/zhenti-plan/">国考 / 省考真题三轮排期</a>
+      </div>
+    </div>
+
     <p class="dev-foot"><b>关于苹果端与小程序：</b>iPad / iPhone 原生 App 与微信小程序已列入后续规划。当前苹果设备通过 Safari 添加到主屏幕即可获得完整双栏和全屏体验，未来原生端上线后直接用同一账号无缝同步。</p>
   </div>
 </section>
@@ -957,6 +1017,7 @@ textarea.field{min-height:104px;resize:vertical}
         <a href="https://github.com/wookat/daan/releases" rel="noopener">Android 原生 App</a>
         <a href="/tiku/">公开题库首页</a>
         <a href="/tiku/papers/">历年真题卷库</a>
+        <a href="/tiku/guide/">备考指南与选型</a>
       </div>
       <div class="fcol">
         <b>行测模块</b>

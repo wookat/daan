@@ -49,6 +49,21 @@ def _shenlun_sucai_path(mtype: str) -> str:
     return f"/tiku/shenlun/sucai/{quote(mtype)}/"
 
 
+def _guide_path(slug: str = "") -> str:
+    return f"/tiku/guide/{quote(slug)}/" if slug else "/tiku/guide/"
+
+
+def _org_ld() -> dict:
+    return {
+        "@type": "Organization",
+        "name": "答岸",
+        "alternateName": ["Daan", "答岸公考"],
+        "url": SITE_BASE + "/",
+        "logo": SITE_BASE + "/lp-assets/logo.svg",
+        "sameAs": ["https://github.com/wookat/daan"],
+    }
+
+
 _CSS = (
     ":root{--bg:#ffffff;--bg-soft:#f5f8fd;--bg-studio:#ecf2fc;--surface:#ffffff;"
     "--border:rgba(15,23,42,.08);--border-2:rgba(15,23,42,.14);"
@@ -101,6 +116,7 @@ _CSS = (
     ".hdr-nav{order:3;flex:1 0 100%;padding-top:4px;border-top:1px solid var(--border);gap:18px}"
     ".hdr-s{order:2}.hdr-s input{max-width:200px}.hdr-cta{order:2}}"
     "@media(max-width:520px){.hdr-s{order:4;flex:1 0 100%;margin:0}.hdr-s input{max-width:none;width:100%;font-size:15px;padding:9px 14px}"
+    ".hdr-nav{gap:12px}.hdr-nav a{font-size:13px}"
     ".hdr-cta{margin-left:auto;padding:7px 15px;font-size:13px}}"
     ".hero-band{background:linear-gradient(180deg,var(--bg-soft) 0%,var(--bg) 100%);"
     "border:1px solid var(--border);border-radius:20px;padding:28px 30px;margin:8px 0 22px}"
@@ -159,6 +175,24 @@ _CSS = (
     "details summary::-webkit-details-marker{display:none}"
     "details summary::after{content:'+';font-size:20px;font-weight:300;color:var(--muted)}"
     "details[open] summary::after{content:'×';color:var(--link)}"
+    ".tldr{margin:14px 0 6px;padding:14px 18px;border-radius:14px;background:var(--brand-soft);"
+    "border:1px solid var(--brand-line);color:var(--text);font-size:14.5px;line-height:1.72}"
+    ".tldr strong{color:var(--link)}"
+    ".tbl-wrap{overflow-x:auto;margin:12px 0;border:1px solid var(--border);border-radius:14px;background:var(--surface)}"
+    ".tbl{width:100%;border-collapse:collapse;font-size:14px;line-height:1.58;min-width:560px}"
+    ".tbl th,.tbl td{padding:11px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border)}"
+    ".tbl thead th{background:var(--bg-soft);color:var(--text);font-weight:600;white-space:nowrap}"
+    ".tbl tbody tr:last-child td{border-bottom:none}"
+    ".tbl td a{font-weight:500}"
+    ".step-list{margin:10px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:10px}"
+    ".step-list li{color:var(--ink-2)}.step-list b{color:var(--text)}"
+    ".guide-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}"
+    ".gcard{background:var(--bg-soft);border:1px solid var(--border);border-radius:18px;padding:22px 24px;"
+    "display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow)}"
+    ".gcard h2{margin:0;font-size:17.5px;line-height:1.45}.gcard p{margin:0;color:var(--ink-2);font-size:14.5px}"
+    ".gcard .meta{margin-top:auto;padding-top:6px}"
+    ".gstage{display:inline-flex;align-self:flex-start;padding:3px 10px;border-radius:999px;"
+    "background:var(--brand-soft);color:var(--link);font-size:12px;font-weight:600}"
     ".ftr{margin-top:48px;border-top:1px solid var(--border);background:var(--bg-soft);color:var(--muted);font-size:13px}"
     ".ftr .wrap{padding-top:32px;padding-bottom:32px}"
     ".ftr-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"
@@ -171,6 +205,7 @@ _CSS = (
     ".ftr-btm{padding-top:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}"
     ".ftr-links{display:flex;gap:16px;flex-wrap:wrap}.ftr-links a{color:var(--ink-2)}.ftr-links a:hover{color:var(--link);text-decoration:underline}"
     "@media(max-width:734px){.wrap{padding:16px}.hero-band{padding:20px 18px}.card{padding:18px 16px}"
+    ".guide-grid{grid-template-columns:1fr}.gcard{padding:18px 16px}"
     ".ftr-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}"
     ".ftr-btm{flex-direction:column;align-items:flex-start}}"
     "@media print{:root{--bg:#fff;--bg-soft:#fff;--surface:#fff;--text:#000;--ink-2:#222;--muted:#444;--ans-bg:#fff}"
@@ -232,6 +267,7 @@ def _page(
         ("真题卷", "/tiku/papers/"),
         *( [("申论", "/tiku/shenlun/")] if has_shenlun else [] ),
         ("每日一练", "/tiku/daily/"),
+        ("备考指南", "/tiku/guide/"),
         ("考友热议", "/tiku/discuss/"),
     ]
     nav_html = []
@@ -240,13 +276,14 @@ def _page(
             (href == "/tiku/papers/" and p_cur.startswith("/tiku/papers"))
             or (href == "/tiku/shenlun/" and p_cur.startswith("/tiku/shenlun"))
             or (href == "/tiku/daily/" and p_cur.startswith("/tiku/daily"))
+            or (href == "/tiku/guide/" and p_cur.startswith("/tiku/guide"))
             or (href == "/tiku/discuss/" and p_cur.startswith("/tiku/discuss"))
             or (
                 href == "/tiku/"
                 and p_cur.startswith("/tiku/")
                 and not any(
                     p_cur.startswith(x)
-                    for x in ("/tiku/papers", "/tiku/shenlun", "/tiku/daily", "/tiku/discuss")
+                    for x in ("/tiku/papers", "/tiku/shenlun", "/tiku/daily", "/tiku/guide", "/tiku/discuss")
                 )
             )
         )
@@ -276,6 +313,7 @@ def _page(
         '<link rel="icon" type="image/svg+xml" href="/lp-assets/logo.svg">'
         '<link rel="sitemap" type="application/xml" href="/sitemap.xml" title="站点地图">'
         '<link rel="alternate" type="text/markdown" href="/llms.txt" title="LLM 站点说明">'
+        '<link rel="alternate" type="text/markdown" href="/llms-full.txt" title="LLM 完整公考知识索引">'
         f"{head_meta}"
         f"<style>{_CSS}</style>{ld}</head><body>"
         '<header class="hdr"><div class="wrap">'
@@ -305,13 +343,15 @@ def _page(
         '<a href="/tiku/yanyu/">言语理解</a>'
         '<a href="/tiku/panduan/">判断推理</a>'
         '<a href="/tiku/changshi/">常识判断</a></div>'
-        '<div class="fcol"><b>每日与社区</b>'
+        '<div class="fcol"><b>指南与社区</b>'
+        '<a href="/tiku/guide/">备考指南与工具对比</a>'
         + ('<a href="/tiku/shenlun/">申论真题与素材</a>' if has_shenlun else "")
         + '<a href="/tiku/daily/">每日一练</a>'
         '<a href="/tiku/discuss/">考友热议</a>'
         '<a href="/tiku/search">题库搜索</a></div>'
         '<div class="fcol"><b>索引与支持</b>'
         '<a href="/llms.txt">AI 索引 (llms.txt)</a>'
+        '<a href="/llms-full.txt">完整知识索引 (llms-full)</a>'
         '<a href="/sitemap.xml">站点地图</a>'
         '<a href="https://github.com/wookat/daan" rel="noopener">GitHub 开源仓库</a>'
         '<a href="mailto:support@zalize.com">联系我们</a></div>'
@@ -366,8 +406,8 @@ def _collection_ld(name: str, description: str, path: str, crumbs: list[tuple[st
         "url": _url(path),
         "inLanguage": "zh-CN",
         "isAccessibleForFree": True,
-        "publisher": {"@type": "Organization", "name": "答岸", "url": SITE_BASE},
-        "isPartOf": {"@type": "WebSite", "name": "答岸", "url": SITE_BASE},
+        "publisher": _org_ld(),
+        "isPartOf": {"@type": "WebSite", "name": "答岸", "url": SITE_BASE + "/"},
         "breadcrumb": {
             "@type": "BreadcrumbList",
             "itemListElement": [

@@ -3,6 +3,7 @@
 子模块按原单文件顺序导入，保持 Starlette 路由注册顺序（catchall 必须最后）。
 """
 # 路由注册副作用：具体路径页族先注册，/{module} 兜底必须最后，勿按字母序合并
+from app.seo import guides  # noqa: F401  # isort: skip
 from app.seo import shenlun  # noqa: F401  # isort: skip
 from app.seo import pages  # noqa: F401  # isort: skip
 from app.seo import catchall  # noqa: F401  # isort: skip

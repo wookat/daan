@@ -42,12 +42,15 @@ const API_CACHE_PATTERNS = [/^\/api\/search\/question\/\d+$/, /^\/api\/shenlun\/
 export const SHELL_CACHE_ALLOWLIST = new Set(["/sw.js", "/precache.json"]);
 
 // 无获客价值的商业 SEO 爬虫与 AI 训练抓取器：每条 /tiku/q/* URL 各异使边缘缓存失效，
-// 全部穿透共享 origin SSR；在边缘直接 403，robots.txt 放行以便其读到禁抓声明。
-// 保留 Googlebot / Bingbot / Baiduspider / Sogou / Yisou / OAI-SearchBot / PerplexityBot 搜索索引。
+// 全部穿透共享 origin SSR；在边缘直接 403，但放行极少数强缓存的高密度知识总纲页
+// （/robots.txt、/llms.txt、/llms-full.txt、/tiku/guide/*），兼顾 GEO AI 引用与源站抗压。
+// 保留 Googlebot / Bingbot / Baiduspider / Sogou / Yisou / OAI-SearchBot / PerplexityBot / Google-Extended 全站搜索索引。
 const BLOCKED_BOT_UA = /awariobot|semrushbot|ahrefsbot|mj12bot|dotbot|petalbot|gptbot|reflectionbot|claudebot|bytespider|ccbot|amazonbot|meta-externalagent/i;
+const AI_HUB_PATHS = new Set(["/robots.txt", "/llms.txt", "/llms-full.txt"]);
 
 export function isBlockedBot(pathname, ua) {
-  return pathname !== "/robots.txt" && BLOCKED_BOT_UA.test(ua || "");
+  if (AI_HUB_PATHS.has(pathname) || pathname.startsWith("/tiku/guide/")) return false;
+  return BLOCKED_BOT_UA.test(ua || "");
 }
 
 export function isEdgeCacheable(method, pathname, hasAuth, hasUid, hasOrigin = false) {

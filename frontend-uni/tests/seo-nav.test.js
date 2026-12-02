@@ -10,10 +10,11 @@ describe('index.html 可爬题库导航', () => {
   const nav = html.match(/<nav id="kg-seo-nav"[^>]*>([\s\S]*?)<\/nav>/);
   const hrefs = nav ? [...nav[1].matchAll(/href="([^"]+)"/g)].map((m) => m[1]) : [];
 
-  it('nav 存在且覆盖题库首页/五模块/申论/真题卷/每日一练', () => {
+  it('nav 存在且覆盖题库首页/备考指南/五模块/申论/真题卷/每日一练', () => {
     expect(nav).toBeTruthy();
     expect(hrefs).toEqual([
       '/tiku/',
+      '/tiku/guide/',
       '/tiku/yanyu/',
       '/tiku/panduan/',
       '/tiku/shuliang/',

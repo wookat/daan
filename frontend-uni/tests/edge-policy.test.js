@@ -36,9 +36,15 @@ describe('isBlockedBot', () => {
       expect(isBlockedBot('/tiku/q/3', ua)).toBe(true);
     }
   });
-  it('robots.txt 放行被拦截 UA（读禁抓声明）', () => {
+  it('robots.txt 与 AI 知识入口（llms / 备考指南）放行被拦截 UA，单题页仍拦截', () => {
     expect(isBlockedBot('/robots.txt', 'SemrushBot')).toBe(false);
     expect(isBlockedBot('/robots.txt', 'GPTBot')).toBe(false);
+    expect(isBlockedBot('/llms.txt', 'GPTBot')).toBe(false);
+    expect(isBlockedBot('/llms-full.txt', 'Bytespider')).toBe(false);
+    expect(isBlockedBot('/tiku/guide/', 'ClaudeBot/1.0')).toBe(false);
+    expect(isBlockedBot('/tiku/guide/compare/', 'GPTBot/1.2')).toBe(false);
+    expect(isBlockedBot('/tiku/q/3', 'GPTBot/1.2')).toBe(true);
+    expect(isBlockedBot('/tiku/q/3', 'Bytespider')).toBe(true);
   });
   it('搜索引擎与真实浏览器（含微信 WebView）不拦截', () => {
     expect(isBlockedBot('/tiku/q/3', 'Mozilla/5.0 (compatible; Googlebot/2.1)')).toBe(false);
