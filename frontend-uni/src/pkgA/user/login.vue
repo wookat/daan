@@ -23,6 +23,7 @@
             label="邮箱"
             label-width="72px"
             type="text"
+            inputmode="email"
             maxlength="128"
             placeholder="请输入邮箱"
             clearable
@@ -70,12 +71,15 @@
           {{ mode === 'login' ? '登录' : '注册并合并本机记录' }}
         </kg-button>
         <!-- #ifdef H5 -->
-        <kg-button variant="secondary" size="lg" block :disabled="busy" class="sso" @click="ssoLogin">统一账号一键登录</kg-button>
-        <text class="note">已有 Zalize 账号可直接登录，本机记录自动合并</text>
+        <kg-button variant="secondary" size="lg" block :disabled="busy" class="sso" @click="ssoLogin(false)">统一账号一键登录</kg-button>
+        <text class="note">已在 account.zalize.com 注册？请直接点「统一账号一键登录」，本机记录自动合并</text>
         <!-- #endif -->
         <view v-if="err" :key="errKey" class="errbox kg-nudge-box">
           <text class="err" role="alert">{{ err }}</text>
           <kg-button v-if="errSwitchLogin" variant="text" size="sm" @click="switchToLogin">直接用此邮箱登录 ›</kg-button>
+          <!-- #ifdef H5 -->
+          <kg-button v-if="errSwitchSso" variant="text" size="sm" @click="ssoLogin(false)">立即使用统一账号一键登录 ›</kg-button>
+          <!-- #endif -->
         </view>
       </kg-card>
     </view>
@@ -83,7 +87,10 @@
 </template>
 
 <script>
-import { authLogin, authRegister, authSso, mergeAnon, setAuth, trackEvent } from '../../api/api.js';
+import { authLogin, authRegister, authSso, getToken, mergeAnon, setAuth, trackEvent } from '../../api/api.js';
+// #ifdef H5
+import { fetchCentralSsoToken } from '../../api/client.js';
+// #endif
 import { segResizeMixin } from '../../utils/seg-resize.js';
 import { toastOk, humanErrorText } from '../../utils/toast.js';
 const MERGE_FAIL_TIP = '已登录，但本机记录合并失败；退出后重新登录会再次合并';
@@ -106,6 +113,7 @@ export default {
       err: '',
       errKey: 0,
       errSwitchLogin: false,
+      errSwitchSso: false,
       fieldErr: { email: '', password: '', password2: '' },
     };
   },
@@ -119,8 +127,20 @@ export default {
   },
   onLoad(opts) {
     // 统一账号回流：ssoLogin 未登录时跳 account.zalize.com?redirect=回本页带 sso=1，回来后仅自动重试一次（防 cookie 被禁陷入死循环）
-    if (opts && opts.sso === '1') this.ssoLogin(true);
+    if (opts && opts.sso === '1') {
+      this.ssoLogin(true);
+      return;
+    }
+    // #ifdef H5
+    // 已在中心站登录后进入答岸登录页时，自动检测并完成免密单点登录，不再让用户重复输入账号密码
+    this.probeExistingSso();
+    // #endif
   },
+  // #ifdef H5
+  onReady() {
+    this.$nextTick(() => this.patchInputAttrs());
+  },
+  // #endif
   onUnload() {
     if (this._leaveTimer) { clearTimeout(this._leaveTimer); this._leaveTimer = null; }
   },
@@ -136,20 +156,55 @@ export default {
         this.mode = o.value;
         this.err = '';
         this.errSwitchLogin = false;
+        this.errSwitchSso = false;
         this.fieldErr = { email: '', password: '', password2: '' };
+        // #ifdef H5
+        this.$nextTick(() => this.patchInputAttrs());
+        // #endif
       }
     },
     switchToLogin() {
       this.mode = 'login';
       this.err = '';
       this.errSwitchLogin = false;
+      this.errSwitchSso = false;
       this.fieldErr = { email: '', password: '', password2: '' };
+      // #ifdef H5
+      this.$nextTick(() => this.patchInputAttrs());
+      // #endif
     },
-    setErr(msg, switchLogin = false) {
+    setErr(msg, switchLogin = false, switchSso = false) {
       this.err = msg;
       this.errSwitchLogin = switchLogin;
+      this.errSwitchSso = switchSso;
       this.errKey += 1;
     },
+    // #ifdef H5
+    patchInputAttrs() {
+      // iPadOS / iOS Safari 会对默认 type="text" 启用首字母大写与自动更正，易导致邮箱或明文密码校验失败
+      if (typeof document === 'undefined') return;
+      const inputs = document.querySelectorAll('.auth-card input');
+      inputs.forEach((el, i) => {
+        el.setAttribute('autocapitalize', 'off');
+        el.setAttribute('autocorrect', 'off');
+        el.setAttribute('spellcheck', 'false');
+        if (i === 0) el.setAttribute('autocomplete', 'email');
+        else if (i === 1) el.setAttribute('autocomplete', this.mode === 'register' ? 'new-password' : 'current-password');
+        else if (i === 2 && this.mode === 'register') el.setAttribute('autocomplete', 'new-password');
+      });
+    },
+    async probeExistingSso() {
+      if (typeof window === 'undefined' || typeof location === 'undefined') return;
+      if (getToken()) return;
+      const host = String(location.hostname || '').toLowerCase();
+      if (host !== 'zalize.com' && !host.endsWith('.zalize.com')) return;
+      try {
+        if (window.sessionStorage && window.sessionStorage.getItem('kgExplicitLogout') === '1') return;
+      } catch (e) { /* ignore */ }
+      const tok = await fetchCentralSsoToken(5000);
+      if (tok && !this.busy && !getToken()) this.ssoLogin(true, tok);
+    },
+    // #endif
     checkEmail() {
       const mail = (this.email || '').trim();
       if (mail !== this.email) this.email = mail;
@@ -164,12 +219,25 @@ export default {
       this.fieldErr.password2 = this.password2 === this.password ? '' : '两次输入的密码不一致';
       return !this.fieldErr.password2;
     },
-    async ssoLogin(fromCallback = false) {
+    async ssoLogin(fromCallback = false, prefetchedToken = '') {
+      const isCallback = fromCallback === true;
       this.err = '';
+      this.errSwitchSso = false;
       this.busy = true;
+      // #ifdef H5
+      try { window.sessionStorage && window.sessionStorage.removeItem('kgExplicitLogout'); } catch (e) { /* ignore */ }
+      // #endif
       try {
         const anon = uni.getStorageSync('anonUid') || '';
-        const r = await authSso();
+        let centralToken = typeof prefetchedToken === 'string' ? prefetchedToken : '';
+        // #ifdef H5
+        if (!centralToken) {
+          const fetched = await fetchCentralSsoToken();
+          if (fetched === null) throw new Error('未登录 Zalize 统一账号');
+          if (typeof fetched === 'string' && fetched) centralToken = fetched;
+        }
+        // #endif
+        const r = await authSso(centralToken || undefined);
         setAuth(r.token, r.user);
         if (anon && anon !== r.user.uid) {
           try {
@@ -184,14 +252,14 @@ export default {
         this._leaveTimer = setTimeout(() => this.leave(), 1200);
       } catch (e) {
         if (e.message === '未登录 Zalize 统一账号') {
-          if (fromCallback === true) {
-            this.setErr('统一账号未生效，请检查浏览器 Cookie 设置或改用邮箱登录');
+          if (isCallback) {
+            this.setErr('统一账号未生效，请检查浏览器是否允许 Zalize Cookie 或改用邮箱登录');
             return;
           }
           // #ifdef H5
           // 中心站 ?redirect= 登录后回跳（中心站校验 *.zalize.com）；回本页带 sso=1 自动重试 SSO
           const back = location.origin + location.pathname + '#/pkgA/user/login?sso=1';
-          location.href = 'https://account.zalize.com/?redirect=' + encodeURIComponent(back);
+          location.href = 'https://account.zalize.com/?redirect=' + encodeURIComponent(back) + '&app=Kaogong';
           return;
           // #endif
         }
@@ -203,6 +271,7 @@ export default {
     async submit() {
       this.err = '';
       this.errSwitchLogin = false;
+      this.errSwitchSso = false;
       const okMail = this.checkEmail();
       const okPwd = this.checkPassword();
       const okPwd2 = this.mode !== 'register' || this.checkPassword2();
@@ -211,6 +280,9 @@ export default {
         return;
       }
       this.busy = true;
+      // #ifdef H5
+      try { window.sessionStorage && window.sessionStorage.removeItem('kgExplicitLogout'); } catch (e) { /* ignore */ }
+      // #endif
       try {
         const anon = uni.getStorageSync('anonUid') || '';
         const mail = this.email.trim().toLowerCase();
@@ -240,8 +312,10 @@ export default {
         this._leaveTimer = setTimeout(() => this.leave(), 1200);
       } catch (e) {
         const msg = humanErrorText(e, '操作失败，请稍后重试');
-        const exists = this.mode === 'register' && (/409|已注册|存在/.test(String((e && e.message) || msg)));
-        this.setErr(exists ? '该邮箱已经注册过账号' : msg, exists);
+        const rawMsg = String((e && e.message) || msg);
+        const exists = this.mode === 'register' && (/409|已注册|存在/.test(rawMsg));
+        const useSso = this.mode === 'login' && (/统一账号|Zalize/.test(rawMsg));
+        this.setErr(exists ? '该邮箱已经注册过账号' : msg, exists, useSso);
       } finally {
         this.busy = false;
       }

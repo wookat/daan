@@ -398,6 +398,14 @@ def api_login(body: dict, request: Request):
     rate_limit(f"login:{ip}:{identifier}", 10, 300)
     conn = db.get_conn()
     row = conn.execute("SELECT * FROM users WHERE phone=?", (identifier,)).fetchone()
+    if not row and email:
+        # 已通过 Zalize 统一账号注册的邮箱尝试用本地密码表单登录时，给出明确的一键登录指引而非误导性的“账号或密码错误”
+        is_sso_only = bool(conn.execute("SELECT 1 FROM users WHERE phone=?", (f"za:{email}",)).fetchone())
+        if not is_sso_only and _has_bindings_table(conn):
+            is_sso_only = bool(conn.execute("SELECT 1 FROM zalize_bindings WHERE email=?", (email,)).fetchone())
+        if is_sso_only:
+            conn.close()
+            raise HTTPException(401, "该邮箱使用 Zalize 统一账号登录，请点击下方「统一账号一键登录」")
     if not row or not verify_password(password, row["password_hash"]):
         conn.close()
         raise HTTPException(401, "账号或密码错误")

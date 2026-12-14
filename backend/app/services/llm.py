@@ -79,6 +79,10 @@ def _main_only() -> bool:
     return os.environ.get("LLM_MAIN_ONLY") == "1"
 
 TIMEOUT = httpx.Timeout(float(os.environ.get("LLM_TIMEOUT") or "180"), connect=15.0)
+# 主通道在存在可用备用端点（fallback/rescue）时的快速故障切换阈值（秒）：
+# 避免中转站偶发挂起时用户白等 60–180s；仅主通道且有后备时生效，LLM_MAIN_ONLY=1 或无后备时仍走 TIMEOUT。
+PRIMARY_CHAT_TIMEOUT = float(os.environ.get("LLM_PRIMARY_CHAT_TIMEOUT") or "18")
+PRIMARY_STREAM_TIMEOUT = float(os.environ.get("LLM_PRIMARY_STREAM_TIMEOUT") or "15")
 
 
 def _has_image(messages: list) -> bool:
@@ -151,20 +155,22 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
         async with _async_client() as client:
             max_attempts = 12 if _main_only() else 3
             for attempt in range(max_attempts):
+                has_rescue = not _main_only() and _rescue_ok(messages) and channel != "rescue"
                 try:
-                    resp = await client.post(
+                    post_coro = client.post(
                         f"{base}/v1/chat/completions",
                         headers={"Authorization": f"Bearer {key}"},
                         json=_body(model, messages, temperature, max_tokens, think),
                     )
-                except httpx.HTTPError as e:
-                    # 中转站偶发"挂起不回"：批量模式退避重试；普通模式网络/超时异常回落 rescue
+                    resp = await (asyncio.wait_for(post_coro, timeout=PRIMARY_CHAT_TIMEOUT) if has_rescue else post_coro)
+                except (httpx.HTTPError, asyncio.TimeoutError) as e:
+                    # 中转站偶发"挂起不回"：批量模式退避重试；普通模式网络/超时异常立即回落 rescue
                     if _main_only() and attempt < max_attempts - 1:
                         wait = min(60.0, 5.0 * (attempt + 1))
                         log.warning("[llm] %s %s, main-only retry %d/%d in %.0fs", model, type(e).__name__, attempt + 1, max_attempts, wait)
                         await asyncio.sleep(wait)
                         continue
-                    if not _main_only() and _rescue_ok(messages) and channel != "rescue":
+                    if has_rescue:
                         log.warning("[llm] main %s %s, fallback to rescue %s", model, type(e).__name__, RESCUE_MODEL)
                         channel, used_model = "rescue", RESCUE_MODEL
                         resp = await client.post(
@@ -264,19 +270,41 @@ async def chat_stream(messages: list, temperature: float = 0.2, max_tokens: int 
         for i, (ch, b, k, m) in enumerate(tries):
             t0 = time.perf_counter()
             attempt_ok = False
+            has_next = i < len(tries) - 1
+            first_deadline = (time.monotonic() + PRIMARY_STREAM_TIMEOUT) if has_next else None
             try:
-                async with client.stream(
+                stream_cm = client.stream(
                     "POST",
                     f"{b}/v1/chat/completions",
                     headers={"Authorization": f"Bearer {k}"},
                     json={**_body(m, messages, temperature, max_tokens, think), "stream": True},
-                ) as resp:
-                    if (resp.status_code >= 500 or resp.status_code in _QUOTA_CODES) and i < len(tries) - 1:
+                )
+                resp = await (
+                    asyncio.wait_for(stream_cm.__aenter__(), timeout=PRIMARY_STREAM_TIMEOUT)
+                    if has_next
+                    else stream_cm.__aenter__()
+                )
+                try:
+                    if (resp.status_code >= 500 or resp.status_code in _QUOTA_CODES) and has_next:
                         continue
                     resp.raise_for_status()
                     thinking_chars = content_chars = 0
                     finish = None
-                    async for line in resp.aiter_lines():
+                    line_iter = resp.aiter_lines().__aiter__()
+                    while True:
+                        if first_deadline is not None and content_chars == 0 and thinking_chars == 0:
+                            rem = first_deadline - time.monotonic()
+                            if rem <= 0:
+                                raise asyncio.TimeoutError("primary stream first-token timeout")
+                            try:
+                                line = await asyncio.wait_for(line_iter.__anext__(), timeout=rem)
+                            except StopAsyncIteration:
+                                break
+                        else:
+                            try:
+                                line = await line_iter.__anext__()
+                            except StopAsyncIteration:
+                                break
                         if not line.startswith("data:"):
                             continue
                         payload = line[5:].strip()
@@ -304,12 +332,14 @@ async def chat_stream(messages: list, temperature: float = 0.2, max_tokens: int 
                             "[llm] stream %s finish=%s content=%d reasoning_chars=%d max_tokens=%d",
                             m, finish, content_chars, thinking_chars, max_tokens,
                         )
-                    if not content_chars and i < len(tries) - 1:
+                    if not content_chars and has_next:
                         continue
                     attempt_ok = bool(content_chars)
                     return
-            except httpx.HTTPError as e:
-                if i < len(tries) - 1:
+                finally:
+                    await stream_cm.__aexit__(None, None, None)
+            except (httpx.HTTPError, asyncio.TimeoutError) as e:
+                if has_next:
                     log.warning("[llm] stream %s %s, fallback to next channel", m, type(e).__name__)
                     continue
                 raise

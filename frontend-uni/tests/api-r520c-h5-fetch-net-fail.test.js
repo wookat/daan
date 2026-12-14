@@ -31,16 +31,16 @@ describe('问答页失败横幅：网络文案不再双「请重试」', () => {
 });
 
 describe('api.js H5 原生 fetch 网络失败 → 中文口径', () => {
-  it('不再有裸 fetch(BASE_URL …)；四个 H5 端点全经 fetchNet', () => {
+  it('不再有裸 fetch(BASE_URL …)；五个 H5 端点全经 fetchNet', () => {
     expect(API).not.toMatch(/await fetch\(BASE_URL/);
-    expect((API.match(/await fetchNet\(BASE_URL/g) || []).length).toBe(4);
-    for (const p of ['/api/export/pdf', '/api/explain/stream', '/api/interview/answer/stream', "'/review/stream'"]) {
+    expect((API.match(/await fetchNet\(BASE_URL/g) || []).length).toBe(5);
+    for (const p of ['/api/export/pdf', '/api/explain/stream', '/api/followup/stream', '/api/interview/answer/stream', "'/review/stream'"]) {
       expect(API).toMatch(new RegExp(`fetchNet\\(BASE_URL \\+ [^\\n]*${p.replace(/[/'.]/g, '\\$&')}`));
     }
   });
-  it('三处 SSE 循环的 reader.read() 全经 readNet（流中途断网同样落中文）', () => {
+  it('四处 SSE 循环的 reader.read() 全经 readNet（流中途断网同样落中文）', () => {
     expect(API).not.toMatch(/const \{ done, value \} = await reader\.read\(\)/);
-    expect((API.match(/const \{ done, value \} = await readNet\(reader\)/g) || []).length).toBe(3);
+    expect((API.match(/const \{ done, value \} = await readNet\(reader\)/g) || []).length).toBe(4);
   });
   it('fetchNet / readNet 只吞网络层异常并改抛 netFailMessage(\'\')（AbortError 透传），不改 HTTP 非 2xx / SSE error 路径', () => {
     expect(API).toMatch(/async function fetchNet\(url, init\) \{\s*try \{\s*return await fetch\(url, init\);\s*\} catch \(e\) \{\s*if \(e && e\.name === 'AbortError'\) throw e;\s*throw new Error\(netFailMessage\(''\)\);/);

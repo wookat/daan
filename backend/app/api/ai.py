@@ -364,6 +364,36 @@ async def api_followup(body: dict, request: Request, x_access_code: str | None =
     return {"answer": answer}
 
 
+@router.post("/api/followup/stream")
+async def api_followup_stream(body: dict, request: Request, x_access_code: str | None = Header(None)):
+    check_access(x_access_code)
+    rl(request, "ai_followup", 30, 300, body.get("uid"))
+    query = (body.get("query") or "").strip()
+    if not query:
+        raise HTTPException(400, "缺少追问内容")
+    qtext = body.get("question_text") or ""
+    expl = body.get("explanation") or ""
+    hist = body.get("history") or []
+    q = query[:500]
+
+    async def gen():
+        try:
+            parts: list[str] = []
+            async for line in sse.relay(
+                engine.followup_stream(qtext, expl, hist, q, with_thinking=True), parts, THINKING_TICK_SEC
+            ):
+                yield line
+            yield "event: done\ndata: {}\n\n"
+        except Exception as e:
+            yield "event: error\ndata: " + json.dumps({"message": friendly_ai_err(e)}, ensure_ascii=False) + "\n\n"
+
+    return StreamingResponse(
+        gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.post("/api/coach")
 async def api_coach(body: dict, request: Request, x_access_code: str | None = Header(None)):
     check_access(x_access_code)

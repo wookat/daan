@@ -137,6 +137,12 @@
             <view class="kg-tool" :class="{ dis: idx === 0 }" role="button" aria-label="上一题" :aria-disabled="idx === 0 ? 'true' : 'false'" hover-class="tool-hover" @click="idx > 0 && jumpTo(idx - 1)">
               <l-icon name="chevron-left" :size="24" tone="ink-2" />
             </view>
+            <!-- #ifdef H5 -->
+            <view class="kg-tool qsp-trig" :class="{ 'on-brand': scratchOpen }" role="button" :aria-label="scratchOpen ? '收起草稿本' : '打开草稿本'" :aria-pressed="scratchOpen ? 'true' : 'false'" hover-class="tool-hover" @click="toggleScratch">
+              <l-icon name="pen-line" :size="22" :tone="scratchOpen ? 'brand-text' : 'ink-2'" />
+              <view v-if="curHasDraft && !scratchOpen" class="qsp-dot" />
+            </view>
+            <!-- #endif -->
             <view class="kg-tool" :class="{ on: isFav }" role="button" :aria-label="isFav ? '取消收藏' : '收藏本题'" :aria-pressed="isFav ? 'true' : 'false'" hover-class="tool-hover" @click="toggleFav">
               <l-icon :class="{ 'kg-icon-pop': favPop }" name="star" :size="24" :tone="isFav ? 'warn' : 'ink-2'" :fill="isFav ? 'currentColor' : 'none'" />
             </view>
@@ -183,6 +189,7 @@
           <view class="kbd-row"><text class="kbd">A</text><text class="kbd">–</text><text class="kbd">D</text><text class="kbd-d">选择答案</text></view>
           <view class="kbd-row"><text class="kbd">Enter</text><text class="kbd-d">下一题</text></view>
           <view class="kbd-row"><text class="kbd">←</text><text class="kbd">→</text><text class="kbd-d">上一题 / 下一题</text></view>
+          <view class="kbd-row"><text class="kbd">G</text><text class="kbd-d">草稿本（透明勾画）</text></view>
         </kg-card>
       </template>
       <!-- #endif -->
@@ -452,6 +459,16 @@
       />
       <kg-button size="lg" block :disabled="!reportType || reportBusy" :loading="reportBusy" @click="submitReport">提交纠错</kg-button>
     </kg-sheet>
+
+    <!-- #ifdef H5 -->
+    <q-scratchpad
+      v-if="session && cur"
+      ref="scratchpad"
+      v-model="scratchOpen"
+      :question-key="scratchKey"
+      @stroke-change="onScratchChange"
+    />
+    <!-- #endif -->
   </view>
 </template>
 
@@ -573,6 +590,8 @@ export default {
       unlockedBadge: null,
       finishSheet: '',
       exclHintDone: !!uni.getStorageSync('exclHintDone'),
+      scratchOpen: false,
+      draftMap: {},
     };
   },
   computed: {
@@ -671,6 +690,13 @@ export default {
     },
     cur() {
       return this.items[this.idx] || null;
+    },
+    scratchKey() {
+      if (!this.cur) return 'none';
+      return this.cur.id ? `q:${this.cur.id}` : `idx:${this.idx}`;
+    },
+    curHasDraft() {
+      return !!this.draftMap[this.scratchKey];
     },
     wrongCount() {
       return this.items.filter((q) => q._picked && q._picked !== q.answer).length;
@@ -992,6 +1018,12 @@ export default {
     },
     resumeOpen(v) {
       if (!v && resumeDismissAction(this._resumeAct) === 'cont') this.resumePick(true);
+    },
+    cur(v) {
+      if (!v) {
+        this.scratchOpen = false;
+        this.draftMap = {};
+      }
     },
   },
   methods: {
@@ -1955,6 +1987,11 @@ export default {
       if (!this.session || !this.cur) return;
       if (this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen) return;
       const k = e.key;
+      if (k === 'g' || k === 'G') {
+        e.preventDefault();
+        this.toggleScratch();
+        return;
+      }
       if (/^[a-dA-D]$/.test(k) && !this.picked && !this.beiMode) {
         const K = k.toUpperCase();
         if (this.cur.options && this.cur.options[K] != null) {
@@ -1973,6 +2010,14 @@ export default {
       }
     },
     // #endif
+    toggleScratch() {
+      this.scratchOpen = !this.scratchOpen;
+    },
+    onScratchChange({ key, hasStrokes }) {
+      if (!!this.draftMap[key] !== !!hasStrokes) {
+        this.draftMap = { ...this.draftMap, [key]: !!hasStrokes };
+      }
+    },
     toggleExclOpt(k) {
       if (this.beiMode || this.picked) return;
       this.cur._excl = toggleExcl(this.cur._excl, k, '').excl;
@@ -2305,6 +2350,7 @@ export default {
       if (this.cur && !this.picked) this.startQTimer();
       else this.stopQTimer();
       if (!this.cur) {
+        this.scratchOpen = false;
         this.markDailyDone();
         this.markShizhengDone();
         this.submitResult();
@@ -2467,6 +2513,7 @@ export default {
       this.idx = 0;
       this.picked = '';
       this.cardOpen = false;
+      this.scratchOpen = false;
       this.leadHint = '';
       this.stopQTimer();
       this.pstats = loadPStats();
@@ -2501,7 +2548,10 @@ export default {
 .icon-btn:active { transform: scale(0.9); background: var(--fill); }
 .tool-hover { background: var(--fill); }
 .kg-tool.on { background: var(--warn-soft); }
+.kg-tool.on-brand { background: var(--brand-soft); }
 .kg-tool.dis { opacity: 0.35; pointer-events: none; }
+.qsp-trig { position: relative; }
+.qsp-dot { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--brand); }
 
 /* 题面 */
 .qhl { background: var(--warn-soft); color: var(--warn-strong); border-radius: var(--r-xs); padding: 0 2px; font-weight: 600; }

@@ -3,6 +3,7 @@
 import { initReminderLoop } from './services/reminder.js'
 import { installSheetHistory } from './utils/sheet-history.js'
 import { flushH5TabBarIcons } from './utils/tabbar-icons.js'
+import { trySilentCentralSso } from './api/client.js'
 import daanLogoUrl from './static/brand/daan.svg'
 import daanWordmarkUrl from './static/brand/daan-wordmark.svg'
 // #endif
@@ -18,6 +19,8 @@ export default {
     if (m) window.location.replace(window.location.pathname + h.replace('#/pages/', '#/pkgA/'))
     initReminderLoop()
     installSheetHistory(this.$router)
+    // 统一账号自动衔接：已在 account.zalize.com 登录时进入答岸直接同步登录态，不阻断首屏渲染
+    trySilentCentralSso()
     const TAB_ORDER = ['/pages/home/home', '/pages/book/book', '/pages/ask/ask', '/pages/stats/stats', '/pages/profile/profile']
     const router = this.$router
     const syncDesktopRail = (bar, rawPath) => {

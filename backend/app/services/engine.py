@@ -1,8 +1,17 @@
 """讲解引擎：题目识别 → 题型路由 → 按花生十三方法体系讲解。"""
+import asyncio
+import logging
+import os
 import re
+
+import httpx
 
 from app.services import kb
 from app.services import llm
+
+log = logging.getLogger("kg.engine")
+# 纯文本识题只用于轻量分类：超时后立即降级本地关键词识别，避免在流式首字前白等 30-90s
+TEXT_EXTRACT_TIMEOUT = float(os.environ.get("LLM_TEXT_EXTRACT_TIMEOUT") or "6")
 
 EXTRACT_PROMPT = """你是公务员考试题目识别助手。从用户提供的内容（图片或文字）中提取题目信息，输出 JSON（不要多余文字）：
 {
@@ -43,6 +52,55 @@ EXPLAIN_SYSTEM = """你是一位深谙"花生十三"解题体系的公考老师�
 """
 
 
+_SUBTYPE_HINTS: dict[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    "ziliao": (
+        ("资料分析-增长率", ("增长率", "增速", "增幅", "下降了百分之", "同比上升")),
+        ("资料分析-增长量", ("增长量", "增加了多少", "同比增量", "减少量")),
+        ("资料分析-基期量", ("基期", "上年同期", "上一年", "2021年", "2022年")),
+        ("资料分析-比重", ("比重", "占比", "占总", "所占比例")),
+        ("资料分析-平均数", ("平均", "均值", "人均", "每亩", "每户")),
+        ("资料分析-综合分析", ("能够推出", "下列说法正确", "下列说法错误", "不能推出")),
+    ),
+    "shuliang": (
+        ("数量关系-工程问题", ("工程", "甲单独", "乙单独", "工作效率")),
+        ("数量关系-行程问题", ("速度", "相向", "追及", "千米/小时", "出发")),
+        ("数量关系-经济利润", ("利润", "打折", "售价", "进价", "成本")),
+        ("数量关系-排列组合概率", ("概率", "随机", "排列", "组合", "选出")),
+        ("数量关系-几何问题", ("面积", "体积", "周长", "三角形", "圆形", "长方形")),
+    ),
+    "yanyu": (
+        ("言语理解-逻辑填空", ("填入画横线", "填入横线", "横线部分", "最恰当的一项")),
+        ("言语理解-中心理解", ("意在", "主旨", "主要说明", "主要介绍", "概括最准确")),
+        ("言语理解-语句排序", ("排序", "语序", "①", "②", "③")),
+        ("言语理解-语句衔接", ("接下来最可能", "填入划横线", "衔接最恰当")),
+    ),
+    "panduan": (
+        ("判断推理-图形推理", ("图形", "九宫格", "展开图", "立体", "截面")),
+        ("判断推理-定义判断", ("根据上述定义", "属于", "不属于", "定义")),
+        ("判断推理-类比推理", ("逻辑关系", "与", "：")),
+        ("判断推理-逻辑判断", ("加强", "削弱", "质疑", "支持", "前提", "可以推出", "真假")),
+    ),
+    "changshi": (
+        ("常识判断-时政", ("党的", "二十大", "三中全会", "两会", "新质生产力")),
+        ("常识判断-法律", ("法律", "刑法", "民法典", "行政", "宪法", "违法")),
+    ),
+    "shenlun": (
+        ("申论-大作文", ("大作文", "自拟题目", "写一篇文章", "1000字")),
+        ("申论-公文写作", ("倡议书", "讲话稿", "发言稿", "调研报告", "公开信", "简报")),
+        ("申论-综合分析", ("谈谈你对", "理解", "启示", "评价")),
+        ("申论-提出对策", ("对策", "建议", "措施")),
+        ("申论-归纳概括", ("概括", "归纳", "梳理")),
+    ),
+}
+
+
+def _guess_question_type(module: str, text: str) -> str | None:
+    for label, kws in _SUBTYPE_HINTS.get(module, ()):
+        if any(k in text for k in kws):
+            return label
+    return None
+
+
 async def extract_question(images, mime: str | None = None, text: str | None = None) -> dict:
     """images：[(b64, mime), ...] 多图按顺序拼接识别；兼容旧签名传单个 b64 字符串。"""
     if isinstance(images, str):
@@ -56,15 +114,23 @@ async def extract_question(images, mime: str | None = None, text: str | None = N
     else:
         content = EXTRACT_PROMPT + "\n\n题目内容：\n" + (text or "")
     try:
-        data = await llm.chat_json([{"role": "user", "content": content}], fast=not images, max_tokens=2000, think=bool(images))
+        coro = llm.chat_json([{"role": "user", "content": content}], fast=not images, max_tokens=2000, think=bool(images))
+        data = await (coro if images else asyncio.wait_for(coro, timeout=TEXT_EXTRACT_TIMEOUT))
     except (ValueError, KeyError, TypeError):
+        data = {}
+    except (asyncio.TimeoutError, httpx.HTTPError, llm.EmptyReply, RuntimeError) as e:
+        if images:
+            raise
+        log.warning("[engine] text extract fallback to local heuristic after %s", type(e).__name__)
         data = {}
     if not isinstance(data, dict):
         data = {}
-    data["question_text"] = data.get("question_text") or ""
+    data["question_text"] = data.get("question_text") or (text.strip() if text else "")
     if data.get("module") not in kb.MODULES:
         guessed = kb.guess_module(data.get("question_text", ""))
         data["module"] = guessed or "panduan"
+    if not data.get("question_type"):
+        data["question_type"] = _guess_question_type(data["module"], data["question_text"])
     return data
 
 
@@ -140,7 +206,7 @@ FOLLOWUP_SYSTEM = """你是公考 AI 学习助手，正在就一道题目和它�
 要求：只围绕这道题和相关方法/考点回答；简明扼要、手机友好的 Markdown；禁止 LaTeX，算式用纯文本；不知道就说不知道，不编造。"""
 
 
-async def followup(question_text: str, explanation: str, history: list, query: str) -> str:
+def _followup_messages(question_text: str, explanation: str, history: list, query: str) -> list:
     msgs = [
         {"role": "system", "content": FOLLOWUP_SYSTEM},
         {"role": "user", "content": f"题目：\n{question_text}\n\n讲解：\n{explanation[:3000]}"},
@@ -150,12 +216,25 @@ async def followup(question_text: str, explanation: str, history: list, query: s
         role = "user" if h.get("role") == "user" else "assistant"
         msgs.append({"role": role, "content": str(h.get("content", ""))[:1000]})
     msgs.append({"role": "user", "content": query})
-    return await llm.chat_fast(msgs, max_tokens=1500)
+    return msgs
+
+
+async def followup(question_text: str, explanation: str, history: list, query: str) -> str:
+    return await llm.chat_fast(_followup_messages(question_text, explanation, history, query), max_tokens=1500, think=False)
+
+
+def followup_stream(question_text: str, explanation: str, history: list, query: str, with_thinking: bool = False):
+    return llm.chat_stream(
+        _followup_messages(question_text, explanation, history, query),
+        max_tokens=1500,
+        with_thinking=with_thinking,
+        think=False,
+    )
 
 
 def _explain_messages(extracted: dict, user_answer: str | None = None) -> list:
     module = extracted["module"]
-    methods = kb.load_method_text(module)
+    methods = kb.load_method_text_for(module, extracted.get("question_text", ""), extracted.get("question_type"))
     ua = user_answer or extracted.get("user_answer")
     user_msg = f"题目：\n{extracted['question_text']}\n\n题型：{extracted.get('question_type', '')}"
     if ua:

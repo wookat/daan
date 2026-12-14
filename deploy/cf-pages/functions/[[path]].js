@@ -23,7 +23,7 @@ export const SECURITY_HEADERS = {
   "Content-Security-Policy":
     "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; " +
     "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.dcloud.net.cn; " +
-    "font-src 'self' data: https://at.alicdn.com; connect-src 'self' https://cloudflareinsights.com; " +
+    "font-src 'self' data: https://at.alicdn.com; connect-src 'self' https://cloudflareinsights.com https://account.zalize.com; " +
     "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'",
 };
 

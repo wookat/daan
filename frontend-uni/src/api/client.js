@@ -2,8 +2,9 @@
 // 端点按域分在 api/{social,daily,export,ai,play}.js；src/api.js 只做 barrel 重导出，调用侧 import 不变。
 import { isTimeoutMsg, isNetMsg, netFailMessage, classifyHttpError, snapCacheable, snapFresh, snapPushIndex, isStaleUidResponse, isStaleUidErr, isPublicCacheablePath, trackRetryable, trackQueuePush, trackReplayPayload, detectTrackPlatform } from './api-policy';
 import { createGetCache, getTtl, isTrackPath } from './api-get-cache';
+import { fetchCentralSsoToken } from './sso-client';
 
-export { isStaleUidErr, isPublicCacheablePath, detectTrackPlatform };
+export { isStaleUidErr, isPublicCacheablePath, detectTrackPlatform, fetchCentralSsoToken };
 
 const REMOTE_BASE = 'https://kaogong.zalize.com';
 
@@ -82,10 +83,53 @@ export function authLogin(email, password) {
   return request('/api/auth/login', { method: 'POST', data: { email, password } });
 }
 
-export function authSso() {
-  // Zalize 统一账号一键登录：H5 同域自动携带 .zalize.com 中心站 Cookie
-  return request('/api/auth/sso', { method: 'POST' });
+export function authSso(centralToken) {
+  // Zalize 统一账号一键登录：优先提交浏览器直换的中心站 EdDSA JWT，后端离线 JWKS 验签；缺省时回退同域 Cookie 换票
+  const opts = { method: 'POST' };
+  if (centralToken) opts.data = { token: centralToken };
+  return request('/api/auth/sso', opts);
 }
+
+// #ifdef H5
+let _silentSsoInflight = null;
+
+/**
+ * 静默尝试统一账号登录（仅在 *.zalize.com、未登录且未主动退出时触发）：
+ * 用户在 account.zalize.com 登录后进入答岸时，免二次输入密码直接同步登录态并合并本机匿名记录。
+ */
+export function trySilentCentralSso() {
+  if (_silentSsoInflight) return _silentSsoInflight;
+  if (typeof window === 'undefined' || typeof location === 'undefined') return Promise.resolve(false);
+  if (getToken()) return Promise.resolve(false);
+  const host = String(location.hostname || '').toLowerCase();
+  if (host !== 'zalize.com' && !host.endsWith('.zalize.com')) return Promise.resolve(false);
+  try {
+    if (window.sessionStorage && window.sessionStorage.getItem('kgExplicitLogout') === '1') {
+      return Promise.resolve(false);
+    }
+  } catch (e) { /* 隐私模式禁用 sessionStorage 时继续 */ }
+  _silentSsoInflight = (async () => {
+    try {
+      const tok = await fetchCentralSsoToken(5000);
+      if (!tok) return false;
+      if (getToken()) return false;
+      const anon = uni.getStorageSync('anonUid') || '';
+      const r = await authSso(tok);
+      if (!r || !r.token || !r.user) return false;
+      setAuth(r.token, r.user);
+      if (anon && anon !== r.user.uid) {
+        try { await mergeAnon(anon); } catch (e) { /* 静默合并失败不阻断登录 */ }
+      }
+      return true;
+    } catch (e) {
+      return false;
+    } finally {
+      _silentSsoInflight = null;
+    }
+  })();
+  return _silentSsoInflight;
+}
+// #endif
 
 export function authLogout() {
   return request('/api/auth/logout', { method: 'POST' }).catch(() => {});

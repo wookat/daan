@@ -703,6 +703,9 @@ export default {
     },
     doLogout() {
       this.logoutConfirm = () => {
+        // #ifdef H5
+        try { window.sessionStorage && window.sessionStorage.setItem('kgExplicitLogout', '1'); } catch (e) { /* ignore */ }
+        // #endif
         authLogout();
         clearAuth();
         toastOk('已退出登录');

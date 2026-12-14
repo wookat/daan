@@ -37,6 +37,41 @@ export async function streamExplain({ file, files, text, userAnswer, questionId,
   };
   return withAuthRetry(doIt);
 }
+
+// H5 流式追问：首字即时上屏，避免 30-45s 干等「思考中…」
+export async function streamFollowup({ questionText, explanation, history, query, onDelta, onThinking }) {
+  const doIt = async () => {
+    const resp = await fetchNet(BASE_URL + '/api/followup/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Access-Code': getAccessCode(), ...authHeader() },
+      body: JSON.stringify({
+        uid: anonUid(),
+        question_text: questionText || '',
+        explanation: explanation || '',
+        history: history || [],
+        query,
+      }),
+    });
+    if (!resp.ok) {
+      let detail = `HTTP ${resp.status}`;
+      try { detail = (await resp.json()).detail || detail; } catch (e) { /* ignore */ }
+      throw new Error(detail);
+    }
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    const state = { buf: '', full: '', errMsg: '追问失败' };
+    for (;;) {
+      const { done, value } = await readNet(reader);
+      if (done) break;
+      feedSse(dec.decode(value, { stream: true }), state, null, onDelta, onThinking);
+    }
+    const tail = dec.decode();
+    if (tail) feedSse(tail, state, null, onDelta, onThinking);
+    if (!state.full.trim()) throw new Error('追问失败：无响应');
+    return { answer: state.full };
+  };
+  return withAuthRetry(doIt);
+}
 // #endif
 
 // #ifndef H5
@@ -121,6 +156,22 @@ export function streamExplain({ filePath, filePaths, text, userAnswer, questionI
       // #endif
     });
   return withAuthRetry(doIt);
+}
+
+// 非 H5 追问回退一次性 POST /api/followup
+export async function streamFollowup({ questionText, explanation, history, query, onDelta }) {
+  const d = await request('/api/followup', {
+    method: 'POST',
+    data: {
+      uid: anonUid(),
+      question_text: questionText || '',
+      explanation: explanation || '',
+      history: history || [],
+      query,
+    },
+  });
+  onDelta && onDelta(d.answer || '');
+  return d;
 }
 // #endif
 

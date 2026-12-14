@@ -146,11 +146,14 @@
           <!-- 追问消息 -->
           <template v-for="(m, mi) in r.fu || []" :key="r.ts + '-fu-' + mi">
             <view class="msg" :class="m.role === 'ai' ? 'ai' : 'user'">
-              <kg-card v-if="m.role === 'ai'" variant="flat" class="bubble ab"><rich-text :nodes="m.html" /></kg-card>
+              <kg-card v-if="m.role === 'ai'" variant="flat" class="bubble ab">
+                <rich-text v-if="m.html" :nodes="m.html" />
+                <text v-else-if="m.streaming" class="spin">{{ m.thinkSecs ? thinkingText(m) : '思考中…' }}</text>
+              </kg-card>
               <view v-else class="bubble ub"><text class="ub-t">{{ m.content }}</text></view>
             </view>
           </template>
-          <view v-if="r.fuLoading" class="msg ai"><kg-card variant="flat" class="bubble ab"><text class="spin">思考中…</text></kg-card></view>
+          <view v-if="r.fuLoading && !(r.fu && r.fu.length && r.fu[r.fu.length - 1].streaming)" class="msg ai"><kg-card variant="flat" class="bubble ab"><text class="spin">思考中…</text></kg-card></view>
         </view>
 
         <view v-if="loading" class="msgs">
@@ -271,7 +274,7 @@
 <script>
 import { fmtSlashMD } from '../../utils/fmt.js';
 import { md } from '../../utils/md.js';
-import { request, uploadExplain, streamExplain, filePathToB64, anonUid, hasAccessCode, fetchAccessInfo, promptAccessCode, trackEvent } from '../../api/api.js';
+import { request, uploadExplain, streamExplain, streamFollowup, filePathToB64, anonUid, hasAccessCode, fetchAccessInfo, promptAccessCode, trackEvent } from '../../api/api.js';
 import { failBannerText } from '../../api/api-policy.js';
 import { isNativeApp, pickImageNative } from '../../services/native.js';
 import { setBookBadge } from '../../utils/tabbar-badge.js';
@@ -966,24 +969,39 @@ export default {
     async quickFollowup(r, q) {
       if (r.fuLoading || r.streaming) return;
       if (!r.fu) r.fu = [];
+      const history = r.fu.map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.content }));
       r.fu.push({ role: 'user', content: q });
+      const aiMsg = { role: 'ai', content: '', html: '', streaming: true, thinkSecs: 0 };
+      r.fu.push(aiMsg);
+      const liveAi = r.fu[r.fu.length - 1];
       r.fuLoading = true;
       this.$forceUpdate();
       this.scrollBottom();
       try {
-        const d = await request('/api/followup', {
-          method: 'POST',
-          data: {
-            question_text: r.question_text,
-            explanation: r.explanation,
-            history: r.fu.slice(0, -1).map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.content })),
-            query: q,
+        const d = await streamFollowup({
+          questionText: r.question_text,
+          explanation: r.explanation,
+          history,
+          query: q,
+          onThinking: (t) => {
+            liveAi.thinkSecs = thinkingSecs(t);
+            this.$forceUpdate();
+          },
+          onDelta: (full) => {
+            const ans = this.stripStop(full);
+            liveAi.content = ans;
+            liveAi.html = md(ans);
+            this.$forceUpdate();
           },
         });
-        const ans = this.stripStop(d.answer);
-        r.fu.push({ role: 'ai', content: ans, html: md(ans) });
+        const ans = this.stripStop(d.answer || liveAi.content);
+        liveAi.content = ans;
+        liveAi.html = md(ans);
+        liveAi.streaming = false;
         this.persistSession();
       } catch (e) {
+        if (!liveAi.content) r.fu.pop();
+        else liveAi.streaming = false;
         toastErrFrom(e, '追问失败，请稍后重试');
       }
       r.fuLoading = false;

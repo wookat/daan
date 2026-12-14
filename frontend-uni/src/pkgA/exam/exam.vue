@@ -43,6 +43,12 @@
             <view class="kg-tool" :class="{ dis: idx === 0 }" role="button" aria-label="上一题" :aria-disabled="idx === 0 ? 'true' : 'false'" hover-class="tool-hover" @click="prev">
               <l-icon name="chevron-left" :size="24" tone="ink-2" />
             </view>
+            <!-- #ifdef H5 -->
+            <view class="kg-tool qsp-trig" :class="{ 'on-brand': scratchOpen }" role="button" :aria-label="scratchOpen ? '收起草稿本' : '打开草稿本'" :aria-pressed="scratchOpen ? 'true' : 'false'" hover-class="tool-hover" @click="toggleScratch">
+              <l-icon name="pen-line" :size="22" :tone="scratchOpen ? 'brand-text' : 'ink-2'" />
+              <view v-if="curHasDraft && !scratchOpen" class="qsp-dot" />
+            </view>
+            <!-- #endif -->
             <view class="kg-tool" :class="{ on: cur._marked }" role="button" :aria-label="cur._marked ? '取消标记' : '标记本题'" :aria-pressed="cur._marked ? 'true' : 'false'" hover-class="tool-hover" @click="toggleMark">
               <l-icon :key="cur.id + '-m-' + (cur._marked ? 1 : 0)" :class="{ 'kg-icon-pop': cur._marked }" name="bookmark" :size="24" :tone="cur._marked ? 'warn' : 'ink-2'" :fill="cur._marked ? 'currentColor' : 'none'" />
             </view>
@@ -92,7 +98,7 @@
             <kg-switch :model-value="autoNext" aria-label="单选后自动跳下一题" @update:model-value="setAutoNext" />
           </view>
           <kg-button block size="lg" @click="confirmSubmit">交卷</kg-button>
-          <text class="kbd-note">A–D 选择 · ←/→ 翻题 · Enter 下一题/交卷</text>
+          <text class="kbd-note">A–D 选择 · ←/→ 翻题 · G 草稿本 · Enter 下一题/交卷</text>
         </kg-card>
       </template>
       <!-- #endif -->
@@ -159,6 +165,16 @@
       @confirm="goListFromTerminal"
       @cancel="terminalErrMsg = ''"
     />
+
+    <!-- #ifdef H5 -->
+    <q-scratchpad
+      v-if="!loading && items.length"
+      ref="scratchpad"
+      v-model="scratchOpen"
+      :question-key="scratchKey"
+      @stroke-change="onScratchChange"
+    />
+    <!-- #endif -->
   </view>
 </template>
 
@@ -199,6 +215,8 @@ export default {
       navDir: 'next',
       autoNext: uni.getStorageSync('examAutoNext') !== '0',
       fontLv: normFontLv(uni.getStorageSync('fontLv')),
+      scratchOpen: false,
+      draftMap: {},
     };
   },
   watch: {
@@ -214,6 +232,13 @@ export default {
   },
   computed: {
     cur() { return this.items[this.idx] || {}; },
+    scratchKey() {
+      const q = this.cur;
+      return q && q.id ? `ex:${q.id}` : `exidx:${this.idx}`;
+    },
+    curHasDraft() {
+      return !!this.draftMap[this.scratchKey];
+    },
     /** KgQuestionCard 入参：资料分析同材料题组由组件折叠材料，其余题干原样 */
     qCard() {
       const q = this.cur;
@@ -444,6 +469,14 @@ export default {
       this.cur._marked = !this.cur._marked;
       this.saveProgress();
     },
+    toggleScratch() {
+      this.scratchOpen = !this.scratchOpen;
+    },
+    onScratchChange({ key, hasStrokes }) {
+      if (!!this.draftMap[key] !== !!hasStrokes) {
+        this.draftMap = { ...this.draftMap, [key]: !!hasStrokes };
+      }
+    },
     goto(i) {
       if (this._pickTimer) { clearTimeout(this._pickTimer); this._pickTimer = null; }
       if (i < 0 || i >= this.items.length || i === this.idx) return;
@@ -459,11 +492,13 @@ export default {
       this.goto(i);
     },
     touchStart(e) {
+      if (this.scratchOpen) return;
       const t = e.changedTouches && e.changedTouches[0];
       this._tsx = t ? t.clientX : 0;
       this._tsy = t ? t.clientY : 0;
     },
     touchEnd(e) {
+      if (this.scratchOpen) return;
       const t = e.changedTouches && e.changedTouches[0];
       const dx = (t ? t.clientX : 0) - (this._tsx || 0);
       const dy = (t ? t.clientY : 0) - (this._tsy || 0);
@@ -513,6 +548,7 @@ export default {
     },
     confirmSubmit() {
       this.cardOpen = false;
+      this.scratchOpen = false;
       if (this._pickTimer) { clearTimeout(this._pickTimer); this._pickTimer = null; }
       this.submitConfirmOpen = true;
     },
@@ -615,6 +651,11 @@ export default {
       if (this.submitConfirmOpen || this.terminalErrMsg) return;
       if (this.loading || !this.items.length || this.submitting || this.cardOpen || this.resumeOpen) return;
       const k = e.key;
+      if (k === 'g' || k === 'G') {
+        e.preventDefault();
+        this.toggleScratch();
+        return;
+      }
       if (/^[a-dA-D]$/.test(k)) {
         const K = k.toUpperCase();
         if (this.cur.options && this.cur.options[K] != null) {
@@ -688,7 +729,10 @@ export default {
 .cfm-jump { margin-bottom: var(--sp-8); }
 .prog { margin: var(--sp-8) 0 var(--sp-16); }
 .kg-tool.on { background: var(--warn-soft); }
+.kg-tool.on-brand { background: var(--brand-soft); }
 .kg-tool.dis { opacity: 0.4; }
+.qsp-trig { position: relative; }
+.qsp-dot { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--brand); }
 .tool-hover { background: var(--fill); }
 .legend { display: flex; gap: var(--sp-16); margin-bottom: var(--sp-12); }
 .resume-tip { display: block; font-size: var(--fs-sub); color: var(--ink-3); line-height: 1.6; padding: var(--sp-4) 0 var(--sp-8); }
