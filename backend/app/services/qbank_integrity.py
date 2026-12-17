@@ -11,9 +11,11 @@
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
+import struct
 from typing import Any
 
 from app.services import quality
@@ -169,11 +171,84 @@ def is_ziliao_missing_material(
     return None
 
 
-def is_multi_chart_suspect(module: str | None, image: str | None, explanation: str | None) -> bool:
-    """单图资料题但解析引用图2/表2等次级图表，标记供人工或视觉核验（不直接盲杀）。"""
+def parse_images_list(image: Any, extra_imgs: Any = None) -> list[str]:
+    """统一合并单图 `image` 与多图 `extra_imgs`（JSON 数组或列表），按序去重。"""
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(val: Any) -> None:
+        if not val:
+            return
+        if isinstance(val, list):
+            for x in val:
+                _add(x)
+            return
+        s = str(val).strip()
+        if not s:
+            return
+        if s.startswith("["):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    _add(parsed)
+                    return
+            except Exception:
+                pass
+        if s not in seen:
+            seen.add(s)
+            out.append(s)
+
+    _add(image)
+    _add(extra_imgs)
+    return out
+
+
+def inspect_image_dimensions(path: str) -> tuple[int, int] | None:
+    """无第三方依赖读取本地 PNG/JPG/GIF 像素宽高 (w, h)。"""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            data = f.read(65536)
+    except OSError:
+        return None
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n":
+        w, h = struct.unpack(">II", data[16:24])
+        return (int(w), int(h))
+    if len(data) >= 10 and data[:6] in (b"GIF87a", b"GIF89a"):
+        w, h = struct.unpack("<HH", data[6:10])
+        return (int(w), int(h))
+    if len(data) >= 4 and data[:2] == b"\xff\xd8":
+        i = 2
+        while i + 9 < len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            m = data[i + 1]
+            if m in (0xC0, 0xC1, 0xC2):
+                h, w = struct.unpack(">HH", data[i + 5 : i + 9])
+                return (int(w), int(h))
+            if m in (0xD8, 0xD9) or (0xD0 <= m <= 0xD7):
+                i += 2
+                continue
+            seg = struct.unpack(">H", data[i + 2 : i + 4])[0]
+            if seg < 2:
+                break
+            i += 2 + seg
+    return None
+
+
+def is_multi_chart_suspect(
+    module: str | None,
+    image: str | None,
+    explanation: str | None,
+    extra_imgs: Any = None,
+) -> bool:
+    """仅存 1 张图的资料题但解析引用图2/表2等次级图表；已有 ≥2 张图时不触发。"""
     if (module or "").strip() != "ziliao":
         return False
-    if not (image and str(image).strip()):
+    imgs = parse_images_list(image, extra_imgs)
+    if len(imgs) != 1:
         return False
     return bool(_MULTI_CHART_REF_RE.search(explanation or ""))
 
@@ -182,13 +257,15 @@ def missing_image_files(
     image: str | None,
     option_imgs: Any,
     qimg_dir: str | None,
+    extra_imgs: Any = None,
 ) -> list[str]:
     """当提供 qimg_dir 时，校验 /qimg/ 本地配图文件真实存在。"""
     if not qimg_dir:
         return []
     paths: list[str] = []
-    if image and str(image).strip().startswith("/qimg/"):
-        paths.append(str(image).strip())
+    for p in parse_images_list(image, extra_imgs):
+        if p.startswith("/qimg/"):
+            paths.append(p)
     if option_imgs:
         parsed = option_imgs
         if isinstance(option_imgs, str):
@@ -212,17 +289,144 @@ def missing_image_files(
     return missing
 
 
+_HOLLOW_FORMULA_HOLE_RE = re.compile(
+    r"(?:读数为|分别为|温度|超过|控制在|高于|低于|大于|小于|等于|第|为|比[^，。；\n]{1,10}(?:快|慢|多|少|高|低))\s*(?:[，。；、和与~～]|的|万元|元|以上|以下|以内|以外|年|岁|倍)"
+    r"|有\d+人[，,]有\d+人"
+    r"|(?:③|④)纬线"
+    r"|[\u4e00-\u9fff][ \u3000]{2,}[\u4e00-\u9fff]"
+    r"|\(\s*\)|（\s*）"
+)
+
+
+def is_tiny_formula_stem_hole(
+    module: str | None,
+    question: str | None,
+    image: str | None,
+    qimg_dir: str | None,
+    extra_imgs: Any = None,
+) -> bool:
+    """R25：检测行内公式小图（≤80×60px）被误存为题干主图导致题干数值挖空/挤占统计图。"""
+    if not qimg_dir:
+        return False
+    imgs = parse_images_list(image, extra_imgs)
+    if len(imgs) != 1 or not imgs[0].startswith("/qimg/"):
+        return False
+    fn = imgs[0].split("/qimg/", 1)[1].lstrip("/")
+    dims = inspect_image_dimensions(os.path.join(qimg_dir, fn))
+    if not dims:
+        return False
+    w, h = dims
+    if not (0 < w <= 80 and 0 < h <= 60):
+        return False
+    mod = (module or "").strip()
+    q = (question or "").strip()
+    # 资料分析/数量关系唯一主图是 ≤80×60 的微缩公式图，几乎必为行内公式被剥离或挤掉统计图
+    if mod in ("ziliao", "shuliang"):
+        return True
+    # 常识/判断/言语仅在题干明确存在挖空痕迹时拦截，避免误杀无关装饰符号
+    return bool(_HOLLOW_FORMULA_HOLE_RE.search(q))
+
+
+# ---------------------------------------------------------------------------
+# 2b. R27：HTML 实体清理、上题答案尾句泄漏剥离、题干内嵌选项剥离 & R30 去重键
+# ---------------------------------------------------------------------------
+
+_HTML_ENTITY_RE = re.compile(r"&(?:lt|gt|amp|quot|nbsp|#\d+|#x[0-9a-fA-F]+);")
+_PREV_ANS_LEAK_HEAD_RE = re.compile(
+    r"^[^\n]{0,110}?(?:因此[，,]?\s*(?:本题)?(?:正确)?答案为\s*[A-D](?:\s*选项)?|故(?:本题)?选\s*[A-D](?:\s*选项)?|本题(?:正确)?答案为\s*[A-D](?:\s*选项)?)\s*[。\.，,、；;：:\s]+"
+)
+_EMBEDDED_OPTS_TAIL_RE = re.compile(
+    r"\s+A[.、．]\s*(.+?)\s+B[.、．]\s*(.+?)\s+C[.、．]\s*(.+?)\s+D[.、．]\s*(.+?)\s*$"
+)
+_DEDUPE_LEAD_NOISE_RE = re.compile(
+    r"^(?:[（(](?:19|20)\d{2}[^）)]{0,28}[）)]\s*|\(材料\s*\d+\)\s*|（材料\s*\d+）\s*|材料\s*[①②③④⑤1-9]?\s*|\d+[.、．]\s*)+"
+)
+_DEDUPE_NON_WORD_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9]+")
+
+
+def unescape_html_entities(text: str | None) -> str:
+    if not text or "&" not in text:
+        return text or ""
+    if not _HTML_ENTITY_RE.search(text):
+        return text
+    return html.unescape(text).replace("\xa0", " ")
+
+
+def strip_prev_answer_leak(question: str | None) -> str:
+    """剥离上一题解析尾句泄漏到本题开头的残留（如 `×2=120,因此，本题答案为 D。 1，-2，6，-24`）。"""
+    q = (question or "").strip()
+    if not q:
+        return q
+    m = _PREV_ANS_LEAK_HEAD_RE.match(q)
+    if not m:
+        return q
+    rest = q[m.end() :].strip()
+    # 防误伤正常题干（如“正确答案为D项的题目有多少道”），剩余部分须像一道完整新题且不以“的/是/有”开头
+    if len(rest) < 10 or rest[0] in "的是有中为":
+        return q
+    # 若后半段本身还把下一题答案解析也拼进来了，则交由结构门禁拦截而不是半残剥离
+    if "答 案 ：" in rest or "【 解 析 】" in rest:
+        return q
+    return rest
+
+
+def strip_embedded_options_in_stem(question: str | None, options: Any) -> str:
+    """当题干末尾把与 options 完全重复的 `A、... B、... C、... D、...` 拼进题干时安全剥离。"""
+    q = (question or "").strip()
+    if not q:
+        return q
+    opts = _parse_options_dict(options)
+    if not all(k in opts for k in ("A", "B", "C", "D")):
+        return q
+    m = _EMBEDDED_OPTS_TAIL_RE.search(q)
+    if not m:
+        return q
+    head = q[: m.start()].strip()
+    if len(head) < 4:
+        return q
+    matched = 0
+    for idx, k in enumerate(("A", "B", "C", "D"), start=1):
+        a = _DEDUPE_NON_WORD_RE.sub("", m.group(idx))
+        b = _DEDUPE_NON_WORD_RE.sub("", opts[k])
+        if a and b and (a == b or a in b or b in a):
+            matched += 1
+    return head if matched >= 3 else q
+
+
+def normalized_dedupe_key(question: str | None, options: Any = None) -> str:
+    """R30：全库统一的近似重复题规范化指纹（忽略年份标签、题号前缀、标点空白）。"""
+    q = _DEDUPE_LEAD_NOISE_RE.sub("", (question or "").strip())
+    q_norm = _DEDUPE_NON_WORD_RE.sub("", q).lower()
+    if len(q_norm) < 15:
+        return ""
+    # 短题干（<35字，如类比推理/常识短问）附加排序选项指纹，避免不同题撞键
+    if len(q_norm) < 35 and options:
+        opts = _parse_options_dict(options)
+        if opts:
+            opt_sig = "|".join(
+                sorted(_DEDUPE_NON_WORD_RE.sub("", v).lower() for v in opts.values() if v)
+            )
+            return f"{q_norm}##{opt_sig}"
+    return q_norm
+
+
 # ---------------------------------------------------------------------------
 # 3. 言语逻辑填空单空格缺横线自动补全
 # ---------------------------------------------------------------------------
 
 _FILL_PROMPT_TAIL_RE = re.compile(
-    r"(?:依次)?填入[画划]横线部分最恰当的一项是[：:]?\s*(?:（\s*）|\(\s*\))?\s*$"
+    r"(?:依次)?填入[画划]?(?:横线|划线)部分最恰当的一项是[：:]?\s*(?:（\s*）|\(\s*\))?\s*$"
+)
+_EXISTING_BLANK_RE = re.compile(r"_{2,}|＿{2,}|[（(]\s*[)）]|【\s*】|\[\s*\]")
+_SINGLE_FULLWIDTH_UNDER_RE = re.compile(r"(?<!＿)＿(?!＿)")
+_MULTI_SPACE_GAP_RE = re.compile(
+    r"(?<=[\u4e00-\u9fff，,；;：:、“”\"'‘’])[ \u3000]{2,}(?=[\u4e00-\u9fff，,。；;：:、”\"'’])"
 )
 # 匹配正文内汉字/中文标点之间的单/多空格，排除句末标点后紧接序号（如 “。 ②”）
 _FILL_GAP_RE = re.compile(
     r"(?<=[\u4e00-\u9fff，,；;：:、“”\"'‘’])[ \u3000]+(?=[\u4e00-\u9fff，,。；;：:、”\"'’])"
 )
+_YEAR_PREFIX_RE = re.compile(r"^(?:[（(][^）)]{1,28}[）)]\s*)+")
 _OPT_SPLIT_RE = re.compile(r"[\s、/]+")
 
 
@@ -245,7 +449,7 @@ def normalize_logic_fill_blanks(
     question: str | None,
     options: Any,
 ) -> str:
-    """将言语逻辑填空导入时丢失横线的空格安全还原为 `________`（空格数与选项词数精确一致才改）。"""
+    """将言语逻辑填空导入时丢失横线的空格/全角单下划线安全还原为 `________`。"""
     q = question or ""
     if not q or (module or "").strip() != "yanyu":
         return q
@@ -253,7 +457,17 @@ def normalize_logic_fill_blanks(
     is_fill = sub == "逻辑填空" or bool(_FILL_PROMPT_TAIL_RE.search(q))
     if not is_fill:
         return q
-    if any(ch in q for ch in ("_", "（", "(", "［", "[")):
+
+    m_tail = _FILL_PROMPT_TAIL_RE.search(q)
+    body = q[: m_tail.start()] if m_tail else q
+    tail = q[m_tail.start() :] if m_tail else ""
+
+    # 1) 全角单下划线 ＿ → ________（如 #234888）
+    if _SINGLE_FULLWIDTH_UNDER_RE.search(body) and not _EXISTING_BLANK_RE.search(body):
+        return _SINGLE_FULLWIDTH_UNDER_RE.sub("________", body) + tail
+
+    # 仅检查真正的空位标记（不因题头年份括号 `(2016国考)` 放弃修复！）
+    if _EXISTING_BLANK_RE.search(body):
         return q
 
     opts = _parse_options_dict(options)
@@ -262,23 +476,29 @@ def normalize_logic_fill_blanks(
     counts = [len([w for w in _OPT_SPLIT_RE.split(v.strip()) if w]) for v in opts.values() if v.strip()]
     if len(counts) < 3:
         return q
-    # 至少 3 个选项词数一致，且为 1~5 空
     expected = max(set(counts), key=counts.count)
     if counts.count(expected) < 3 or not (1 <= expected <= 5):
         return q
 
-    m_tail = _FILL_PROMPT_TAIL_RE.search(q)
-    body = q[: m_tail.start()] if m_tail else q
-    tail = q[m_tail.start() :] if m_tail else ""
+    # 忽略题头年份/出处括号内与紧随其后的空格
+    m_yr = _YEAR_PREFIX_RE.match(body)
+    scan_start = m_yr.end() if m_yr else 0
 
-    # 跳过带编号分句之间的空格（如 “。 ②”），仅统计候选空位
-    candidates: list[re.Match] = []
-    for m in _FILL_GAP_RE.finditer(body):
-        nxt = body[m.end() : m.end() + 1]
-        if nxt in "①②③④⑤⑥⑦⑧⑨⑩":
-            continue
-        candidates.append(m)
+    def _collect_gaps(regex: re.Pattern) -> list[re.Match]:
+        cands: list[re.Match] = []
+        for m in regex.finditer(body, scan_start):
+            nxt = body[m.end() : m.end() + 1]
+            if nxt in "①②③④⑤⑥⑦⑧⑨⑩":
+                continue
+            if body[m.end() :].startswith(("依次填入", "填入")):
+                continue
+            cands.append(m)
+        return cands
 
+    # 优先匹配明确的多空格空位（>=2 空格），若精确等于选项词数则优先还原；否则回退单空格精确匹配
+    candidates = _collect_gaps(_MULTI_SPACE_GAP_RE)
+    if len(candidates) != expected:
+        candidates = _collect_gaps(_FILL_GAP_RE)
     if len(candidates) != expected:
         return q
 
@@ -531,8 +751,10 @@ _EXPL_STRIP_HEADER_RE = re.compile(r"^【[^】]*】\s*")
 _EXPL_STRIP_FOOTER_RE = re.compile(r"\n?考点[^\n]*$")
 _CHINESE_RUN_RE = re.compile(r"[\u4e00-\u9fff]{2,}")
 _NUM_TOKEN_RE = re.compile(r"\d+(?:\.\d+)?")
-_PROBLEM_SPLIT_RE = re.compile(r"(?:\n|\s{2,})问题[：:]\s*")
-_BACKREF_TO_MATERIAL_RE = re.compile(r"(?:上述材料|根据材料|材料中|根据上文|上文|该文|这段文字|上述文字|文中|文章|短文)")
+_PROBLEM_SPLIT_RE = re.compile(r"(?:\n|\s{1,})问题[：:]\s*")
+_XT_GLUED_MAT_RE = re.compile(r"^\(材料\s*\d+\)([\s\S]+?)\n([^\n]{12,})$")
+_SZT_GLUED_LEAD_RE = re.compile(r"^(?:材料[①一1]|资料[①一1])")
+_BACKREF_TO_MATERIAL_RE = re.compile(r"(?:上述材料|根据材料|材料中|根据上文|上文|该文|这段文字|上述文字|文中|文章|短文|第[一二三四五1-5]段)")
 
 
 def _extract_bigrams(text: str) -> set[str]:
@@ -595,49 +817,111 @@ def strip_spliced_material_prefix(
     explanation: str | None,
     target_mod: str,
     target_sub: str,
+    options: Any = None,
 ) -> str | None:
-    """当题干包含 `无关阅读文章\\n问题：完整真题` 错拼结构时，安全剥离无关前缀并返回纯题干。"""
+    """剥离两类无关阅读材料粘连前缀：
+    1) `szt` 错拼结构：`无关阅读文章\\n问题：完整真题`（或 `材料①... 问题：完整真题`）
+    2) `xt-20261117` 解析器未清空 material 导致的 `(材料 N)<无关文章>\\n<独立真题>`。
+    """
     if target_mod == "ziliao" or not question or not explanation:
         return None
     q = str(question).strip()
-    matches = list(_PROBLEM_SPLIT_RE.finditer(q))
-    if not matches:
-        return None
-    m = matches[-1]
-    prefix = q[: m.start()].strip()
-    actual_q = q[m.end() :].strip()
-    if len(prefix) < 60 or len(actual_q) < 15:
-        return None
-    if _BACKREF_TO_MATERIAL_RE.search(actual_q):
-        return None
 
-    if not _stem_expl_coherent(actual_q, explanation, target_mod, target_sub):
+    candidates: list[tuple[str, str]] = []
+    matches = list(_PROBLEM_SPLIT_RE.finditer(q))
+    if matches:
+        m = matches[-1]
+        pref = q[: m.start()].strip()
+        tail = q[m.end() :].strip()
+        # 单空格 `问题：` 仅在前缀明确以 `材料①/一/1` 开头时作为分隔，防止误切正文句内“问题：”
+        sep_text = m.group(0)
+        if "\n" in sep_text or len(sep_text) >= 5 or _SZT_GLUED_LEAD_RE.match(pref):
+            candidates.append((pref, tail))
+    mx = _XT_GLUED_MAT_RE.match(q)
+    if mx:
+        candidates.append((mx.group(1).strip(), mx.group(2).strip()))
+
+    if not candidates:
         return None
 
     e_body = _EXPL_STRIP_HEADER_RE.sub("", (explanation or "").strip())
     e_body = _EXPL_STRIP_FOOTER_RE.sub("", e_body)
-    p_grams = _extract_bigrams(prefix)
     e_grams = _extract_bigrams(e_body)
-    a_grams = _extract_bigrams(actual_q)
-    actual_overlap = a_grams & e_grams
-    prefix_only_overlap = (p_grams - a_grams) & e_grams
-    p_nums = set(_NUM_TOKEN_RE.findall(prefix)) - set(_NUM_TOKEN_RE.findall(actual_q))
     e_nums = set(_NUM_TOKEN_RE.findall(e_body))
-    prefix_num_overlap = (p_nums & e_nums) - {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
 
-    if len(prefix_only_overlap) <= 1 and len(prefix_num_overlap) == 0:
-        return actual_q
-    prefix_density = len(prefix_only_overlap) / max(1, len(p_grams))
-    if (
-        len(prefix) >= 200
-        and len(actual_overlap) >= 4
-        and len(prefix_only_overlap) <= 4
-        and prefix_density < 0.025
-        and len(prefix_only_overlap) * 3 <= len(actual_overlap)
-        and len(prefix_num_overlap) == 0
-    ):
-        return actual_q
+    for prefix, actual_q in candidates:
+        if len(prefix) < 40 or len(actual_q) < 12:
+            continue
+        if _BACKREF_TO_MATERIAL_RE.search(actual_q):
+            continue
+        if not _stem_expl_coherent(actual_q, explanation, target_mod, target_sub, options=options):
+            continue
+
+        p_grams = _extract_bigrams(prefix)
+        a_grams = _extract_bigrams(actual_q)
+        opt_grams = (
+            _extract_bigrams(" ".join(_parse_options_dict(options).values())) if options else set()
+        )
+        ref_grams = e_grams | opt_grams
+        actual_overlap = (a_grams | opt_grams) & e_grams
+        prefix_only_overlap = (p_grams - a_grams - opt_grams) & ref_grams
+        p_nums = set(_NUM_TOKEN_RE.findall(prefix)) - set(_NUM_TOKEN_RE.findall(actual_q))
+        prefix_num_overlap = (p_nums & e_nums) - {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
+
+        if len(prefix_only_overlap) <= 1 and len(prefix_num_overlap) == 0:
+            return actual_q
+        prefix_density = len(prefix_only_overlap) / max(1, len(p_grams))
+        if (
+            len(prefix) >= 200
+            and len(actual_overlap) >= 4
+            and len(prefix_only_overlap) <= 4
+            and prefix_density < 0.025
+            and len(prefix_only_overlap) * 3 <= len(actual_overlap)
+            and len(prefix_num_overlap) == 0
+        ):
+            return actual_q
     return None
+
+
+_SPLICE_SKIP_SUBS = frozenset({"图形推理", "数字推理", "语句表达", "语句排序", "逻辑填空", "标题填入"})
+
+
+def is_same_module_splice_mismatch(
+    module: str | None,
+    submodule: str | None,
+    question: str | None,
+    options: Any,
+    explanation: str | None,
+    image: str | None = None,
+) -> bool:
+    """R29：跨/同模块题干与解析完全错拼（如 #6545512 AI文章+孕妇牙龈炎、#160628 脱贫攻坚+GNSS租金）。"""
+    if image:
+        return False
+    sub = (submodule or "").strip()
+    if sub in _SPLICE_SKIP_SUBS:
+        return False
+    q = (question or "").strip()
+    e_body = _EXPL_STRIP_HEADER_RE.sub("", (explanation or "").strip())
+    e_body = _EXPL_STRIP_FOOTER_RE.sub("", e_body)
+    if len(q) < 40 or len(e_body) < 40:
+        return False
+    opts = _parse_options_dict(options)
+    opt_text = " ".join(opts.values())
+    qt = _extract_bigrams(q)
+    ot = _extract_bigrams(opt_text)
+    et = _extract_bigrams(e_body)
+    if len(qt) < 10 or len(et) < 12:
+        return False
+    ov_qe = len(qt & et)
+    ov_qo = len(qt & ot)
+    ov_oe = len(ot & et)
+    # 情况 1：题干、选项 与 解析 三边完全失联（如 #160628 脱贫攻坚题配 GNSS 租金解析）
+    if ov_qe == 0 and ov_oe == 0 and len(ot) >= 4:
+        return True
+    # 情况 2：较长题干（>=60字）与选项、解析几乎零重合，但选项与解析高度重合（题干张冠李戴，如 #6545512）
+    if len(q) >= 60 and ov_qe <= 1 and ov_qo <= 1 and ov_oe >= 4:
+        return True
+    return False
 
 
 def _detect_target_from_explanation(explanation: str) -> tuple[str, str] | None:
@@ -777,6 +1061,31 @@ def normalize_question(item: dict) -> tuple[dict, list[str]]:
     e_text = out.get("explanation") or ""
     opts = out.get("options")
 
+    # 0) HTML 实体解码 + 上题尾句答案泄漏剥离 + 题干末尾重复选项剥离（R27）
+    if q_text:
+        q_unesc = unescape_html_entities(q_text)
+        if q_unesc != q_text:
+            q_text = q_unesc
+            out["question"] = q_text
+            actions.append("R27_html_unescaped")
+        q_noleak = strip_prev_answer_leak(q_text)
+        if q_noleak != q_text:
+            q_text = q_noleak
+            out["question"] = q_text
+            actions.append("R27_prev_ans_stripped")
+        q_noopt = strip_embedded_options_in_stem(q_text, opts)
+        if q_noopt != q_text:
+            q_text = q_noopt
+            out["question"] = q_text
+            actions.append("R27_embedded_opts_stripped")
+    if e_text:
+        e_unesc = unescape_html_entities(e_text)
+        if e_unesc != e_text:
+            e_text = e_unesc
+            out["explanation"] = e_text
+            if "R27_html_unescaped" not in actions:
+                actions.append("R27_html_unescaped")
+
     # 1) 解析抓取源前缀/广告清洗（安全保底）
     if e_text:
         cleaned_e = quality.sanitize_explanation(e_text)
@@ -785,7 +1094,7 @@ def normalize_question(item: dict) -> tuple[dict, list[str]]:
             out["explanation"] = e_text
             actions.append("R24_expl_sanitized")
 
-    # 2) 全五模块对称分类检测 + 无关前缀剥离
+    # 2) 全五模块对称分类检测 + 无关材料前缀剥离（含 szt 问题：与 xt (材料 N)）
     if mod in VALID_MODULES and q_text and e_text:
         act, target_mod, target_sub = detect_canonical_module(mod, q_text, e_text, options=opts)
         if act == "reclassify" and target_mod and target_sub:
@@ -797,13 +1106,13 @@ def normalize_question(item: dict) -> tuple[dict, list[str]]:
                 out["tag3"] = None
             actions.append("R20_reclassified")
 
-        stripped = strip_spliced_material_prefix(q_text, e_text, mod, sub or "")
+        stripped = strip_spliced_material_prefix(q_text, e_text, mod, sub or "", options=opts)
         if stripped is not None and stripped != q_text:
             q_text = stripped
             out["question"] = q_text
             actions.append("R21_prefix_stripped")
 
-    # 3) 逻辑填空单空格补全横线
+    # 3) 逻辑填空空位补全横线（支持年份前缀、全角＿、多空格与单空格）
     if mod == "yanyu" and q_text:
         filled = normalize_logic_fill_blanks(mod, sub, q_text, opts)
         if filled != q_text:
@@ -851,7 +1160,9 @@ def inspect_question(item: dict, *, qimg_dir: str | None = None) -> dict[str, li
     ans = (item.get("answer") or "").strip().upper()
     opts = _parse_options_dict(item.get("options"))
     img = item.get("image")
+    extra_imgs = item.get("extra_imgs") or item.get("images")
     opt_imgs = item.get("option_imgs")
+    sub = (item.get("submodule") or "").strip()
 
     # R17 基础结构完整性
     if mod not in VALID_MODULES or not q_text or not ans:
@@ -877,21 +1188,25 @@ def inspect_question(item: dict, *, qimg_dir: str | None = None) -> dict[str, li
     # R15 缺统计图表/文字材料，或声明配图文件不存在
     if is_ziliao_missing_material(mod, q_text, img, e_text):
         hard.append("R15_missing_material")
-    if missing_image_files(img, opt_imgs, qimg_dir):
+    if missing_image_files(img, opt_imgs, qimg_dir, extra_imgs=extra_imgs):
         hard.append("R15_missing_image_file")
 
-    # R16 题干与解析错拼
+    # R25 微缩行内公式小图被误作题干主图导致挖空/挤掉统计图
+    if is_tiny_formula_stem_hole(mod, q_text, img, qimg_dir, extra_imgs=extra_imgs):
+        hard.append("R25_tiny_formula_stem_hole")
+
+    # R16 题干与解析错拼（跨模块 + 同模块三边失联/张冠李戴）
     if mod in VALID_MODULES and q_text and e_text:
         act, _, _ = detect_canonical_module(mod, q_text, e_text, options=opts)
-        if act == "disable_mismatch":
+        if act == "disable_mismatch" or is_same_module_splice_mismatch(mod, sub, q_text, opts, e_text, img):
             hard.append("R16_splice_mismatch")
 
-    # R18 解析残留 [图] 占位符（软标：新入库转待审，存量治理追踪）
+    # R18 解析残留 [图] 占位符（软标：新入库转待审，存量降权追踪）
     if "[图]" in e_text:
         soft.append("R18_expl_placeholder_tu")
 
-    # R19 单图资料题但解析引用图2/表2（软标：供视觉复核）
-    if is_multi_chart_suspect(mod, img, e_text):
+    # R19 单图资料题但解析引用图2/表2（已有 ≥2 张图时不触发；新入库转待审，存量隔离）
+    if is_multi_chart_suspect(mod, img, e_text, extra_imgs=extra_imgs):
         soft.append("R19_multi_chart_suspect")
 
     return {"hard_errors": hard, "soft_flags": soft}

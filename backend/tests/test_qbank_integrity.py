@@ -3,13 +3,22 @@ import os
 
 from app.services.qbank_integrity import (
     detect_canonical_module,
+    inspect_image_dimensions,
     inspect_question,
     is_missing_pct_in_stem,
+    is_multi_chart_suspect,
+    is_same_module_splice_mismatch,
+    is_tiny_formula_stem_hole,
     is_ziliao_missing_material,
     normalize_logic_fill_blanks,
     normalize_question,
+    normalized_dedupe_key,
+    parse_images_list,
     restore_logic_arrows_in_explanation,
+    strip_embedded_options_in_stem,
+    strip_prev_answer_leak,
     strip_spliced_material_prefix,
+    unescape_html_entities,
 )
 
 
@@ -268,4 +277,152 @@ def test_governance_scan_exposes_integrity_summary():
         "missing_fill_blanks",
     }
     assert all(isinstance(v, int) and v >= 0 for v in summary.values())
+
+
+def _fake_png(w: int, h: int) -> bytes:
+    import struct
+
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\x08\x06\x00\x00\x00"
+
+
+def test_r24_to_r30_root_cause_normalizers_and_gates(tmp_path):
+    # R27: HTML 实体解码、上题答案尾句剥离、题干末尾重复选项剥离
+    assert unescape_html_entities("甲&lt;乙&lt;丙") == "甲<乙<丙"
+    assert strip_prev_answer_leak("×2=120,因此，本题答案为 D。 1，-2，6，-24，（ ）。") == "1，-2，6，-24，（ ）。"
+    # 正常题干含“正确答案为D项的题目”不得误剥
+    normal_q = "若全部选C，得分将为1分。那么该项测验中正确答案为D项的题目有多少道？"
+    assert strip_prev_answer_leak(normal_q) == normal_q
+    assert (
+        strip_embedded_options_in_stem(
+            "盲动：一败涂地：重起炉灶 A、超速：风驰电掣：按部就班 B、跟风：鹦鹉学舌：真知灼见 C、熬夜：萎靡不振：养精蓄锐 D、传神：生动逼真：洛阳纸贵",
+            {
+                "A": "超速：风驰电掣：按部就班",
+                "B": "跟风：鹦鹉学舌：真知灼见",
+                "C": "熬夜：萎靡不振：养精蓄锐",
+                "D": "传神：生动逼真：洛阳纸贵",
+            },
+        )
+        == "盲动：一败涂地：重起炉灶"
+    )
+
+    # R24: xt `(材料 N)` 粘连剥离 & szt 单空格 `材料①... 问题：` 剥离
+    xt_glued = (
+        "(材料 1)12345市民服务热线是北京市政府设立的非紧急救助服务，前身是1987年设立的市长电话，通过接听市民来电为群众排忧解难。\n"
+        "绿色食品是我国对无污染、安全的、优质的、营养类食品的总称。下列标志属于我国绿色食品标志的是："
+    )
+    xt_expl = "本题考查生活常识。绿色食品标志由太阳、叶片和蓓蕾三部分组成，象征自然生态。"
+    assert strip_spliced_material_prefix(xt_glued, xt_expl, "changshi", "人文常识") == (
+        "绿色食品是我国对无污染、安全的、优质的、营养类食品的总称。下列标志属于我国绿色食品标志的是："
+    )
+    szt_glued = (
+        "材料①研究发现，古代北方游牧民族对黄金有着特殊的喜好，女真族建立政权后促进了织金锦的广泛应用并形成织金技术。"
+        " 问题：某部门有甲、乙两个科室，甲科室的老王今年52岁，乙科室的小刘今年28岁，互换科室后甲科室平均年龄降低了4岁，问甲科室几人？"
+    )
+    szt_expl = "将老王和小刘互换科室后，甲科室总年龄降低了52-28=24岁，平均年龄降低了4岁，可知甲科室有6人。"
+    assert strip_spliced_material_prefix(szt_glued, szt_expl, "shuliang", "年龄问题").startswith("某部门有甲、乙两个科室")
+
+    # R28: 带年份括号的逻辑填空 + 全角单下划线 ＿
+    q_yr = "（2012国考·通用卷）怀特海说：科学研究的概率是999个想法会没有任何结果。可见，好想法的产生不是 的。填入划线部分最恰当的一项是："
+    fixed_yr = normalize_logic_fill_blanks(
+        "yanyu", "逻辑填空", q_yr, {"A": "随心所欲", "B": "轻而易举", "C": "一蹴而就", "D": "信手拈来"}
+    )
+    assert "不是________的。" in fixed_yr
+    q_fw = "（2017国考）语言中的抽象化能力是处理高级数学问题的＿，但是不少人＿这种观点的可靠性。"
+    fixed_fw = normalize_logic_fill_blanks(
+        "yanyu", "逻辑填空", q_fw, {"A": "前提 相信", "B": "关键 否认", "C": "条件 赞同", "D": "起点 质疑"}
+    )
+    assert fixed_fw.count("________") == 2 and "＿" not in fixed_fw
+
+    # R25: 微缩公式图 ≤80x60 误当题干主图
+    tiny = tmp_path / "formula-tiny.png"
+    tiny.write_bytes(_fake_png(24, 18))
+    big = tmp_path / "chart-big.png"
+    big.write_bytes(_fake_png(620, 340))
+    assert inspect_image_dimensions(str(tiny)) == (24, 18)
+    assert is_tiny_formula_stem_hole("shuliang", "第年的维修费用为万元", "/qimg/formula-tiny.png", str(tmp_path)) is True
+    assert is_tiny_formula_stem_hole("ziliao", "2024年某市工业总产值统计表", "/qimg/chart-big.png", str(tmp_path)) is False
+
+    # 多图 extra_imgs 存在时，R19 多图疑缺不再触发
+    assert parse_images_list("/qimg/chart-big.png", ["/qimg/chart2.png"]) == ["/qimg/chart-big.png", "/qimg/chart2.png"]
+    assert is_multi_chart_suspect("ziliao", "/qimg/chart-big.png", "定位图2可知增速为12%") is True
+    assert is_multi_chart_suspect("ziliao", "/qimg/chart-big.png", "定位图2可知增速为12%", extra_imgs=["/qimg/chart2.png"]) is False
+
+    # R29: 同模块三边失联/张冠李戴错拼
+    assert (
+        is_same_module_splice_mismatch(
+            "panduan",
+            "逻辑判断",
+            "材料①为帮助人类解决更根本问题，科学家需要让人工智能重新理解更为深层的社会。众所周知，人工智能的崛起经历了七十余年潮起潮落，其适用场景仍有局限。",
+            {
+                "A": "约有10%的孕妇患有不同程度的妊娠期牙龈炎，但是她们的胎儿都很健康",
+                "B": "孕前口腔检查不如保持良好的口腔卫生行为对孕妇口腔的保护力度大",
+                "C": "只有口腔疼痛严重引起感染才易引起流产或早产",
+                "D": "因怀孕后的激素变化导致牙龈炎高发",
+            },
+            "第一步：找出论点和论据。论点：有必要在孕前做好充分的口腔检查。论据：孕妇在妊娠期很容易遇到口腔问题，严重者会导致胎儿畸形甚至流产早产。",
+        )
+        is True
+    )
+
+    # R30: 规范化近似去重键
+    k1 = normalized_dedupe_key("（2023国考·副省级）1. 甲乙两人从相距1000米的两地同时出发相向而行，甲速度每分钟60米，几分钟相遇？")
+    k2 = normalized_dedupe_key("甲乙两人从相距1000米的两地同时出发相向而行，甲速度每分钟60米，几分钟相遇?")
+    assert k1 and k1 == k2
+
+
+def test_xt_zhenti_parse_extracts_material_images_resets_material_and_keeps_html(tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "xt_zhenti_parse",
+        os.path.join(os.path.dirname(__file__), "..", "scripts", "xt_zhenti_parse.py"),
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    md = tmp_path / "sample.md"
+    md.write_text(
+        """---
+试卷: 2025年国考测试卷
+年份: 2025
+地区: 国考
+---
+## 材料 1
+2024年某省出口额同比变化如下表与图：
+<table><tr><th>年份</th><th>出口额</th></tr><tr><td>2024</td><td>100亿</td></tr></table>
+<img src="../90-图片/mat_chart1.png" />
+<img src="../90-图片/mat_chart2.png" />
+
+### 第 1 题 <sub>qid 1001 · 增长率</sub>
+2024年出口额比上年增长多少？
+- **A**. 10%
+- **B**. 20%
+- **C**. 30%
+- **D**. 40%
+**答案**: B
+查表可得增长20%。
+
+## 第 2 题 <sub>qid 1002 · 逻辑填空</sub>
+二氧化碳(CO<sub>2</sub>)面积达10m<sup>2</sup>，令人<u> </u>。
+- **A**. 惊叹
+- **B**. 困惑
+- **C**. 茫然
+- **D**. 欣喜
+**答案**: A
+解析正文。
+""",
+        encoding="utf-8",
+    )
+    _, qs = mod.parse_file(str(md))
+    assert len(qs) == 2
+    q1, q2 = qs[0], qs[1]
+    assert "| 年份 | 出口额 |" in q1["material"]
+    assert q1["images"] == ["90-图片/mat_chart1.png", "90-图片/mat_chart2.png"]
+    # 第 2 题为二级标题独立题，严禁粘连前面材料和材料图片！
+    assert q2["material"] == ""
+    assert q2["images"] == []
+    assert "CO₂" in q2["stem"]
+    assert "10m²" in q2["stem"]
+    assert "________" in q2["stem"]
+
 

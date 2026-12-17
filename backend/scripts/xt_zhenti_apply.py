@@ -224,9 +224,10 @@ def main():
             else:
                 stats["dup_active"] += 1
             return dup["id"]
-        image = None
-        if q["images"]:
-            fn = q["images"][0].split("/")[-1]
+        # 保留全部题干/材料配图（首张存 image，后续存 extra_imgs JSON 数组，杜绝丢弃图2/表2）
+        copied_imgs: list[str] = []
+        for raw_im in q.get("images") or []:
+            fn = raw_im.split("/")[-1]
             src_img = os.path.join(args.xt_img, fn) if args.xt_img else ""
             dst = os.path.join(args.qimg, fn) if args.qimg else ""
             if dst and os.path.exists(src_img):
@@ -234,10 +235,15 @@ def main():
                     import shutil
                     shutil.copyfile(src_img, dst)
                     imgs_copied += 1
-                image = f"/qimg/{fn}"
+                copied_imgs.append(f"/qimg/{fn}")
+            elif dst and os.path.exists(dst):
+                copied_imgs.append(f"/qimg/{fn}")
             else:
                 imgs_missing += 1
                 missing_img_files.add(fn)
+        image = copied_imgs[0] if copied_imgs else None
+        extra_imgs_list = copied_imgs[1:] if len(copied_imgs) > 1 else []
+        extra_imgs_json = json.dumps(extra_imgs_list, ensure_ascii=False) if extra_imgs_list else None
         mat_hash = hashlib.md5(norm_text(q["material"]).encode()).hexdigest() if q["material"] else None
         cand = {
             "module": q["mod"],
@@ -247,6 +253,7 @@ def main():
             "answer": q["answer"],
             "explanation": q["explanation"],
             "image": image,
+            "extra_imgs": extra_imgs_list,
             "source": paper_title,
         }
         cand, norm_actions = qbank_integrity.normalize_question(cand)
@@ -268,20 +275,24 @@ def main():
                 return dup2["id"]
         norm_mod = cand["module"]
         norm_sub = cand.get("submodule")
-        disabled_val = 2 if "R18_expl_placeholder_tu" in insp["soft_flags"] else 0
+        disabled_val = (
+            2
+            if any(f in insp["soft_flags"] for f in ("R18_expl_placeholder_tu", "R19_multi_chart_suspect"))
+            else 0
+        )
         if disabled_val == 2:
-            stats["quarantined_r18"] += 1
+            stats["quarantined_soft"] += 1
         cur = conn.execute(
             """INSERT INTO questions
                (module, question_type, question, options, answer, explanation, source,
                 submodule, is_real, exam_year, exam_region, disabled, import_batch,
-                image, material_hash, tag3, quality_score, has_hs)
-               VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,NULL,NULL,0)""",
+                image, extra_imgs, material_hash, tag3, quality_score, has_hs)
+               VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,NULL,NULL,0)""",
             (norm_mod, f"{MODCN[norm_mod]}-{norm_sub or MODCN[norm_mod]}",
              norm_stem, json.dumps(cand["options"], ensure_ascii=False), cand["answer"],
              cand["explanation"], paper_title, norm_sub,
              int(year) if str(year).isdigit() else None, region, disabled_val,
-             batch, image, mat_hash),
+             batch, image, extra_imgs_json, mat_hash),
         )
         qid_new = cur.lastrowid
         db._enrich_new_question(conn, qid_new, batch)
