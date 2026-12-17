@@ -1,5 +1,5 @@
 <template>
-  <kg-sheet :model-value="modelValue" title="自定义快捷键" @update:model-value="$emit('update:modelValue', $event)">
+  <kg-sheet class="kg-shortcut-sheet" :model-value="modelValue" title="自定义快捷键" @update:model-value="$emit('update:modelValue', $event)">
     <text class="ks-sec">快捷预设</text>
     <view class="ks-presets">
       <view

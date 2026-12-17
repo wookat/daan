@@ -872,10 +872,10 @@ export default {
   },
   onShow() {
     this.askSeenTick++;
-    this.shortcutMap = loadShortcuts();
     this.backLabel = backLabel(getCurrentPages());
     this._navTitle = '';
     this.syncNavTitle();
+    this.shortcutMap = loadShortcuts();
     // #ifdef H5
     if (!this._pkHandler && typeof window !== 'undefined') {
       this._pkHandler = (e) => this.onPKeydown(e);

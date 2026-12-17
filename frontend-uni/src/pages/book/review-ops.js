@@ -308,7 +308,15 @@ export const reviewOps = {
 
     nextReview() {
       if (this.rIdx + 1 < this.rItems.length) {
-        this.gotoReview(this.rIdx + 1, 'next');
+        const nextItem = this.rItems[this.rIdx + 1];
+        if (nextItem && nextItem._answered) {
+          this.gotoReview(this.rIdx + 1, 'next');
+        } else {
+          this.navDir = 'next';
+          this.rIdx++;
+          this.resetQ();
+          this.saveReviewSnap();
+        }
       } else {
         this.celebrateN = this.rItems.filter((q) => !q._extra && !q._requeued).length;
         this.dueLeft = reviewDueLeft(this.dueTotal, this.celebrateN);
