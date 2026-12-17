@@ -9,6 +9,7 @@ import sqlite3
 import time
 
 import app.db as db
+from app.services import qbank_integrity
 from app.services import quality
 from app.services import taxonomy
 from app.tagging import classify_question
@@ -85,12 +86,20 @@ def _seed_questions_file(path: str | None) -> int:
                 q = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            stem = q.get("question")
-            if not stem:
+            raw_stem = q.get("question")
+            if not raw_stem:
                 continue
-            h = hashlib.sha1(stem.encode("utf-8")).hexdigest()
+            h = hashlib.sha1(raw_stem.encode("utf-8")).hexdigest()
             if h in known:
                 continue
+            q, _ = qbank_integrity.normalize_question(q)
+            insp = qbank_integrity.inspect_question(q)
+            if any(
+                e in ("R14_missing_pct", "R15_missing_material", "R16_splice_mismatch", "R17_answer_conflict")
+                for e in insp["hard_errors"]
+            ):
+                continue
+            stem = q.get("question") or raw_stem
             cur = conn.execute(
                 "INSERT OR IGNORE INTO questions (module, question_type, question, options, answer, explanation, source, submodule, is_real, exam_year, exam_region, import_batch, image, image_credit, correct_ratio, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
@@ -263,11 +272,12 @@ def _enrich_new_question(conn, qid: int, batch: str | None = None):
         )
 
 
-def import_questions(items: list[dict], batch: str | None = None) -> dict:
+def import_questions(items: list[dict], batch: str | None = None, *, qimg_dir: str | None = None) -> dict:
     conn = db.get_conn()
     inserted = 0
     skipped = 0
-    for q in items:
+    for raw_q in items:
+        q, _ = qbank_integrity.normalize_question(raw_q)
         opts = q.get("options") or {}
         if q.get("is_real") and (not q.get("source") or q.get("source") == "original"):
             q["is_real"] = False
@@ -281,6 +291,11 @@ def import_questions(items: list[dict], batch: str | None = None) -> dict:
         ):
             skipped += 1
             continue
+        insp = qbank_integrity.inspect_question({**q, "answer": answer}, qimg_dir=qimg_dir)
+        if insp["hard_errors"]:
+            skipped += 1
+            continue
+        disabled_val = 2 if (batch or "R18_expl_placeholder_tu" in insp["soft_flags"]) else 0
         cur = conn.execute(
             "INSERT OR IGNORE INTO questions (module, question_type, question, options, answer, explanation, source, submodule, is_real, exam_year, exam_region, disabled, import_batch, image, image_credit, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
@@ -295,7 +310,7 @@ def import_questions(items: list[dict], batch: str | None = None) -> dict:
                 1 if q.get("is_real") else 0,
                 q.get("exam_year"),
                 q.get("exam_region"),
-                2 if batch else 0,
+                disabled_val,
                 batch,
                 q.get("image"),
                 q.get("image_credit"),

@@ -10,6 +10,7 @@
 import logging
 
 from app import db
+from app.services import qbank_integrity
 from app.services import quality
 
 log = logging.getLogger(__name__)
@@ -122,16 +123,23 @@ def _gate_hs(items: list[dict]) -> tuple[list[dict], dict]:
     return kept, _receipt(rejected, flagged)
 
 
-def _gate_questions(items: list[dict]) -> tuple[list[dict], dict]:
+def _gate_questions(items: list[dict], *, qimg_dir: str | None = None) -> tuple[list[dict], dict]:
     rejected: list[dict] = []
     flags: dict = {}
     kept: list[tuple] = []
-    for idx, q in enumerate(items):
-        key = q.get("id") if q.get("id") is not None else idx
+    for idx, raw_q in enumerate(items):
+        key = raw_q.get("id") if raw_q.get("id") is not None else idx
+        q, _norm_actions = qbank_integrity.normalize_question(raw_q)
         text = " ".join(str(q.get(k) or "") for k in ("explanation", "hs_explanation"))
         if quality.hs_answer_reference(text):
             rejected.append({"id": key, "rule": "R8"})
             continue
+        insp = qbank_integrity.inspect_question(q, qimg_dir=qimg_dir)
+        if insp["hard_errors"]:
+            rejected.append({"id": key, "rule": insp["hard_errors"][0]})
+            continue
+        for sf in insp["soft_flags"]:
+            _flag(flags, key, sf)
         if quality.hollow_exclusion(text):
             _flag(flags, key, "R9")
         if quality.arith_suspect(text):
@@ -191,6 +199,6 @@ def gate_hs(items: list[dict]) -> tuple[list[dict], dict]:
     return _fail_closed(_gate_hs, items)
 
 
-def gate_questions(items: list[dict]) -> tuple[list[dict], dict]:
-    """questions/import 批次门禁。返回 (放行 items, receipt)；batch_rejected 时放行为空。"""
-    return _fail_closed(_gate_questions, items)
+def gate_questions(items: list[dict], *, qimg_dir: str | None = None) -> tuple[list[dict], dict]:
+    """questions/import 批次门禁（R8–R19）。返回 (规范化且放行 items, receipt)；batch_rejected 时放行为空。"""
+    return _fail_closed(lambda xs: _gate_questions(xs, qimg_dir=qimg_dir), items)

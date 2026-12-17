@@ -204,3 +204,61 @@ def test_inspect_question_does_not_false_positive_on_valid_or_w13_fixtures():
     assert restore_logic_arrows_in_explanation(math_expl) == math_expl
     assert strip_spliced_material_prefix("短题干", "解析", "panduan", "逻辑判断") is None
     assert os.path.basename("x") == "x"
+
+
+def test_content_gate_and_import_questions_enforce_structural_rules(client, monkeypatch):
+    from app import db
+    from app.api import deps
+    from app.services import content_gate
+
+    monkeypatch.setattr(deps, "IMPORT_TOKEN", "tok-integrity")
+    bad_pct = {
+        "module": "ziliao",
+        "submodule": "增长率",
+        "question": "2018年，某省GDP为10000亿元，同比增长；问增速？",
+        "options": {"A": "1%", "B": "2%", "C": "3%", "D": "4%"},
+        "answer": "A",
+        "explanation": "解析。",
+        "source": "2024真题",
+    }
+    good_with_tu = {
+        "module": "ziliao",
+        "submodule": "比重",
+        "question": "2022年某市总产值26200万元，同比下降3.28%；其中加工产值5423万元，同比下降12.48%。问2022年占比变化？",
+        "options": {"A": "上升1.4个百分点", "B": "上升2.2个百分点", "C": "下降1.4个百分点", "D": "下降2.2个百分点"},
+        "answer": "D",
+        "explanation": "根据两期比重公式[图]，下降2.2个百分点。故正确答案为D。",
+        "source": "2024真题",
+    }
+    accepted, receipt = content_gate.gate_questions([bad_pct, good_with_tu])
+    assert len(accepted) == 1
+    assert receipt["rejected"] == [{"id": 0, "rule": "R14_missing_pct"}]
+    assert any(f["id"] == 1 and "R18_expl_placeholder_tu" in f["rules"] for f in receipt["flagged"])
+
+    # 直接调用 db.import_questions 也同样拦截 R14，并将 R18 隔离至 disabled=2 待审
+    res = db.import_questions([bad_pct, good_with_tu])
+    assert res["inserted"] == 1 and res["skipped"] == 1
+    conn = db.get_conn()
+    row = conn.execute("SELECT disabled FROM questions WHERE question=?", (good_with_tu["question"],)).fetchone()
+    assert row is not None and row["disabled"] == 2
+    conn.execute("DELETE FROM questions WHERE question=?", (good_with_tu["question"],))
+    conn.commit()
+    conn.close()
+
+
+def test_governance_scan_exposes_integrity_summary():
+    from app import db
+
+    out = db._governance_scan_uncached()
+    assert "integrity_summary" in out
+    summary = out["integrity_summary"]
+    assert set(summary) == {
+        "expl_placeholder_tu",
+        "multi_chart_suspect",
+        "missing_pct",
+        "missing_material",
+        "cross_module_mismatch",
+        "missing_fill_blanks",
+    }
+    assert all(isinstance(v, int) and v >= 0 for v in summary.values())
+

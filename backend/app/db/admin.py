@@ -3,6 +3,7 @@ import json
 import time
 
 import app.db as db
+from app.services import qbank_integrity
 from app.services import quality
 
 __all__ = ["_admin_dashboard_uncached", "_admin_stats_uncached", "_ensure_reports", "_governance_scan_uncached", "add_question_report", "add_report", "admin_batch_decide", "admin_batch_sample", "admin_batches", "admin_batches_v3", "admin_create_announcement", "admin_dashboard", "admin_dashboard_state", "admin_delete_cache", "admin_flagged_cache", "admin_handle_report", "admin_list_announcements", "admin_list_reports", "admin_open_report_count", "admin_resolve_report", "admin_search_questions", "admin_set_announcement", "admin_shenlun_overview", "admin_shizheng", "admin_stats", "admin_stats_state", "admin_update_question", "admin_user_detail", "admin_users", "batch_answer_dist", "dup_cluster_detail", "dup_cluster_list", "dup_cluster_resolve", "dup_cluster_stats", "governance_scan", "governance_scan_state", "rescore_question"]
@@ -620,12 +621,24 @@ def _governance_scan_uncached() -> dict:
     q = conn.execute
     broken: list[dict] = []
     dist_all: dict = {}
+    integrity_summary = {
+        "expl_placeholder_tu": 0,
+        "multi_chart_suspect": 0,
+        "missing_pct": 0,
+        "missing_material": 0,
+        "cross_module_mismatch": 0,
+        "missing_fill_blanks": 0,
+    }
     for r in q(
-        "SELECT id, module, question, options, answer FROM questions "
+        "SELECT id, module, submodule, question, options, answer, explanation, image FROM questions "
         "WHERE (disabled IS NULL OR disabled!=1) LIMIT 200000"
     ):
         problems = []
+        mod = r["module"] or ""
+        sub = r["submodule"] or ""
         text = (r["question"] or "").strip()
+        expl = (r["explanation"] or "").strip()
+        img = r["image"]
         try:
             opts = json.loads(r["options"] or "{}")
         except ValueError:
@@ -647,6 +660,20 @@ def _governance_scan_uncached() -> dict:
             problems.append("缺答案")
         elif ans:
             dist_all[ans] = dist_all.get(ans, 0) + 1
+        if "[图]" in expl:
+            integrity_summary["expl_placeholder_tu"] += 1
+        if qbank_integrity.is_multi_chart_suspect(mod, img, expl):
+            integrity_summary["multi_chart_suspect"] += 1
+        if mod in ("ziliao", "shuliang") and qbank_integrity.is_missing_pct_in_stem(text):
+            integrity_summary["missing_pct"] += 1
+        if qbank_integrity.is_ziliao_missing_material(mod, text, img, expl):
+            integrity_summary["missing_material"] += 1
+        if mod in qbank_integrity.VALID_MODULES and text and expl:
+            act, _, _ = qbank_integrity.detect_canonical_module(mod, text, expl, options=opts)
+            if act in ("reclassify", "disable_mismatch"):
+                integrity_summary["cross_module_mismatch"] += 1
+        if mod == "yanyu" and opts and qbank_integrity.normalize_logic_fill_blanks(mod, sub, text, opts) != text:
+            integrity_summary["missing_fill_blanks"] += 1
         if problems and len(broken) < 100:
             broken.append({"id": r["id"], "module": r["module"],
                            "question": text[:80], "problems": problems})
@@ -677,6 +704,7 @@ def _governance_scan_uncached() -> dict:
         "clones": clones,
         "answer_dist": {"overall": dist_all, "batches": batch_dists},
         "missing_explanation": missing_expl,
+        "integrity_summary": integrity_summary,
         "generated_at": time.time(),
     }
 

@@ -29,6 +29,7 @@ from collections import Counter, defaultdict
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app import db
+from app.services import qbank_integrity
 
 MOD_DIR_ORDER = ["changshi", "yanyu", "shuliang", "panduan", "ziliao"]
 # repo 目录前缀即考试模块顺序；政治理论/常识同归 changshi，故排序键用解析时的目录顺序写入
@@ -238,19 +239,53 @@ def main():
                 imgs_missing += 1
                 missing_img_files.add(fn)
         mat_hash = hashlib.md5(norm_text(q["material"]).encode()).hexdigest() if q["material"] else None
+        cand = {
+            "module": q["mod"],
+            "submodule": q["subtype"] or None,
+            "question": stem,
+            "options": options,
+            "answer": q["answer"],
+            "explanation": q["explanation"],
+            "image": image,
+            "source": paper_title,
+        }
+        cand, norm_actions = qbank_integrity.normalize_question(cand)
+        if norm_actions:
+            stats["normalized"] += 1
+        insp = qbank_integrity.inspect_question(cand, qimg_dir=args.qimg or None)
+        if insp["hard_errors"]:
+            stats[f"gate_reject_{insp['hard_errors'][0]}"] += 1
+            return None
+        # 规范化后题干可能变化，再核一次 UNIQUE 避免冲突
+        norm_stem = cand["question"]
+        if norm_stem != stem:
+            dup2 = conn.execute("SELECT id, disabled FROM questions WHERE question=?", (norm_stem,)).fetchone()
+            if dup2:
+                if dup2["disabled"] not in (None, 0):
+                    stats["skip_disabled"] += 1
+                    return None
+                stats["dup_active"] += 1
+                return dup2["id"]
+        norm_mod = cand["module"]
+        norm_sub = cand.get("submodule")
+        disabled_val = 2 if "R18_expl_placeholder_tu" in insp["soft_flags"] else 0
+        if disabled_val == 2:
+            stats["quarantined_r18"] += 1
         cur = conn.execute(
             """INSERT INTO questions
                (module, question_type, question, options, answer, explanation, source,
                 submodule, is_real, exam_year, exam_region, disabled, import_batch,
                 image, material_hash, tag3, quality_score, has_hs)
-               VALUES (?,?,?,?,?,?,?,?,1,?,?,0,?,?,?,NULL,NULL,0)""",
-            (q["mod"], f"{MODCN[q['mod']]}-{q['subtype'] or MODCN[q['mod']]}",
-             stem, json.dumps(options, ensure_ascii=False), q["answer"],
-             q["explanation"], paper_title, q["subtype"] or None,
-             int(year) if str(year).isdigit() else None, region,
+               VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,NULL,NULL,0)""",
+            (norm_mod, f"{MODCN[norm_mod]}-{norm_sub or MODCN[norm_mod]}",
+             norm_stem, json.dumps(cand["options"], ensure_ascii=False), cand["answer"],
+             cand["explanation"], paper_title, norm_sub,
+             int(year) if str(year).isdigit() else None, region, disabled_val,
              batch, image, mat_hash),
         )
-        return cur.lastrowid
+        qid_new = cur.lastrowid
+        db._enrich_new_question(conn, qid_new, batch)
+        return qid_new
 
     for title, n, key, pid, how, qs in plan:
         year = key[0]
