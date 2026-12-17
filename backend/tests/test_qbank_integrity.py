@@ -15,6 +15,7 @@ from app.services.qbank_integrity import (
     normalized_dedupe_key,
     parse_images_list,
     restore_logic_arrows_in_explanation,
+    strict_answer_conflict,
     strip_embedded_options_in_stem,
     strip_prev_answer_leak,
     strip_spliced_material_prefix,
@@ -368,6 +369,105 @@ def test_r24_to_r30_root_cause_normalizers_and_gates(tmp_path):
     k1 = normalized_dedupe_key("（2023国考·副省级）1. 甲乙两人从相距1000米的两地同时出发相向而行，甲速度每分钟60米，几分钟相遇？")
     k2 = normalized_dedupe_key("甲乙两人从相距1000米的两地同时出发相向而行，甲速度每分钟60米，几分钟相遇?")
     assert k1 and k1 == k2
+
+
+def test_precision_guards_prevent_false_positives_on_prod_edge_cases(tmp_path):
+    # 1) 选非题的“故 D 选项正确”、双解法争议题、hs_explanation 警示句不得触发 strict_answer_conflict
+    assert (
+        strict_answer_conflict({
+            "answer": "A",
+            "explanation": "A项错误。B项表述正确，故 B 选项正确。C项表述正确，故 C 选项正确。D项表述正确，故 D 选项正确。",
+            "hs_explanation": "不能据此选 C。",
+        })
+        is None
+    )
+    assert (
+        strict_answer_conflict({
+            "answer": "B",
+            "explanation": "故正确答案为B。解析二：按笔画数选C。故正确答案为C。因此粉笔倾向于答案给B。",
+        })
+        is None
+    )
+    assert (
+        strict_answer_conflict({
+            "answer": "C",
+            "explanation": "代入数值计算可得 CF=200。因此，选择D选项。",
+        })
+        == "D"
+    )
+
+    # 2) 常识短导语（九坛八庙/荀子）与定义判断（锚定效应）不得触发 is_same_module_splice_mismatch
+    assert (
+        is_same_module_splice_mismatch(
+            "changshi",
+            "历史人文",
+            "《首都功能核心区控制性详细规划（街区层面）（2018-2035）》提出，要全面强化老城空间的整体性，加强九坛八庙保护。关于九坛八庙，下列说法中错误的是：",
+            {"A": "天坛是明清两代皇帝祭天的地方", "B": "日坛在秋分祭祀太阳神", "C": "地坛位于北京安定门外", "D": "月坛建于明嘉靖年间"},
+            "第一步，本题考查人文建筑并选错误项。第二步，明清时代的皇帝每年春分时都会率领文武百官在日坛祭祀太阳神，而非秋分。因此，选择 B 选项。拓展A 项：天坛是明清两代皇帝祭天和祈祷五谷丰收的地方。",
+        )
+        is False
+    )
+    assert (
+        is_same_module_splice_mismatch(
+            "panduan",
+            "定义判断",
+            "锚定效应是指人们在对某事物做出判断时，容易受最先获得的信息（锚）影响，即使该信息与判断对象并无必然联系，后续判断也会向其靠拢的现象。根据上述定义，下列最能体现锚定效应的是：",
+            {"A": "商场把原价标高再打折让顾客觉得划算", "B": "理性比价买菜", "C": "按需购买日用品", "D": "查阅权威评测再下单"},
+            "A中虚高原价作为锚影响了顾客对折后价的判断，符合定义。B、C、D均为基于信息的理性决策。",
+        )
+        is False
+    )
+
+    # 3) normalized_dedupe_key：不同选项或不同图形推理配图绝不撞键
+    kt1 = normalized_dedupe_key(
+        "（2017年国考）第76题从所给的四个选项中，选择最合适的一个填入问号处，使之呈现一定的规律性：",
+        {"A": "见图A", "B": "见图B", "C": "见图C", "D": "见图D"},
+        image="/qimg/tuxing_gk2017fs_76.png",
+        submodule="图形推理",
+    )
+    kt2 = normalized_dedupe_key(
+        "（2019年国考）第76题从所给的四个选项中，选择最合适的一个填入问号处，使之呈现一定的规律性：",
+        {"A": "见图A", "B": "见图B", "C": "见图C", "D": "见图D"},
+        image="/qimg/tuxing_gk2019sj_76.png",
+        submodule="图形推理",
+    )
+    assert kt1 != kt2
+    kd1 = normalized_dedupe_key(
+        "破窗效应是指环境中的不良现象如果被放任存在，会诱使人们仿效甚至变本加厉的现象。根据上述定义，下列最能体现破窗效应的是：",
+        {"A": "选项甲一", "B": "选项乙一", "C": "选项丙一", "D": "选项丁一"},
+    )
+    kd2 = normalized_dedupe_key(
+        "破窗效应是指环境中的不良现象如果被放任存在，会诱使人们仿效甚至变本加厉的现象。根据上述定义，下列最能体现破窗效应的是：",
+        {"A": "选项甲二", "B": "选项乙二", "C": "选项丙二", "D": "选项丁二"},
+    )
+    assert kd1 != kd2
+
+    # 4) 解析依赖资料/表格时，strip_spliced_material_prefix 不得剥离真实材料
+    assert (
+        strip_spliced_material_prefix(
+            "(材料 1)请阅读以下资料，回答第46至50题。资料1：2017年中国对美国主要进出口商品统计表，涵盖带壳花生与乳制品。\n2017年中国对带壳花生、乳制品和货车征收的关税分别比美国相应的关税低多少？",
+            "定位资料4可得，中国对带壳花生的关税比美国低，故正确答案为D。",
+            "yanyu",
+            "语句表达",
+        )
+        is None
+    )
+
+    # 5) 双解法上题答案泄漏：有真题干则剥干净，若仅剩“方法二：...”则不产出残缺解析题干
+    dual_ok = (
+        "解析一：得 x=9.6%，因此，本题答案为 A 选项。"
+        "解析二：解得 x=9.6，因此，本题答案为 A 选项。 甲乙丙丁四人做手工纸盒，已知甲乙丙三人平均每人做了28个，问丁做了几个？"
+    )
+    assert strip_prev_answer_leak(dual_ok).startswith("甲乙丙丁四人做手工纸盒")
+    dual_dump = "所以至少买298瓶，因此，本题答案为 B 选项。方法二：代入排除法，题干问最少，将 A 代入得345<347。"
+    assert strip_prev_answer_leak(dual_dump) == dual_dump
+
+    # 6) 微缩图在完整常识/言语题上不误判挖空，仅在真缺数或挤掉图示时拦截
+    tiny = tmp_path / "tiny.png"
+    tiny.write_bytes(_fake_png(30, 19))
+    assert is_tiny_formula_stem_hole("changshi", "唯物辩证法认为，“发展”的实质是（ ）。", "/qimg/tiny.png", str(tmp_path)) is False
+    assert is_tiny_formula_stem_hole("changshi", "如图所示，电源电压保持不变，先闭合开关，下列分析错误的是（ ）。", "/qimg/tiny.png", str(tmp_path)) is True
+    assert is_tiny_formula_stem_hole("shuliang", "5个足球队进行单循环比赛，第一名全胜，问第二名比第四名多几分？", "/qimg/tiny.png", str(tmp_path), require_hole_signal=True) is False
 
 
 def test_xt_zhenti_parse_extracts_material_images_resets_material_and_keeps_html(tmp_path):

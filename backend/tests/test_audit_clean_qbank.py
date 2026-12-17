@@ -255,3 +255,96 @@ def test_run_cleanup_dry_run_and_apply_with_backup(tmp_path):
     assert conn.execute("SELECT status FROM question_reports WHERE question_id=1").fetchone()[0] == "fixed"
     assert conn.execute("SELECT COUNT(*) FROM qbank_fix_backup_20261218").fetchone()[0] == 3
     conn.close()
+
+
+def test_run_cleanup_preserves_distinct_questions_and_recovers_glued_tiny_img(tmp_path):
+    import json
+    import struct
+
+    def _png(w: int, h: int) -> bytes:
+        return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", w, h) + b"\x08\x06\x00\x00\x00"
+
+    qimg = tmp_path / "qimg"
+    qimg.mkdir()
+    (qimg / "tiny.png").write_bytes(_png(30, 19))
+    (qimg / "formula119.png").write_bytes(_png(119, 48))
+    (qimg / "chart600.png").write_bytes(_png(600, 300))
+    (qimg / "tx1.png").write_bytes(_png(500, 200))
+    (qimg / "tx2.png").write_bytes(_png(500, 200))
+
+    db_file = tmp_path / "edge.db"
+    conn = sqlite3.connect(db_file)
+    conn.execute(
+        """CREATE TABLE questions (
+            id INTEGER PRIMARY KEY, module TEXT, submodule TEXT, question TEXT UNIQUE,
+            options TEXT, answer TEXT, explanation TEXT, hs_explanation TEXT,
+            image TEXT, disabled INTEGER DEFAULT 0, import_batch TEXT, tag3 TEXT,
+            material_hash TEXT, option_imgs TEXT, extra_imgs TEXT, is_real INTEGER DEFAULT 0
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE question_reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, created_at REAL, question_id INTEGER,
+            uid TEXT, reason TEXT, detail TEXT, status TEXT DEFAULT 'open',
+            note TEXT, handled_at REAL
+        )"""
+    )
+    # 1: 已存在通用短题干（不同选项）
+    conn.execute(
+        "INSERT INTO questions VALUES (1,'changshi','历史人文','下列说法正确的是（ ）。',?,'A','本题考查文学常识，《京华烟云》作者是林语堂。',NULL,NULL,0,'szt',NULL,NULL,NULL,NULL,0)",
+        (json.dumps({"A": "《京华烟云》作者是林语堂", "B": "选项二", "C": "选项三", "D": "选项四"}, ensure_ascii=False),),
+    )
+    # 2: 带粘连无关材料 + 遗留微缩图的完整科技题，剥离后撞 #1 的通用短题干但选项不同 → 应消歧保留且清空 tiny.png！
+    glued_cs = (
+        "金属历来都是通过采矿、冶金制取的，可是80年代初期，科学家发现在聚乙炔中加入强氧化剂或还原剂后，它的导电性能大大提高，被称为人造金属。\n"
+        "问题：下列说法正确的是（ ）。"
+    )
+    conn.execute(
+        "INSERT INTO questions VALUES (2,'changshi','科技',?,?,'B','本题考查化学常识。二氧化碳溶于水生成碳酸呈酸性，故B项正确。',NULL,'/qimg/tiny.png',0,'szt',NULL,NULL,NULL,NULL,0)",
+        (glued_cs, json.dumps({"A": "铁矿石含碳高", "B": "二氧化碳溶于水呈酸性", "C": "水银是银", "D": "干冰是冰"}, ensure_ascii=False)),
+    )
+    # 3 & 4: 两道不同图形推理题（同题干模板不同配图）绝不得被 Pass 2 误并！
+    tx_opts = json.dumps({"A": "见图A", "B": "见图B", "C": "见图C", "D": "见图D"}, ensure_ascii=False)
+    conn.execute(
+        "INSERT INTO questions VALUES (3,'panduan','图形推理','（2017年国考）第76题从所给的四个选项中，选择最合适的一个填入问号处，使之呈现一定的规律性：',?,'A','图形规律一',NULL,'/qimg/tx1.png',0,NULL,NULL,NULL,NULL,NULL,1)",
+        (tx_opts,),
+    )
+    conn.execute(
+        "INSERT INTO questions VALUES (4,'panduan','图形推理','（2019年国考）第76题从所给的四个选项中，选择最合适的一个填入问号处，使之呈现一定的规律性：',?,'B','图形规律二',NULL,'/qimg/tx2.png',0,NULL,NULL,NULL,NULL,NULL,1)",
+        (tx_opts,),
+    )
+    # 5 & 6: 同 material_hash 资料题：119x48 公式图不得回填；7 & 8: 600x300 完整图表正常回填
+    z_opts = json.dumps({"A": "10%", "B": "20%", "C": "30%", "D": "40%"}, ensure_ascii=False)
+    conn.execute(
+        "INSERT INTO questions VALUES (5,'ziliao','比重','2022年1-10月全国规模以上食品工业增加值占全国工业增加值比重为6.2%，同比增长5.1%。问题一：2022年1-10月比重是多少？',?,'A','定位文字材料第一段可得2022年1-10月食品工业增加值比重为6.2%。',NULL,'/qimg/formula119.png',0,'szt',NULL,'mh_bad',NULL,NULL,0)",
+        (z_opts,),
+    )
+    conn.execute(
+        "INSERT INTO questions VALUES (6,'ziliao','比重','2022年1-10月全国规模以上食品工业增加值占全国工业增加值比重为6.2%，同比增长5.1%。问题二：2022年1-10月增速是多少？',?,'B','定位文字材料第一段可得2022年1-10月食品工业增加值同比增长5.1%。',NULL,NULL,0,'szt',NULL,'mh_bad',NULL,NULL,0)",
+        (z_opts,),
+    )
+    conn.execute(
+        "INSERT INTO questions VALUES (7,'ziliao','增长','2023年10月全国共销售彩票473.41亿元，同比增长59.3%，其中福利彩票154.88亿元，体育彩票318.53亿元。问题一：2023年10月销售彩票同比增速约多少？',?,'A','定位统计图与文字材料可得2023年10月全国彩票销售额473.41亿元，增长59.3%。',NULL,'/qimg/chart600.png',0,'szt',NULL,'mh_ok',NULL,NULL,0)",
+        (z_opts,),
+    )
+    conn.execute(
+        "INSERT INTO questions VALUES (8,'ziliao','增长','2023年10月全国共销售彩票473.41亿元，同比增长59.3%，其中福利彩票154.88亿元，体育彩票318.53亿元。问题二：2023年10月福利彩票销售额约为多少亿元？',?,'B','定位统计图与文字材料可得2023年10月福利彩票销售额154.88亿元。',NULL,NULL,0,'szt',NULL,'mh_ok',NULL,NULL,0)",
+        (z_opts,),
+    )
+    conn.commit()
+    conn.close()
+
+    rep = run_cleanup(str(db_file), qimg_dir=str(qimg), apply=True)
+    assert rep["disabled_tiny_formula_stem_hole"] == 0
+    assert rep["disabled_near_duplicate"] == 0
+    assert rep["fixed_glued_material_stripped"] == 1
+    assert rep["fixed_ziliao_sibling_image"] == 1
+
+    conn = sqlite3.connect(db_file)
+    r2 = conn.execute("SELECT disabled, question, image FROM questions WHERE id=2").fetchone()
+    assert r2[0] == 0 and r2[1] == "（科技）下列说法正确的是（ ）。" and r2[2] is None
+    assert conn.execute("SELECT disabled FROM questions WHERE id=3").fetchone()[0] == 0
+    assert conn.execute("SELECT disabled FROM questions WHERE id=4").fetchone()[0] == 0
+    assert conn.execute("SELECT image FROM questions WHERE id=6").fetchone()[0] is None
+    assert conn.execute("SELECT image FROM questions WHERE id=8").fetchone()[0] == "/qimg/chart600.png"
+    conn.close()

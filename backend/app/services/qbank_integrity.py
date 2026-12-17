@@ -290,22 +290,24 @@ def missing_image_files(
 
 
 _HOLLOW_FORMULA_HOLE_RE = re.compile(
-    r"(?:读数为|分别为|温度|超过|控制在|高于|低于|大于|小于|等于|第|为|比[^，。；\n]{1,10}(?:快|慢|多|少|高|低))\s*(?:[，。；、和与~～]|的|万元|元|以上|以下|以内|以外|年|岁|倍)"
+    r"(?:如图所示|如下图所示|见下图|见下表|下图中|如右图|如左图|菱形表示|如图[，,]|左侧|右侧|立体图形|展开图|长方体|正方体|三视图)"
+    r"|(?:比率|概率|几率|增长率|出生率|死亡率|自然增长率|比重|比例|读数|温度|浓度|密度|电压|电流|电阻|增速|利润率|通过率|次品率|优品率|仰角|俯角|效率|速度|产量|收入|面积|体积|半径|直径|恩格尔系数)(?:分别)?(?:为|是|达|高于|低于|超过|不足|增加|减少|上升|下降|提高|降低)\s*[，。；、）)和与]"
+    r"|(?:增长|下降|减少|增加|上升|提高|降低)了\s*[，。；、]"
+    r"|(?:高于|低于|超过|不足|仅为|约有|比[^，。；\n]{1,10}(?:快|慢|多|少|高|低|长|短))\s*[，。；、]"
+    r"|(?:^|[，、。\s])的(?:被调查者|化学品|学生|人|受访者|同学|职工|员工|果篮|货量|进货量|路程|画笔|小球|苹果)"
+    r"|(?:总量的|剩余[^，。；\n]{0,6}的|总进货量的|甲处室的|外语成绩的|小明年龄的|乙堆的|甲堆的|画笔占|在[A-Z]{2}的处|分别为和|塑料有都)\s*[，。；、后高消]?"
     r"|有\d+人[，,]有\d+人"
     r"|(?:③|④)纬线"
-    r"|[\u4e00-\u9fff][ \u3000]{2,}[\u4e00-\u9fff]"
-    r"|\(\s*\)|（\s*）"
+    r"|，[，。]|（\s*，\s*）|传输了次|问的最小值|从点同时出发"
 )
 
 
-def is_tiny_formula_stem_hole(
-    module: str | None,
-    question: str | None,
+def is_tiny_image(
     image: str | None,
     qimg_dir: str | None,
     extra_imgs: Any = None,
 ) -> bool:
-    """R25：检测行内公式小图（≤80×60px）被误存为题干主图导致题干数值挖空/挤占统计图。"""
+    """判断题目唯一主图是否为 ≤80×60px 的微缩行内公式/符号小图。"""
     if not qimg_dir:
         return False
     imgs = parse_images_list(image, extra_imgs)
@@ -316,14 +318,27 @@ def is_tiny_formula_stem_hole(
     if not dims:
         return False
     w, h = dims
-    if not (0 < w <= 80 and 0 < h <= 60):
+    return 0 < w <= 80 and 0 < h <= 60
+
+
+def is_tiny_formula_stem_hole(
+    module: str | None,
+    question: str | None,
+    image: str | None,
+    qimg_dir: str | None,
+    extra_imgs: Any = None,
+    *,
+    require_hole_signal: bool = False,
+) -> bool:
+    """R25：检测行内公式小图（≤80×60px）被误存为题干主图导致题干数值挖空/挤占统计图。"""
+    if not is_tiny_image(image, qimg_dir, extra_imgs=extra_imgs):
         return False
     mod = (module or "").strip()
     q = (question or "").strip()
-    # 资料分析/数量关系唯一主图是 ≤80×60 的微缩公式图，几乎必为行内公式被剥离或挤掉统计图
-    if mod in ("ziliao", "shuliang"):
+    # 资料分析/数量关系唯一主图是 ≤80×60 的微缩公式图，默认视为挖空/挤图；
+    # 若调用方刚剥离过粘连材料（require_hole_signal=True），则需确认剥离后题干本身仍存在挖空信号
+    if mod in ("ziliao", "shuliang") and not require_hole_signal:
         return True
-    # 常识/判断/言语仅在题干明确存在挖空痕迹时拦截，避免误杀无关装饰符号
     return bool(_HOLLOW_FORMULA_HOLE_RE.search(q))
 
 
@@ -333,8 +348,9 @@ def is_tiny_formula_stem_hole(
 
 _HTML_ENTITY_RE = re.compile(r"&(?:lt|gt|amp|quot|nbsp|#\d+|#x[0-9a-fA-F]+);")
 _PREV_ANS_LEAK_HEAD_RE = re.compile(
-    r"^[^\n]{0,110}?(?:因此[，,]?\s*(?:本题)?(?:正确)?答案为\s*[A-D](?:\s*选项)?|故(?:本题)?选\s*[A-D](?:\s*选项)?|本题(?:正确)?答案为\s*[A-D](?:\s*选项)?)\s*[。\.，,、；;：:\s]+"
+    r"^[^\n]{0,160}?(?:因此[，,]?\s*(?:本题)?(?:正确)?答案为\s*[A-D](?:\s*选项)?|故(?:本题)?选\s*[A-D](?:\s*选项)?|所以(?:本题)?(?:正确)?答案为\s*[A-D](?:\s*选项)?|本题(?:正确)?答案为\s*[A-D](?:\s*选项)?)\s*[。\.，,、；;：:\s]+"
 )
+_EXPLANATION_HEAD_RE = re.compile(r"^(?:【?(?:解法|方法|解析|思路)[一二三四五1-5]】?[：:\s]*|拓展[：:\s])")
 _EMBEDDED_OPTS_TAIL_RE = re.compile(
     r"\s+A[.、．]\s*(.+?)\s+B[.、．]\s*(.+?)\s+C[.、．]\s*(.+?)\s+D[.、．]\s*(.+?)\s*$"
 )
@@ -342,6 +358,37 @@ _DEDUPE_LEAD_NOISE_RE = re.compile(
     r"^(?:[（(](?:19|20)\d{2}[^）)]{0,28}[）)]\s*|\(材料\s*\d+\)\s*|（材料\s*\d+）\s*|材料\s*[①②③④⑤1-9]?\s*|\d+[.、．]\s*)+"
 )
 _DEDUPE_NON_WORD_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9]+")
+_TRIVIAL_OPT_RE = re.compile(r"^(?:见?图?[A-D]|[A-D]|[①②③④⑤⑥，,、]+)$")
+_FIGURE_STEM_RE = re.compile(r"(?:下图|如图|左图|右图|见图|上面图形|六个图形|立体图形|图形|左边|右边|左侧|右侧|折叠而成|展开图|俯视图|左视图|主视图|正视图)")
+
+_STRICT_FINAL_ANS_RE = re.compile(
+    r"(?:故(?:本题)?正确答案为|因此[，,]?\s*(?:本题)?选择|故(?:本题)?选|所以(?:本题)?选择|因此[，,]?\s*本题答案为|本题(?:正确)?答案为)\s*[：:]?\s*[（(]?\s*([A-Da-d])\s*[）)]?(?:\s*(?:项|选项))?(?![A-Za-z])"
+)
+_DISPUTED_EXPL_RE = re.compile(
+    r"(?:解析二|思路二|方法二|解法二|争议题|粉笔倾向|粉笔建议|两种规律|二种解法|存在歧义|在[^\n，。]{1,8}卷中此题|按此思路答案|本题不严谨|若理解为)"
+)
+
+
+def strict_answer_conflict(row: dict) -> str | None:
+    """高置信度标准答案冲突检测（专用于自动隔离，零误杀选非题与争议题）。
+
+    仅检查原始 explanation（不看 hs_explanation 中的反例/提醒句），
+    仅认明确终局结论句（`故正确答案为 X` / `因此，选择 X 选项` 等，不把选非题的 `故 D 项正确` 当终局答案），
+    且排除双解法/争议真题备注。
+    """
+    ans = (row.get("answer") or "").strip().upper()
+    if len(ans) != 1 or ans not in "ABCD":
+        return None
+    expl = (row.get("explanation") or "").strip()
+    if not expl or _DISPUTED_EXPL_RE.search(expl):
+        return None
+    matches = [m.group(1).upper() for m in _STRICT_FINAL_ANS_RE.finditer(expl)]
+    if not matches:
+        return None
+    # 若解析中已经给出过与标准答案一致的终局结论，则不误判
+    if ans in matches:
+        return None
+    return matches[-1]
 
 
 def unescape_html_entities(text: str | None) -> str:
@@ -353,61 +400,89 @@ def unescape_html_entities(text: str | None) -> str:
 
 
 def strip_prev_answer_leak(question: str | None) -> str:
-    """剥离上一题解析尾句泄漏到本题开头的残留（如 `×2=120,因此，本题答案为 D。 1，-2，6，-24`）。"""
-    q = (question or "").strip()
+    """剥离上一题解析尾句泄漏到本题开头的残留（支持连续多解法尾句，如 `解析一...因此，本题答案为A。解析二...因此，本题答案为A。 <真实题干>`）。"""
+    orig = question or ""
+    q = orig.strip()
     if not q:
-        return q
-    m = _PREV_ANS_LEAK_HEAD_RE.match(q)
-    if not m:
-        return q
-    rest = q[m.end() :].strip()
-    # 防误伤正常题干（如“正确答案为D项的题目有多少道”），剩余部分须像一道完整新题且不以“的/是/有”开头
-    if len(rest) < 10 or rest[0] in "的是有中为":
-        return q
-    # 若后半段本身还把下一题答案解析也拼进来了，则交由结构门禁拦截而不是半残剥离
-    if "答 案 ：" in rest or "【 解 析 】" in rest:
-        return q
-    return rest
+        return orig
+    cur = q
+    stripped_any = False
+    for _ in range(3):
+        m = _PREV_ANS_LEAK_HEAD_RE.match(cur)
+        if not m:
+            break
+        nxt = cur[m.end() :].strip()
+        if not nxt:
+            break
+        cur = nxt
+        stripped_any = True
+    if not stripped_any:
+        return orig
+    # 防误伤正常题干（如“正确答案为D项的题目有多少道”），且剥离后不得仍是残缺解析块（解法二/方法二）
+    if len(cur) < 10 or cur[0] in "的是有中为":
+        return orig
+    if _EXPLANATION_HEAD_RE.match(cur) or _PREV_ANS_LEAK_HEAD_RE.search(cur[:200]):
+        return orig
+    if "答 案 ：" in cur or "【 解 析 】" in cur:
+        return orig
+    return cur
 
 
 def strip_embedded_options_in_stem(question: str | None, options: Any) -> str:
     """当题干末尾把与 options 完全重复的 `A、... B、... C、... D、...` 拼进题干时安全剥离。"""
-    q = (question or "").strip()
+    orig = question or ""
+    q = orig.strip()
     if not q:
-        return q
+        return orig
     opts = _parse_options_dict(options)
     if not all(k in opts for k in ("A", "B", "C", "D")):
-        return q
+        return orig
     m = _EMBEDDED_OPTS_TAIL_RE.search(q)
     if not m:
-        return q
+        return orig
     head = q[: m.start()].strip()
     if len(head) < 4:
-        return q
+        return orig
     matched = 0
     for idx, k in enumerate(("A", "B", "C", "D"), start=1):
         a = _DEDUPE_NON_WORD_RE.sub("", m.group(idx))
         b = _DEDUPE_NON_WORD_RE.sub("", opts[k])
         if a and b and (a == b or a in b or b in a):
             matched += 1
-    return head if matched >= 3 else q
+    return head if matched >= 3 else orig
 
 
-def normalized_dedupe_key(question: str | None, options: Any = None) -> str:
-    """R30：全库统一的近似重复题规范化指纹（忽略年份标签、题号前缀、标点空白）。"""
+def normalized_dedupe_key(
+    question: str | None,
+    options: Any = None,
+    *,
+    image: str | None = None,
+    option_imgs: Any = None,
+    submodule: str | None = None,
+) -> str:
+    """R30：全库统一的近似重复题规范化指纹（始终纳入选项指纹，绝不误并不同配图/不同选项题目）。"""
     q = _DEDUPE_LEAD_NOISE_RE.sub("", (question or "").strip())
     q_norm = _DEDUPE_NON_WORD_RE.sub("", q).lower()
     if len(q_norm) < 15:
         return ""
-    # 短题干（<35字，如类比推理/常识短问）附加排序选项指纹，避免不同题撞键
-    if len(q_norm) < 35 and options:
-        opts = _parse_options_dict(options)
-        if opts:
-            opt_sig = "|".join(
-                sorted(_DEDUPE_NON_WORD_RE.sub("", v).lower() for v in opts.values() if v)
-            )
-            return f"{q_norm}##{opt_sig}"
-    return q_norm
+
+    opts = _parse_options_dict(options)
+    opt_vals = [str(v).strip() for v in opts.values() if str(v).strip()]
+    opt_sig = "|".join(sorted(_DEDUPE_NON_WORD_RE.sub("", v).lower() for v in opt_vals))
+
+    has_img = bool((image and str(image).strip()) or option_imgs)
+    if has_img:
+        is_trivial_opts = (
+            not opt_vals
+            or all(_TRIVIAL_OPT_RE.match(v) or len(v) <= 2 for v in opt_vals)
+            or (submodule or "").strip() == "图形推理"
+        )
+        # 图形推理 / 依赖图示的题目：仅当题干、选项、图片路径全部一致时才视为重复，绝不跨图误并
+        if is_trivial_opts or _FIGURE_STEM_RE.search(q):
+            img_sig = f"{str(image or '').strip()}::{str(option_imgs or '').strip()}"
+            return f"{q_norm}##{opt_sig}##IMG:{img_sig}"
+
+    return f"{q_norm}##{opt_sig}" if opt_sig else q_norm
 
 
 # ---------------------------------------------------------------------------
@@ -622,6 +697,7 @@ _KAODIAN_MAP: dict[str, tuple[str, str]] = {
     "几何特性": ("shuliang", "几何问题"),
     "浓度问题": ("shuliang", "浓度问题"),
     "溶液问题": ("shuliang", "浓度问题"),
+    "两溶液混合": ("shuliang", "浓度问题"),
     "年龄问题": ("shuliang", "年龄问题"),
     "星期日期": ("shuliang", "周期与日期"),
     "周期问题": ("shuliang", "周期与日期"),
@@ -755,6 +831,7 @@ _PROBLEM_SPLIT_RE = re.compile(r"(?:\n|\s{1,})问题[：:]\s*")
 _XT_GLUED_MAT_RE = re.compile(r"^\(材料\s*\d+\)([\s\S]+?)\n([^\n]{12,})$")
 _SZT_GLUED_LEAD_RE = re.compile(r"^(?:材料[①一1]|资料[①一1])")
 _BACKREF_TO_MATERIAL_RE = re.compile(r"(?:上述材料|根据材料|材料中|根据上文|上文|该文|这段文字|上述文字|文中|文章|短文|第[一二三四五1-5]段)")
+_EXPL_USES_MATERIAL_RE = re.compile(r"(?:定位(?:文字|表格|图形)?(?:材料|资料|图\s*\d|表\s*\d)|根据(?:文字|表格|图形)?(?:材料|资料)|由(?:材料|资料|表格)可知)")
 
 
 def _extract_bigrams(text: str) -> set[str]:
@@ -825,6 +902,8 @@ def strip_spliced_material_prefix(
     """
     if target_mod == "ziliao" or not question or not explanation:
         return None
+    if _EXPL_USES_MATERIAL_RE.search(explanation):
+        return None
     q = str(question).strip()
 
     candidates: list[tuple[str, str]] = []
@@ -883,7 +962,8 @@ def strip_spliced_material_prefix(
     return None
 
 
-_SPLICE_SKIP_SUBS = frozenset({"图形推理", "数字推理", "语句表达", "语句排序", "逻辑填空", "标题填入"})
+_SPLICE_SKIP_SUBS = frozenset({"图形推理", "数字推理", "语句表达", "语句排序", "逻辑填空", "标题填入", "定义判断"})
+_ACTOR_SINGLE_CHARS = tuple("甲乙丙丁戊己庚辛")
 
 
 def is_same_module_splice_mismatch(
@@ -894,9 +974,10 @@ def is_same_module_splice_mismatch(
     explanation: str | None,
     image: str | None = None,
 ) -> bool:
-    """R29：跨/同模块题干与解析完全错拼（如 #6545512 AI文章+孕妇牙龈炎、#160628 脱贫攻坚+GNSS租金）。"""
+    """R29：跨/同模块题干与解析完全错拼（高置信零误杀版本，如 #6545512、#298056、#6593650、#6604882）。"""
     if image:
         return False
+    mod = (module or "").strip()
     sub = (submodule or "").strip()
     if sub in _SPLICE_SKIP_SUBS:
         return False
@@ -915,11 +996,30 @@ def is_same_module_splice_mismatch(
     ov_qe = len(qt & et)
     ov_qo = len(qt & ot)
     ov_oe = len(ot & et)
-    # 情况 1：题干、选项 与 解析 三边完全失联（如 #160628 脱贫攻坚题配 GNSS 租金解析）
-    if ov_qe == 0 and ov_oe == 0 and len(ot) >= 4:
+
+    q_nums = set(_NUM_TOKEN_RE.findall(q))
+    e_nums = set(_NUM_TOKEN_RE.findall(e_body))
+    meaningful_nums = (q_nums & e_nums) - {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
+    shared_actors = sum(1 for ch in _ACTOR_SINGLE_CHARS if ch in q and ch in e_body)
+
+    # 情况 1：题干、选项 与 解析 三边完全失联（且非短解析、非公式[图]解析、无数字/甲乙丙丁共用）
+    if (
+        ov_qe == 0
+        and ov_oe == 0
+        and len(ot) >= 4
+        and len(e_body) >= 65
+        and "[图]" not in e_body
+        and not meaningful_nums
+        and shared_actors < 2
+        and (ov_qo <= 1 or "设总工程量" in e_body or "第一步：判断题干词语间逻辑关系" in e_body)
+    ):
         return True
-    # 情况 2：较长题干（>=60字）与选项、解析几乎零重合，但选项与解析高度重合（题干张冠李戴，如 #6545512）
-    if len(q) >= 60 and ov_qe <= 1 and ov_qo <= 1 and ov_oe >= 4:
+
+    # 情况 2：较长题干/材料前缀与选项、解析几乎零重合，但选项与解析高度重合（题干张冠李戴）
+    # 排除常识短导语题（len<130 的“关于九坛八庙，下列说法错误的是”类正常结构）
+    is_mat_lead = q.startswith(("(材料", "（材料", "材料"))
+    min_len = 60 if is_mat_lead else (140 if mod == "changshi" else 110)
+    if len(q) >= min_len and ov_qe <= (1 if len(q) >= 150 or is_mat_lead else 0) and ov_qo <= 1 and ov_oe >= 4 and not meaningful_nums:
         return True
     return False
 
@@ -1177,8 +1277,8 @@ def inspect_question(item: dict, *, qimg_dir: str | None = None) -> dict[str, li
             if not letters or any(ch not in opts for ch in letters):
                 hard.append("R17_structural_broken")
 
-    # R17 解析结论与标准答案冲突（单选题）
-    if quality.answer_letter_conflict(item):
+    # R17 解析结论与标准答案冲突（单选题高置信规则）
+    if strict_answer_conflict(item):
         hard.append("R17_answer_conflict")
 
     # R14 题干丢失关键百分数/增长率
