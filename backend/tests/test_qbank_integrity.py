@@ -469,6 +469,47 @@ def test_precision_guards_prevent_false_positives_on_prod_edge_cases(tmp_path):
     assert is_tiny_formula_stem_hole("changshi", "如图所示，电源电压保持不变，先闭合开关，下列分析错误的是（ ）。", "/qimg/tiny.png", str(tmp_path)) is True
     assert is_tiny_formula_stem_hole("shuliang", "5个足球队进行单循环比赛，第一名全胜，问第二名比第四名多几分？", "/qimg/tiny.png", str(tmp_path), require_hole_signal=True) is False
 
+    # 7) 细长公式条（宽>80 高<=55）：资料缺表/几何挤图/公式多空必拦截，单化学式/宽图推/文字资料公式保留
+    strip_chem = tmp_path / "ext-strip.png"
+    strip_chem.write_bytes(_fake_png(220, 32))
+    strip_ziliao = tmp_path / "ext-zformula.png"
+    strip_ziliao.write_bytes(_fake_png(102, 48))
+    strip_math_f = tmp_path / "formula-wide.png"
+    strip_math_f.write_bytes(_fake_png(142, 18))
+    wide_diag = tmp_path / "ext-tuxing600.png"
+    wide_diag.write_bytes(_fake_png(600, 60))
+
+    # 几何“如图所示”但主图仅为 220x32 公式条 → 拦截挤图
+    assert is_tiny_formula_stem_hole("shuliang", "如图所示，梯形ABCD中AB平行CD，求面积。", "/qimg/ext-strip.png", str(tmp_path)) is True
+    # 单化学方程式（未引用“如图”）→ 保留可解
+    assert is_tiny_formula_stem_hole("changshi", "水煤气变换反应（）是重要反应，该反应为放热反应，下列说法正确的是：", "/qimg/ext-strip.png", str(tmp_path)) is False
+    # 宽条图推 600x60 → 保留
+    assert is_tiny_formula_stem_hole("panduan", "下列5个图形中，与其他4个规律不同的是：", "/qimg/ext-tuxing600.png", str(tmp_path)) is False
+    # 数量 formula-*.png 142x18 → 拦截
+    assert is_tiny_formula_stem_hole("shuliang", "某次会议每分钟退出人数满足，（）", "/qimg/formula-wide.png", str(tmp_path)) is True
+    # 资料缺表但仅挂 102x48 离结比公式条 → 细长条不算统计表，识别为缺材料
+    assert (
+        is_ziliao_missing_material(
+            "ziliao",
+            "材料 问题：2023年1季度，全国婚姻登记离结比（离结比）较上年同期约：",
+            "/qimg/ext-zformula.png",
+            "定位统计表可得：2023年1季度...",
+            qimg_dir=str(tmp_path),
+        )
+        == "ziliao_missing_table_or_chart"
+    )
+    # 纯文字资料 + 定义公式条（题干自带完整文字数据且解析定位文字材料）→ 保留
+    assert (
+        is_ziliao_missing_material(
+            "ziliao",
+            "2023年，我国企业发明专利产业化平均收益金额为829.6万元/件，较上年增长3.8%。其中，内资企业为811.4万元/件，民营企业为850万元/件。问2022年收益金额？",
+            "/qimg/ext-zformula.png",
+            "定位文字材料第一段可得：2023年收益金额为829.6万元/件，增长3.8%。",
+            qimg_dir=str(tmp_path),
+        )
+        is None
+    )
+
 
 def test_xt_zhenti_parse_extracts_material_images_resets_material_and_keeps_html(tmp_path):
     import importlib.util

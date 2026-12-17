@@ -62,6 +62,7 @@ from app.services.qbank_integrity import (  # noqa: E402
     is_missing_pct_in_stem,
     is_multi_chart_suspect,
     is_same_module_splice_mismatch,
+    is_thin_formula_strip,
     is_tiny_formula_stem_hole,
     is_tiny_image,
     is_ziliao_missing_material,
@@ -489,6 +490,14 @@ def run_cleanup(
     telemetry_r18_tu = 0
     telemetry_r19_multi_chart = 0
 
+    # 统计跨多模块重复串挂的细长小条（如同一张 95×20 碎片被误挂到数量+判断+言语），用于安全清空
+    thin_img_modules: dict[str, set[str]] = defaultdict(set)
+    if qimg_dir:
+        for r in rows:
+            im = (r.get("image") or "").strip()
+            if im.startswith("/qimg/") and is_thin_formula_strip(im, qimg_dir, max_width=200, max_height=30):
+                thin_img_modules[im].add(r["module"] or "")
+
     # ------------------------------------------------------------------
     # Pass 1: 全五模块逐题根因规则扫描
     # ------------------------------------------------------------------
@@ -538,8 +547,8 @@ def run_cleanup(
             )
             continue
 
-        # 1.3) R15：资料分析/数量缺图缺材料 + 声明配图文件缺失
-        miss_reason = is_ziliao_missing_material(mod, q_text, img, e_text)
+        # 1.3) R15：资料分析/数量缺图缺材料 + 声明配图文件缺失（细长公式条不算统计图表）
+        miss_reason = is_ziliao_missing_material(mod, q_text, img, e_text, qimg_dir=qimg_dir, extra_imgs=extra_imgs)
         if miss_reason or missing_image_files(img, opt_imgs, qimg_dir, extra_imgs=extra_imgs):
             plan[qid] = {
                 "bucket": "disabled_missing_material",
@@ -724,7 +733,7 @@ def run_cleanup(
                 eff_q = q_noopt
                 fix_tags.append("embedded_opts")
 
-            # R25：微缩行内公式小图（≤80×60px）检查（放在粘连材料剥离之后，精准区分“真挖空/挤图”与“附带冗余小图”）
+            # R25：微缩行内公式小图（≤80×60px）与细长公式条（高 ≤55px、宽 <360px）检查
             if is_tiny_image(eff_img, qimg_dir, extra_imgs=extra_imgs):
                 if sub == "图形推理" or is_tiny_formula_stem_hole(
                     mod,
@@ -748,9 +757,33 @@ def run_cleanup(
                 eff_img = None
                 updates["image"] = None
                 fix_tags.append("tiny_bogus_img")
+            elif is_thin_formula_strip(eff_img, qimg_dir, extra_imgs=extra_imgs):
+                if is_tiny_formula_stem_hole(mod, eff_q, eff_img, qimg_dir, extra_imgs=extra_imgs):
+                    plan[qid] = {
+                        "bucket": "disabled_tiny_formula_stem_hole",
+                        "updates": {"disabled": 2},
+                        "report_status": "fixed",
+                        "report_note": "题干细长公式条挤占配图或存在多处公式挖空导致无法作答，已隔离待修复",
+                    }
+                    buckets["disabled_tiny_formula_stem_hole"].append(
+                        {"id": qid, "module": mod, "batch": r["import_batch"], "img": eff_img, "q": eff_q[:90]}
+                    )
+                    continue
+                is_cross_mod_stray = len(thin_img_modules.get((eff_img or "").strip(), set())) >= 2
+                is_yanyu_stray = (
+                    mod == "yanyu"
+                    and is_thin_formula_strip(eff_img, qimg_dir, extra_imgs=extra_imgs, max_width=150, max_height=28)
+                    and "公式" not in eff_q
+                    and "反应" not in eff_q
+                )
+                if is_cross_mod_stray or is_yanyu_stray:
+                    eff_img = None
+                    updates["image"] = None
+                    fix_tags.append("tiny_bogus_img")
 
-            # R29：剥离/清图后检查是否仍是同模块三边失联/张冠李戴错拼（如 #6545512 / #298056 / #6593650 / #6604882）
-            if is_same_module_splice_mismatch(mod, sub, eff_q, opts, eff_e, eff_img):
+            # R29：剥离/清图后检查是否仍是同模块三边失联/张冠李戴错拼（细长公式条不屏蔽错拼检测）
+            splice_img = None if is_thin_formula_strip(eff_img, qimg_dir, extra_imgs=extra_imgs, max_width=260, max_height=55) else eff_img
+            if is_same_module_splice_mismatch(mod, sub, eff_q, opts, eff_e, splice_img):
                 plan[qid] = {
                     "bucket": "disabled_same_module_splice",
                     "updates": {"disabled": 2},

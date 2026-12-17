@@ -128,9 +128,17 @@ def is_ziliao_missing_material(
     question: str | None,
     image: str | None,
     explanation: str | None,
+    *,
+    qimg_dir: str | None = None,
+    extra_imgs: Any = None,
 ) -> str | None:
-    """检测资料分析（及错分进数量的资料题）是否缺失必需图表或文字材料。"""
-    has_img = bool(image and str(image).strip())
+    """检测资料分析（及错分进数量的资料题）是否缺失必需图表或文字材料。
+
+    当提供 qimg_dir 且唯一配图只是高度 ≤55px 的行内公式细长条时，绝不将其误认为统计图表。
+    """
+    has_img = bool(parse_images_list(image, extra_imgs))
+    if has_img and qimg_dir and is_thin_formula_strip(image, qimg_dir, extra_imgs=extra_imgs):
+        has_img = False
     if has_img:
         return None
     q = (question or "").strip()
@@ -302,6 +310,36 @@ _HOLLOW_FORMULA_HOLE_RE = re.compile(
 )
 
 
+_DISPLACED_FIG_REF_RE = re.compile(
+    r"(?:如图所示|如下图所示|如图[，,]|下图所示|下图为|见下图|见下表|下图中|如右图|如左图|左侧|右侧)"
+)
+_MULTI_FORMULA_HOLE_RE = re.compile(
+    r"(?:分别(?:增长|下降|为|是)[，。；、和]|与之间|比上月增长和|同比分别增长和|方程式为[，。].*方程式为|反应式为[，。].*反应式为|，[，。]|（\s*，\s*）|；[，。])"
+)
+
+
+def is_thin_formula_strip(
+    image: str | None,
+    qimg_dir: str | None,
+    extra_imgs: Any = None,
+    *,
+    max_width: int = 400,
+    max_height: int = 55,
+) -> bool:
+    """判断唯一主图是否为细长行内公式条（高度 ≤55px 且宽 <400px，非完整统计图表或宽条图推）。"""
+    if not qimg_dir:
+        return False
+    imgs = parse_images_list(image, extra_imgs)
+    if len(imgs) != 1 or not imgs[0].startswith("/qimg/"):
+        return False
+    fn = imgs[0].split("/qimg/", 1)[1].lstrip("/")
+    dims = inspect_image_dimensions(os.path.join(qimg_dir, fn))
+    if not dims:
+        return False
+    w, h = dims
+    return 0 < w < max_width and 0 < h <= max_height
+
+
 def is_tiny_image(
     image: str | None,
     qimg_dir: str | None,
@@ -330,16 +368,35 @@ def is_tiny_formula_stem_hole(
     *,
     require_hole_signal: bool = False,
 ) -> bool:
-    """R25：检测行内公式小图（≤80×60px）被误存为题干主图导致题干数值挖空/挤占统计图。"""
-    if not is_tiny_image(image, qimg_dir, extra_imgs=extra_imgs):
+    """R25：检测行内公式小图（≤80×60px 或宽条公式挤图/多空挖空）误存为题干主图。"""
+    if not qimg_dir:
         return False
+    imgs = parse_images_list(image, extra_imgs)
+    if len(imgs) != 1 or not imgs[0].startswith("/qimg/"):
+        return False
+    fn = imgs[0].split("/qimg/", 1)[1].lstrip("/")
+    dims = inspect_image_dimensions(os.path.join(qimg_dir, fn))
+    if not dims:
+        return False
+    w, h = dims
     mod = (module or "").strip()
     q = (question or "").strip()
-    # 资料分析/数量关系唯一主图是 ≤80×60 的微缩公式图，默认视为挖空/挤图；
-    # 若调用方刚剥离过粘连材料（require_hole_signal=True），则需确认剥离后题干本身仍存在挖空信号
-    if mod in ("ziliao", "shuliang") and not require_hole_signal:
-        return True
-    return bool(_HOLLOW_FORMULA_HOLE_RE.search(q))
+
+    # 1) 微缩公式图（≤80×60px）
+    if 0 < w <= 80 and 0 < h <= 60:
+        if mod in ("ziliao", "shuliang") and not require_hole_signal:
+            return True
+        return bool(_HOLLOW_FORMULA_HOLE_RE.search(q))
+
+    # 2) 细长公式条（高 ≤55px 且宽 <360px）：保留单公式定义/单化学方程式，仅拦截挤掉配图、数量/资料 formula-*.png 及多空挖空
+    if 0 < w < 360 and 0 < h <= 55:
+        if _DISPLACED_FIG_REF_RE.search(q):
+            return True
+        if fn.startswith("formula-") and mod in ("shuliang", "ziliao"):
+            return True
+        if _MULTI_FORMULA_HOLE_RE.search(q):
+            return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -1286,7 +1343,7 @@ def inspect_question(item: dict, *, qimg_dir: str | None = None) -> dict[str, li
         hard.append("R14_missing_pct")
 
     # R15 缺统计图表/文字材料，或声明配图文件不存在
-    if is_ziliao_missing_material(mod, q_text, img, e_text):
+    if is_ziliao_missing_material(mod, q_text, img, e_text, qimg_dir=qimg_dir, extra_imgs=extra_imgs):
         hard.append("R15_missing_material")
     if missing_image_files(img, opt_imgs, qimg_dir, extra_imgs=extra_imgs):
         hard.append("R15_missing_image_file")
