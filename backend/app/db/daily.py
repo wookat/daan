@@ -147,6 +147,7 @@ def daily_set_questions(day: str) -> list[dict]:
         d = dict(r)
         d["options"] = json.loads(d.get("options") or "{}")
         d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+        db.attach_question_images(d)
         by_id[d["id"]] = d
     return [by_id[i] for i in ids if i in by_id]
 

@@ -473,7 +473,8 @@ def api_search_question(qid: int):
     d = hit[0]
     return {**_q_brief(d), "question": d.get("question"), "options": d.get("options"),
             "answer": d.get("answer"), "explanation": d.get("explanation"), "tag3": d.get("tag3"),
-            "image": d.get("image"), "option_imgs": d.get("option_imgs"),
+            "image": d.get("image"), "images": d.get("images") or ([d["image"]] if d.get("image") else []),
+            "option_imgs": d.get("option_imgs"),
             "material_hash": d.get("material_hash")}
 
 

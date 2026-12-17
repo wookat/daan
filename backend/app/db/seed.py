@@ -295,9 +295,19 @@ def import_questions(items: list[dict], batch: str | None = None, *, qimg_dir: s
         if insp["hard_errors"]:
             skipped += 1
             continue
-        disabled_val = 2 if (batch or "R18_expl_placeholder_tu" in insp["soft_flags"]) else 0
+        imgs = qbank_integrity.parse_images_list(q.get("image"), q.get("extra_imgs") or q.get("images"))
+        primary_img = imgs[0] if imgs else None
+        extra_imgs_json = json.dumps(imgs[1:], ensure_ascii=False) if len(imgs) > 1 else None
+        disabled_val = (
+            2
+            if (
+                batch
+                or any(f in insp["soft_flags"] for f in ("R18_expl_placeholder_tu", "R19_multi_chart_suspect"))
+            )
+            else 0
+        )
         cur = conn.execute(
-            "INSERT OR IGNORE INTO questions (module, question_type, question, options, answer, explanation, source, submodule, is_real, exam_year, exam_region, disabled, import_batch, image, image_credit, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR IGNORE INTO questions (module, question_type, question, options, answer, explanation, source, submodule, is_real, exam_year, exam_region, disabled, import_batch, image, extra_imgs, image_credit, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 q.get("module"),
                 q.get("question_type"),
@@ -312,7 +322,8 @@ def import_questions(items: list[dict], batch: str | None = None, *, qimg_dir: s
                 q.get("exam_region"),
                 disabled_val,
                 batch,
-                q.get("image"),
+                primary_img,
+                extra_imgs_json,
                 q.get("image_credit"),
                 time.time(),
             ),

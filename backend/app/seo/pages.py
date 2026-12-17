@@ -910,7 +910,7 @@ def _render_question(qid: int, version: float | None = None) -> str:
     conn = db.get_conn()
     r = conn.execute(
         "SELECT id, module, submodule, tag3, question, options, option_imgs, answer, explanation, hs_explanation, "
-        "is_real, exam_year, exam_region, image, image_credit, material_hash, source, updated_at "
+        "is_real, exam_year, exam_region, image, extra_imgs, image_credit, material_hash, source, updated_at "
         "FROM questions WHERE id=? AND disabled=0",
         (qid,),
     ).fetchone()
@@ -943,11 +943,20 @@ def _render_question(qid: int, version: float | None = None) -> str:
         opt_imgs = json.loads(r["option_imgs"] or "{}")
     except ValueError:
         opt_imgs = {}
+    from app.services.qbank_integrity import parse_images_list
+
     img_html = ""
-    if r["image"]:
-        img_src = r["image"] if r["image"].startswith("http") else _url(r["image"])
+    all_imgs = parse_images_list(r["image"], r["extra_imgs"])
+    if all_imgs:
         img_alt = _e(qtext[:40]) or "题目配图"
-        img_html = f'<img src="{_e(img_src)}" alt="{img_alt}" style="max-width:100%;border-radius:8px" loading="lazy">'
+        img_tags = []
+        for idx, im in enumerate(all_imgs):
+            img_src = im if im.startswith("http") else _url(im)
+            alt_i = img_alt if len(all_imgs) == 1 else f"{img_alt}（图{idx + 1}）"
+            img_tags.append(
+                f'<img src="{_e(img_src)}" alt="{alt_i}" style="max-width:100%;border-radius:8px;background:#fff;padding:4px;display:block;margin:8px 0" loading="lazy">'
+            )
+        img_html = "".join(img_tags)
         if r["image_credit"]:
             credit = _e(r["image_credit"])
             img_html += f'<p class="meta">图源：{credit}</p>'

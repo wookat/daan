@@ -101,6 +101,7 @@ def _sanitized_questions(qids: list[int]) -> list[dict]:
             "options": q.get("options") or {},
             "option_imgs": q.get("option_imgs") or {},
             "image": q.get("image"),
+            "images": q.get("images") or ([q["image"]] if q.get("image") else []),
         })
     return out
 

@@ -80,6 +80,7 @@ def mistakes_redo(limit: int = 10, qtype: str | None = None, module: str | None 
                 d = dict(byid)
                 d["options"] = json.loads(d.get("options") or "{}")
                 d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+                db.attach_question_images(d)
                 d["difficulty"] = difficulty.band(d.get("correct_ratio"), d.get("attempt_count"))
                 d["difficulty_label"] = difficulty.label(d["difficulty"])
                 d["mistake_id"] = r["id"]
@@ -138,6 +139,7 @@ def mistakes_redo(limit: int = 10, qtype: str | None = None, module: str | None 
         d = dict(q)
         d["options"] = json.loads(d.get("options") or "{}")
         d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+        db.attach_question_images(d)
         d["mistake_id"] = r["id"]
         out.append(d)
         if len(out) >= limit:
@@ -399,7 +401,8 @@ def list_mistakes(limit: int = 500, uid: str | None = None) -> list[dict]:
     rows = conn.execute(
         f"""SELECT m.*, q.tag3, q.options AS q_options, q.question AS q_question,
             q.hs_explanation AS q_hs, q.submodule AS q_submodule,
-            q.image AS q_image, q.option_imgs AS q_option_imgs,
+            q.image AS q_image, q.extra_imgs AS q_extra_imgs, q.option_imgs AS q_option_imgs,
+            q.disabled AS q_disabled,
             q.attempt_count, q.correct_ratio, q.most_wrong,
             q.source AS q_source, q.is_real AS q_is_real FROM mistakes m
             LEFT JOIN questions q ON q.id=m.question_id
@@ -521,6 +524,7 @@ def due_mix_questions(
         seen.add(d["id"])
         d["options"] = json.loads(d.get("options") or "{}")
         d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+        db.attach_question_images(d)
         out.append(d)
         if len(out) >= limit:
             break
@@ -534,7 +538,8 @@ def due_reviews(limit: int = 20, uid: str | None = None) -> list[dict]:
     rows = conn.execute(
         "SELECT m.*, q.options AS q_options, q.question AS q_question, "
         "q.hs_explanation AS q_hs, q.submodule AS q_submodule, "
-        "q.image AS q_image, q.option_imgs AS q_option_imgs FROM mistakes m "
+        "q.image AS q_image, q.extra_imgs AS q_extra_imgs, q.option_imgs AS q_option_imgs, "
+        "q.disabled AS q_disabled FROM mistakes m "
         "LEFT JOIN questions q ON q.id=m.question_id "
         "WHERE (m.mastered IS NULL OR m.mastered=0) "
         f"AND (m.next_review IS NULL OR m.next_review <= ?){cl} "
@@ -557,7 +562,11 @@ def _hydrate_mistake(d: dict) -> None:
     d.pop("probe", None)
     d["options"] = db._parse_options(d.pop("q_options", None))
     d["image"] = d.pop("q_image", None)
+    d["extra_imgs"] = d.pop("q_extra_imgs", None)
+    db.attach_question_images(d)
     d["option_imgs"] = json.loads(d.pop("q_option_imgs", None) or "{}")
+    q_dis = d.pop("q_disabled", None)
+    d["source_disabled"] = bool(q_dis not in (None, 0))
     stem = (d.pop("q_question", None) or "").strip()
     if stem and d["options"]:
         d["question_text"] = stem

@@ -142,6 +142,16 @@ def _pick_pools(conn, module, submodule, tag3, year, region, exclude_subs: tuple
         return pools
 
 
+def _tu_only_qids(conn) -> frozenset[int]:
+    """返回「无花生十三解析且原解析含 [图] 占位符」的活跃题 id 集合（命中部分索引 idx_q_expl_tu，毫秒级）。"""
+    return frozenset(
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM questions WHERE disabled=0 AND COALESCE(has_hs,0)=0 AND explanation LIKE '%[图]%'"
+        )
+    )
+
+
 def _pick_scan(conn, module, submodule, tag3, year, region, exclude_subs: tuple[str, ...] = ()) -> dict:
     where = ["disabled=0"]
     args: list = []
@@ -159,12 +169,19 @@ def _pick_scan(conn, module, submodule, tag3, year, region, exclude_subs: tuple[
         ph = ",".join("?" * len(exclude_subs))
         where.append(f"(submodule IS NULL OR submodule NOT IN ({ph}))")
         args.extend(exclude_subs)
+    tu_ids = _tu_only_qids(conn)
     src = "questions INDEXED BY idx_q_tag3_pick" if tag3 else "questions INDEXED BY idx_q_pick"
-    pools: dict = {(1, 1): [], (1, 0): [], (0, 1): [], (0, 0): []}
+    # tier 2 = 有花生十三干净解析；tier 1 = 干净原解析；tier 0 = 原解析含 [图] 占位符（降权兜底）
+    pools: dict = {
+        (1, 2): [], (1, 1): [], (1, 0): [],
+        (0, 2): [], (0, 1): [], (0, 0): [],
+    }
     for r in conn.execute(
         f"SELECT id, is_real, COALESCE(has_hs,0) hs FROM {src} WHERE {' AND '.join(where)}", args
     ):
-        pools[(1 if r["is_real"] else 0, 1 if r["hs"] else 0)].append(r["id"])
+        qid = r["id"]
+        tier = 2 if r["hs"] else (0 if qid in tu_ids else 1)
+        pools[(1 if r["is_real"] else 0, tier)].append(qid)
     return pools
 
 
@@ -212,7 +229,7 @@ def random_questions(
     args: list = []
     done: list[int] = []
     excl_qids: set[int] = set()
-    order = "has_hs DESC, RANDOM()"
+    order = "CASE WHEN has_hs=1 THEN 2 WHEN COALESCE(explanation,'') LIKE '%[图]%' THEN 0 ELSE 1 END DESC, RANDOM()"
     if adaptive and uid and (module or submodule or tag3):
         db._ensure_answer_log(conn)
         if tag3:
@@ -236,7 +253,8 @@ def random_questions(
         if st and (st["n"] or 0) >= 5:
             target = max(20, min(90, round(100 * (st["c"] or 0) / st["n"]) - 10))
             order = (
-                "has_hs DESC, CASE WHEN correct_ratio IS NULL THEN 1 ELSE 0 END, "
+                "CASE WHEN has_hs=1 THEN 2 WHEN COALESCE(explanation,'') LIKE '%[图]%' THEN 0 ELSE 1 END DESC, "
+                "CASE WHEN correct_ratio IS NULL THEN 1 ELSE 0 END, "
                 f"ABS(correct_ratio - {target}) + ABS(RANDOM()) % 15"
             )
     if uid:
@@ -287,8 +305,12 @@ def random_questions(
     ids: list[int] = []
     if not adaptive:
         pools = _pick_pools(conn, module, submodule, tag3, year, region, excl_subs)
-        real_tiers = [pools[(1, 1)], pools[(1, 0)]]
-        any_tiers = [pools[(1, 1)] + pools[(0, 1)], pools[(1, 0)] + pools[(0, 0)]]
+        real_tiers = [pools[(1, 2)], pools[(1, 1)], pools[(1, 0)]]
+        any_tiers = [
+            pools[(1, 2)] + pools[(0, 2)],
+            pools[(1, 1)] + pools[(0, 1)],
+            pools[(1, 0)] + pools[(0, 0)],
+        ]
         exclude: set = set(done) | excl_qids
         if real_only:
             ids = _draw(real_tiers, limit, exclude)
@@ -360,6 +382,7 @@ def random_questions(
         d = dict(r)
         d["options"] = json.loads(d.get("options") or "{}")
         d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+        db.attach_question_images(d)
         by_id[d["id"]] = d
     return [by_id[i] for i in ids if i in by_id]
 
@@ -377,6 +400,7 @@ def questions_by_ids(ids: list[int]) -> list[dict]:
         d = dict(r)
         d["options"] = json.loads(d.get("options") or "{}")
         d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+        db.attach_question_images(d)
         # B3：全站正确率 → 难度分档（1 最易…5 最难，样本不足 → None=待校准）
         d["difficulty"] = difficulty.band(d.get("correct_ratio"), d.get("attempt_count"))
         d["difficulty_label"] = difficulty.label(d["difficulty"])
@@ -404,10 +428,11 @@ def grouped_ziliao_questions(limit: int = 10, uid: str | None = None) -> list[di
                 (uid,),
             )
         }
-    hashes = [r["material_hash"] for r in db._ziliao_material_hashes(conn, 24)]
+    tu_ids = _tu_only_qids(conn)
+    hashes = [r["material_hash"] for r in db._ziliao_material_hashes(conn, 32)]
+    clean_groups: list[list] = []
+    fallback_groups: list[list] = []
     for h in hashes:
-        if len(out) >= limit:
-            break
         rows = conn.execute(
             "SELECT * FROM questions WHERE module='ziliao' AND material_hash=? "
             "AND disabled=0 ORDER BY id LIMIT 5",
@@ -419,10 +444,18 @@ def grouped_ziliao_questions(limit: int = 10, uid: str | None = None) -> list[di
             continue
         if done and any(r["id"] in done for r in rows):
             continue
+        if any(r["id"] in tu_ids for r in rows):
+            fallback_groups.append(rows)
+        else:
+            clean_groups.append(rows)
+    for rows in clean_groups + fallback_groups:
+        if len(out) >= limit:
+            break
         for i, r in enumerate(rows):
             d = dict(r)
             d["options"] = json.loads(d.get("options") or "{}")
             d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+            db.attach_question_images(d)
             d["group_seq"] = f"{i + 1}/{len(rows)}"
             out.append(d)
     conn.close()

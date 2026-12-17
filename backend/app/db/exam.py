@@ -83,6 +83,7 @@ def paper_questions(source: str, limit: int = 140, uid: str | None = None,
         d = dict(r)
         d["options"] = json.loads(d.get("options") or "{}")
         d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+        db.attach_question_images(d)
         if uid:
             d["done"] = d["id"] in done_qids
             d["wrong"] = d["id"] in wrong_qids

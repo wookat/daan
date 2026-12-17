@@ -10,6 +10,7 @@ import sqlite3
 import threading
 import time
 
+from app.services import qbank_integrity
 from app.services import similarity
 
 DB_PATH = os.environ.get("DB_PATH", os.path.join(os.path.dirname(__file__), "..", "..", "..", "data.db"))
@@ -247,6 +248,7 @@ def init_db():
         ("updated_at", "ALTER TABLE questions ADD COLUMN updated_at REAL"),
         ("material_hash", "ALTER TABLE questions ADD COLUMN material_hash TEXT"),
         ("option_imgs", "ALTER TABLE questions ADD COLUMN option_imgs TEXT"),
+        ("extra_imgs", "ALTER TABLE questions ADD COLUMN extra_imgs TEXT"),
     ]:
         if col not in qcols:
             conn.execute(ddl)
@@ -287,6 +289,10 @@ def init_db():
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_q_hs_done ON questions(id) "
         "WHERE hs_explanation IS NOT NULL AND hs_explanation!=''"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_q_expl_tu ON questions(id) "
+        "WHERE disabled=0 AND COALESCE(has_hs,0)=0 AND explanation LIKE '%[图]%'"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_q_hs_down ON questions(id) WHERE hs_down>0")
     conn.execute(
@@ -667,6 +673,14 @@ FREQ_WEIGHT = {
 }
 
 TAG3_MIN_N = 5
+
+def attach_question_images(d: dict) -> dict:
+    """统一输出多图数组 `images` 并保持单图 `image` 向后兼容。"""
+    imgs = qbank_integrity.parse_images_list(d.get("image"), d.pop("extra_imgs", None))
+    d["images"] = imgs
+    d["image"] = imgs[0] if imgs else None
+    return d
+
 
 def _parse_options(raw: str | None) -> dict | None:
     if not raw:
