@@ -519,6 +519,7 @@ import { reviewedMasteredCount, fixReportText } from '../../review/review-advanc
 import { leadQidOf, leadPickOf, mergeLead, leadHintText } from '../../practice/leadq.js';
 import { allAnswered, quitSummary } from '../../practice/quit-summary.js';
 import { resumeDismissAction } from '../../ask/resume-ask.js';
+import { questionImages } from '../../utils/q-imgs.js';
 import { backLabel } from '../../utils/back-label.js';
 import { practiceNavTitle, practicePageOnTop } from '../../practice/practice-title.js';
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
@@ -755,7 +756,7 @@ export default {
         tag3: q.submodule || this.lastSubmodule || '',
         stem: m ? m.stem : String(q.question || ''),
         material: m ? m.material : '',
-        images: q.image ? [this.imgUrl(q.image)] : [],
+        images: questionImages(q).map((p) => this.imgUrl(p)),
         difficulty: qDifficulty(q),
         difficultyLabel: q.difficulty_label || null,
         accuracy: q.correct_ratio,

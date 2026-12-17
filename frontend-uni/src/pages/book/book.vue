@@ -14,6 +14,7 @@
       <view :key="rIdx" class="rev-stage" :class="'kg-q-enter-' + navDir" @touchstart="onRevSwipeStart" @touchend="onRevSwipeEnd">
       <view class="q" :style="qStyle">{{ cur.question_text }}</view>
       <kg-fit-img v-if="cur.image" :src="imgUrl(cur.image)" mode="widthFix" class="optimg rev-img" @click="previewImg(cur.image)" />
+      <kg-fit-img v-for="(im, ii) in (cur.images && cur.images.length > 1 ? cur.images.slice(1) : [])" :key="'re' + ii" :src="imgUrl(im)" mode="widthFix" class="optimg rev-img" @click="previewImg(im)" />
       <view v-if="curLetter" class="opts" :class="{ full: curOptFull }">
         <view
           v-for="o in curOpts"
@@ -181,6 +182,7 @@
               <kg-collapse :open="!!f._open">
                 <template v-if="f._open || f._everOpen">
                   <kg-fit-img v-if="f.image" :src="imgUrl(f.image)" mode="widthFix" class="optimg" @click.stop="previewImg(f.image)" />
+                  <kg-fit-img v-for="(im, ii) in (f.images && f.images.length > 1 ? f.images.slice(1) : [])" :key="'fe' + ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImg(im)" />
                   <view v-for="(v, k) in f.options" :key="k" class="anscmp"><text :class="(f.answer || '').indexOf(k) !== -1 ? 'ca' : ''">{{ k }}. {{ v }}</text><kg-fit-img v-for="(im, ii) in (f.option_imgs && f.option_imgs[k]) || []" :key="ii" :src="imgUrl(im)" class="optimg" @click.stop="previewImg(im)" /></view>
                   <rich-text :nodes="md(f.hs_explanation || f.explanation || '暂无解析')" />
                   <template v-if="f.xp_explanation">
@@ -261,6 +263,7 @@
               <kg-tag v-else-if="m.error_reason" tone="warn">{{ m.error_reason }}</kg-tag>
               <view v-if="mistakePaper(m)" class="pbadge-hit" role="button" @click.stop="pidFilter = mistakePaper(m).pid"><kg-tag tone="neutral" class="pbadge">{{ mistakePaper(m).psource }}</kg-tag></view>
               <kg-tag v-if="m.times >= 2" tone="bad">错 {{ m.times }} 次</kg-tag>
+              <kg-tag v-if="m.source_disabled" tone="warn">原题已勘误</kg-tag>
               <kg-tag v-if="!m.mastered && streakText(m)" tone="ok">{{ streakText(m) }}</kg-tag>
               <kg-tag v-if="m.mastered" tone="ok" class="mright">已掌握</kg-tag>
               <kg-tag v-else-if="nextReviewText(m)" :tone="isDue(m) ? 'warn' : 'neutral'" class="mright">{{ nextReviewText(m) }}</kg-tag>
@@ -270,6 +273,7 @@
             <kg-collapse :open="!!m.open">
               <template v-if="m.open || m._everOpen">
                 <kg-fit-img v-if="m.image" :src="imgUrl(m.image)" mode="widthFix" class="optimg" @click.stop="previewImg(m.image)" />
+                <kg-fit-img v-for="(im, ii) in (m.images && m.images.length > 1 ? m.images.slice(1) : [])" :key="'me' + ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImg(im)" />
                 <view v-if="m.options" class="mopts">
                   <view v-for="(v, k) in m.options" :key="k" class="moptrow">
                     <text
@@ -285,7 +289,7 @@
                 </view>
                 <view v-if="mStatLine(m)" class="mstat">{{ mStatLine(m) }}</view>
                 <view v-if="m.html || m.explanation" class="mexpl">
-                  <rich-text :nodes="m.html || md(m.explanation || '')" />
+                  <rich-text :nodes="m.html || md(cleanExpl(m.explanation || ''))" />
                 </view>
                 <view v-if="m.attempts && m.attempts.length" class="attempts">
                   <view class="att-h">历次作答 · {{ m.attempts.length }} 次</view>
@@ -671,6 +675,7 @@ A. 春分  B. 夏至  C. 秋分  D. 冬至" :maxlength="MANUAL_QUESTION_MAX" ari
 
 <script>
 import { md } from '../../utils/md.js';
+import { sanitizeTuDisplay } from '../../utils/q-imgs.js';
 import { request, anonUid, exportPdf, scanSheet, shareCreate, trackEvent, qShareText, shareVariant, isStaleUidErr, fetchFavs, setFav, removeFav, imgUrl } from '../../api/api.js';
 import { staleAt } from '../../api/api.js';
 import { toastOk, toastErrFrom, showUndoToast } from '../../utils/toast.js';
@@ -1492,6 +1497,7 @@ export default {
       this.exporting = false;
     },
     md,
+    cleanExpl: sanitizeTuDisplay,
     runConfirmSheet() {
       const fn = this.confirmSheet && this.confirmSheet.onConfirm;
       this.confirmSheet = null;

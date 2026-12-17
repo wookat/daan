@@ -80,9 +80,15 @@
               </view>
               <kg-collapse :open="!!it._open">
                 <view class="detail" @click.stop>
-                  <text v-for="(v, k) in it.options" :key="k" class="opt q-text" :class="{ ans: (it.answer || '').indexOf(k) !== -1 }">{{ k }}. {{ v }}</text>
+                  <view v-if="qImgs(it).length" class="q-imgs">
+                    <kg-fit-img v-for="(im, ii) in qImgs(it)" :key="ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImgs(qImgs(it), ii)" />
+                  </view>
+                  <view v-for="(v, k) in it.options" :key="k" class="opt-row">
+                    <text class="opt q-text" :class="{ ans: (it.answer || '').indexOf(k) !== -1 }">{{ k }}. {{ v }}</text>
+                    <kg-fit-img v-for="(im, ii) in oImgs(it, k)" :key="ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImgs(oImgs(it, k), ii)" />
+                  </view>
                   <text class="ansline">正确答案 {{ it.answer }}</text>
-                  <text v-if="it.hs_explanation || it.explanation" class="exp q-text">{{ it.hs_explanation || it.explanation }}</text>
+                  <text v-if="it.hs_explanation || it.explanation" class="exp q-text">{{ cleanExpl(it.hs_explanation || it.explanation) }}</text>
                   <view class="ops">
                     <kg-button v-if="askSeenTick >= 0 && favAskSeen(it)" variant="text" size="sm" aria-label="回看 AI 详解" @click.stop="openSeenAskFav(it)">回看 AI 详解</kg-button>
                     <kg-button variant="text" size="sm" aria-label="AI 详解本题" @click.stop="askFromFav(it)">AI 详解本题</kg-button>
@@ -188,7 +194,8 @@
 </template>
 
 <script>
-import { createFavFolder, deleteFavFolder, fetchFavFolders, fetchFavs, fetchNotes, getToken, removeFav, renameFavFolder, setFav, trackEvent } from '../../api/api.js';
+import { BASE_URL, createFavFolder, deleteFavFolder, fetchFavFolders, fetchFavs, fetchNotes, getToken, removeFav, renameFavFolder, setFav, trackEvent } from '../../api/api.js';
+import { optionImages, questionImages, sanitizeTuDisplay } from '../../utils/q-imgs.js';
 import { askPrefill } from '../../ask/ask-prefill.js';
 import { askQid, findAskSid } from '../../ask/ask-link.js';
 import { dropFavItem } from '../../fav/fav-list.js';
@@ -314,6 +321,23 @@ export default {
       const d = Number.isFinite(n) && n > 0 ? new Date(n > 1e12 ? n : n * 1000) : new Date(ts);
       if (Number.isNaN(d.getTime())) return '最近';
       return `${d.getMonth() + 1}/${d.getDate()}`;
+    },
+    imgUrl(p) {
+      if (!p) return '';
+      return /^https?:/.test(p) ? p : (BASE_URL || (typeof location !== 'undefined' ? location.origin : '')) + p;
+    },
+    qImgs(it) {
+      return questionImages(it);
+    },
+    oImgs(it, k) {
+      return optionImages(it, k);
+    },
+    previewImgs(list, idx = 0) {
+      const urls = (list || []).map((p) => this.imgUrl(p)).filter(Boolean);
+      if (urls.length) uni.previewImage({ current: idx, urls });
+    },
+    cleanExpl(s) {
+      return sanitizeTuDisplay(s);
     },
     async load(opts) {
       // 已有列表在手时（onShow 回来 / 取消收藏 / 移动后）后台刷新不铺骨架，列表原地收缩；
@@ -543,6 +567,9 @@ export default {
 .nb-t { font-size: var(--fs-caption); color: var(--warn-strong); font-weight: 600; }
 .mynote-t { display: block; font-size: var(--fs-sub); line-height: var(--lh-sub); color: var(--ink-2); }
 .detail { margin-top: var(--sp-12); border-top: 1px solid var(--line); padding-top: var(--sp-12); }
+.q-imgs { display: flex; flex-direction: column; gap: var(--sp-8); margin-bottom: var(--sp-8); }
+.opt-row { margin-bottom: var(--sp-4); }
+.optimg { max-width: 100%; margin: var(--sp-4) var(--sp-8) 0 0; }
 .opt { display: block; font-size: var(--fs-sub); color: var(--ink-2); }
 .opt.ans { color: var(--ok-strong); font-weight: 600; }
 .ansline { display: block; font-size: var(--fs-sub); color: var(--ink-3); margin: var(--sp-8) 0; }

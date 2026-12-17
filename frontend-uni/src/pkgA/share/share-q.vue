@@ -86,6 +86,7 @@
 <script>
 import { shareDetail, shareAnswer, trackEvent, teamJoin, qShareText, canonicalizeSharePath, imgUrl } from '../../api/api.js';
 import { MODULES, moduleLabel } from '../../utils/module-meta.js';
+import { questionImages } from '../../utils/q-imgs.js';
 import { shareBeatLine } from '../../exam/exam-copy.js';
 import { togglePickLetter } from '../../exam/exam-excl.js';
 
@@ -124,7 +125,7 @@ export default {
     },
     qCard() {
       const q = this.d.question;
-      return { id: q.id, module: q.module, tag3: q.submodule || '', stem: String(q.question || ''), images: q.image ? [imgUrl(q.image)] : [] };
+      return { id: q.id, module: q.module, tag3: q.submodule || '', stem: String(q.question || ''), images: questionImages(q).map(imgUrl) };
     },
     optList() {
       const o = (this.d && this.d.question.options) || {};

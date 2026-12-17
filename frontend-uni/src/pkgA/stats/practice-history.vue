@@ -29,15 +29,15 @@
                   <l-icon v-if="d.question" name="chevron-right" :size="16" tone="faint" class="arrow" :class="{ open: openDetailIdx === j }" />
                 </view>
                 <view v-if="openDetailIdx === j && d.question" class="d-exp">
-                  <image v-if="d.question.image" :src="imgUrl(d.question.image)" class="d-img" mode="widthFix" @click.stop="previewImg(d.question.image)" />
+                  <kg-fit-img v-for="(im, ii) in qImgs(d.question)" :key="'qi' + ii" :src="imgUrl(im)" class="d-img" mode="widthFix" @click.stop="previewImgs(qImgs(d.question), ii)" />
                   <view v-for="(v, k) in d.question.options" :key="k" class="d-opt-row">
                     <text class="d-opt q-text" :class="{ ans: k === d.question.answer, bad: !d.correct && k === d.picked }">{{ k }}. {{ v }}</text>
                     <view v-if="optImgs(d.question, k).length" class="d-oimgs">
-                      <image v-for="(u, ui) in optImgs(d.question, k)" :key="ui" :src="imgUrl(u)" class="d-oimg" mode="widthFix" @click.stop="previewImg(u)" />
+                      <kg-fit-img v-for="(u, ui) in optImgs(d.question, k)" :key="ui" :src="imgUrl(u)" class="d-oimg" mode="widthFix" @click.stop="previewImg(u)" />
                     </view>
                   </view>
                   <text class="d-ansline">正确答案 {{ d.question.answer }}<template v-if="d.picked"> · 我的答案 {{ d.picked }}</template></text>
-                  <text v-if="d.question.hs_explanation || d.question.explanation" class="d-expl q-text">{{ d.question.hs_explanation || d.question.explanation }}</text>
+                  <text v-if="d.question.hs_explanation || d.question.explanation" class="d-expl q-text">{{ cleanExpl(d.question.hs_explanation || d.question.explanation) }}</text>
                   <view class="d-ops" @click.stop>
                     <kg-button variant="text" size="sm" aria-label="AI 详解本题" @click.stop="askFromHistory(d)">AI 详解本题</kg-button>
                     <kg-button v-if="seenAsk" variant="text" size="sm" aria-label="回看 AI 详解" @click.stop="openSeenAsk">回看 AI 详解</kg-button>
@@ -75,6 +75,7 @@ import { request, snapPeek, anonUid, trackEvent, BASE_URL } from '../../api/api.
 import { askPrefill, askAnswerLetter } from '../../ask/ask-prefill.js';
 import { askQid, findAskSid } from '../../ask/ask-link.js';
 import { MODULES, moduleLabel } from '../../utils/module-meta.js';
+import { questionImages, sanitizeTuDisplay } from '../../utils/q-imgs.js';
 
 // module-meta 只收录题库 5 模块；练习历史里还会出现申论/时政会话
 const EXTRA_NAMES = { shenlun: '申论', shizheng: '时事政治' };
@@ -137,6 +138,14 @@ export default {
     previewImg(p) {
       uni.previewImage({ urls: [this.imgUrl(p)] });
     },
+    qImgs(q) {
+      return questionImages(q);
+    },
+    previewImgs(list, idx = 0) {
+      const urls = (list || []).map((p) => this.imgUrl(p)).filter(Boolean);
+      if (urls.length) uni.previewImage({ current: idx, urls });
+    },
+    cleanExpl: sanitizeTuDisplay,
     async load() {
       this.loadErr = '';
       if (!this.items.length) this.loaded = false;

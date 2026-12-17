@@ -188,6 +188,7 @@ import { submitFailPlan } from '../../exam/exam-policy.js';
 import { toastInfo, toastErrFrom, humanErrorText } from '../../utils/toast.js';
 import { dayKey } from '../../home/checkin.js';
 import { splitMaterial } from '../../utils/material.js';
+import { questionImages } from '../../utils/q-imgs.js';
 import { crossedTimeAlert } from '../../exam/exam-alert.js';
 import { toggleExcl, pickWithExcl, togglePickLetter } from '../../exam/exam-excl.js';
 import { countAnswered, shouldPushProgress } from '../../exam/exam-resume.js';
@@ -256,7 +257,7 @@ export default {
         module: q.module,
         stem: m ? m.stem : String(q.question || ''),
         material: m ? m.material : '',
-        images: q.image ? [imgUrl(q.image)] : [],
+        images: questionImages(q).map(imgUrl),
       };
     },
     optList() {

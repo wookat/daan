@@ -139,6 +139,7 @@
 <script>
 import { pkCreate, pkJoin, pkRandomMatch, pkMatch, pkSubmit, pkMine, pkLeaderboard, pkNickname, trackEvent, imgUrl } from '../../api/api.js';
 import { MODULES } from '../../utils/module-meta.js';
+import { questionImages } from '../../utils/q-imgs.js';
 
 const MODS = Object.fromEntries(Object.keys(MODULES).map((k) => [k, MODULES[k].label]));
 const PER_Q_SEC = 30;
@@ -191,7 +192,7 @@ export default {
         module: q.module,
         tag3: q.submodule || '',
         stem: String(q.question || ''),
-        images: q.image ? [imgUrl(q.image)] : [],
+        images: questionImages(q).map(imgUrl),
       };
     },
     quizOpts() {

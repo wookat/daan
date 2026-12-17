@@ -7,6 +7,9 @@
     <view class="kg-ana__body" :class="{ 'is-collapsed': isCollapsed }">
       <rich-text class="kg-ana__md q-text" :nodes="html" />
     </view>
+    <view v-if="hasTuFormula" class="kg-ana__tu-note">
+      <text class="kg-ana__tu-t">原解析含缺失公式，点下方「AI 详解本题」可查看完整推导</text>
+    </view>
     <kg-button v-if="canToggle" variant="text" size="sm" @click="open = !open">{{ open ? '收起解析' : '展开全文' }}</kg-button>
     <view v-if="statLine || (stats && stats.avgSecs)" class="kg-ana__stats">
       <text v-if="statLine">{{ statLine }}</text>
@@ -22,6 +25,7 @@
 
 <script>
 import { md } from '../../utils/md.js';
+import { hasTuPlaceholder, sanitizeTuDisplay } from '../../utils/q-imgs.js';
 import { qSourceText, qStatLine } from '../../utils/q-stat.js';
 
 /**
@@ -62,7 +66,10 @@ export default {
     canToggle() {
       return this.collapsed && (this.plainLen.len > 85 || this.plainLen.lines > 3 || this.open);
     },
-    html() { return md(this.analysis || '暂无解析'); },
+    hasTuFormula() {
+      return hasTuPlaceholder(this.analysis);
+    },
+    html() { return md(sanitizeTuDisplay(this.analysis) || '暂无解析'); },
     isCollapsed() { return this.collapsed && !this.open && this.canToggle; },
     sourceText() { return qSourceText(this.source); },
     statLine() {
@@ -80,6 +87,8 @@ export default {
 .kg-ana__ans { color: var(--ok-strong); }
 .kg-ana__body { color: var(--ink-2); font-size: var(--fs-body); line-height: var(--lh-question); position: relative; transition: opacity var(--dur-fast) var(--ease-decel); }
 .kg-ana__body.is-collapsed { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent); mask-image: linear-gradient(180deg, #000 58%, transparent); }
+.kg-ana__tu-note { margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--r-xs); background: var(--warn-soft); }
+.kg-ana__tu-t { font-size: var(--fs-caption); color: var(--warn-strong); line-height: var(--lh-caption); }
 .kg-ana__stats { margin-top: var(--sp-12); font-size: var(--fs-sub); color: var(--ink-3); display: flex; flex-wrap: wrap; gap: var(--sp-4); }
 .kg-ana__src { display: block; margin-top: var(--sp-4); font-size: var(--fs-sub); color: var(--ink-3); }
 .kg-ana__tags { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin-top: var(--sp-8); }

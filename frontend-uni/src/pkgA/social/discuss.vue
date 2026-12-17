@@ -18,6 +18,15 @@
             <kg-tag v-if="q.attempt_count >= 5 && q.correct_ratio != null" tone="neutral">正确率 {{ q.correct_ratio }}%</kg-tag>
           </view>
           <text class="qtx q-text">{{ q.question }}</text>
+          <view v-if="qImgs.length" class="q-imgs">
+            <kg-fit-img v-for="(im, ii) in qImgs" :key="ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click="previewImgs(qImgs, ii)" />
+          </view>
+          <view v-if="q.options" class="q-opts">
+            <view v-for="(v, k) in q.options" :key="k" class="q-opt-row">
+              <text class="q-opt q-text" :class="{ ans: (q.answer || '').indexOf(k) !== -1 }">{{ k }}. {{ v }}</text>
+              <kg-fit-img v-for="(im, ii) in oImgs(k)" :key="ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click="previewImgs(oImgs(k), ii)" />
+            </view>
+          </view>
           <text class="qans">正确答案 {{ q.answer }}</text>
         </kg-card>
       </template>
@@ -138,7 +147,8 @@
 
 <script>
 import { fmtAgo } from '../../utils/fmt.js';
-import { deleteOwnComment, fetchCommentInbox, fetchComments, getToken, likeComment, postComment, reportComment, request } from '../../api/api.js';
+import { BASE_URL, deleteOwnComment, fetchCommentInbox, fetchComments, getToken, likeComment, postComment, reportComment, request } from '../../api/api.js';
+import { optionImages, questionImages } from '../../utils/q-imgs.js';
 import { MODULES, moduleLabel } from '../../utils/module-meta.js';
 import { segResizeMixin } from '../../utils/seg-resize.js';
 import { toastOk, toastInfo, toastErrFrom } from '../../utils/toast.js';
@@ -183,6 +193,9 @@ export default {
     sortLabel() {
       return (SORT_OPTS.find((o) => o.value === this.sort) || SORT_OPTS[0]).label;
     },
+    qImgs() {
+      return questionImages(this.q);
+    },
   },
   watch: {
     draft(v) {
@@ -220,6 +233,17 @@ export default {
   methods: {
     modName(m) {
       return MODULES[m] ? moduleLabel(m) : m || '';
+    },
+    imgUrl(p) {
+      if (!p) return '';
+      return /^https?:/.test(p) ? p : (BASE_URL || (typeof location !== 'undefined' ? location.origin : '')) + p;
+    },
+    oImgs(k) {
+      return optionImages(this.q, k);
+    },
+    previewImgs(list, idx = 0) {
+      const urls = (list || []).map((p) => this.imgUrl(p)).filter(Boolean);
+      if (urls.length) uni.previewImage({ current: idx, urls });
     },
     avatarTone(nm) {
       let h = 0;
@@ -398,6 +422,11 @@ export default {
 .toolbar :deep(.wd-segmented) { flex: 1 1 0; min-width: 0; width: auto; }
 .cnt { font-size: var(--fs-caption); color: var(--ink-3); margin-left: auto; white-space: nowrap; }
 .msg { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: var(--hit-min); padding: 0 var(--sp-8); border-radius: var(--r-sm); color: var(--ink-2); flex-shrink: 0; }
+.q-imgs { display: flex; flex-direction: column; gap: var(--sp-8); margin-top: var(--sp-8); }
+.q-opts { margin-top: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-4); }
+.q-opt { display: block; font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-sub); }
+.q-opt.ans { color: var(--ok-strong); font-weight: 600; }
+.optimg { max-width: 100%; margin: var(--sp-4) var(--sp-8) 0 0; }
 .msg-t { font-size: var(--fs-sub); }
 .msg-badge { min-width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: var(--r-full); background: var(--bad); color: var(--on-brand); font-size: var(--fs-caption); padding: 0 var(--sp-4); box-sizing: border-box; }
 .cm { display: flex; gap: var(--sp-12); padding: var(--sp-12) 0; border-bottom: 1px solid var(--line); }

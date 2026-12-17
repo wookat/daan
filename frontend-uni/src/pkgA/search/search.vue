@@ -41,7 +41,7 @@
             <rich-text class="q-text stem" :nodes="hl(result.code_hit.question)" />
             <view v-if="detailWant === result.code_hit.id && !(detail && detail.id === result.code_hit.id)" class="q-loading"><kg-skeleton preset="lines" /></view>
             <view v-if="detail && detail.id === result.code_hit.id" class="q-detail" @click.stop>
-              <kg-fit-img v-if="detail.image" :src="imgUrl(detail.image)" mode="widthFix" class="optimg" />
+              <kg-fit-img v-for="(im, ii) in qImgs(detail)" :key="ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImgs(qImgs(detail), ii)" />
               <view v-for="(v, k) in detail.options" :key="k" class="q-opt" :class="{ ans: (detail.answer || '').indexOf(k) !== -1 }">{{ k }}. {{ v }}<kg-fit-img v-for="(im, ii) in (detail.option_imgs && detail.option_imgs[k]) || []" :key="ii" :src="imgUrl(im)" class="optimg" /></view>
               <text class="q-ans">答案：<text class="num">{{ detail.answer }}</text></text>
               <text v-if="detail.explanation" class="q-exp">{{ detail.explanation }}</text>
@@ -65,7 +65,7 @@
               <rich-text class="q-text stem" :nodes="hl(it.question)" />
               <view v-if="detailWant === it.id && !(detail && detail.id === it.id)" class="q-loading"><kg-skeleton preset="lines" /></view>
               <view v-if="detail && detail.id === it.id" class="q-detail" @click.stop>
-                <kg-fit-img v-if="detail.image" :src="imgUrl(detail.image)" mode="widthFix" class="optimg" />
+                <kg-fit-img v-for="(im, ii) in qImgs(detail)" :key="ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImgs(qImgs(detail), ii)" />
                 <view v-for="(v, k) in detail.options" :key="k" class="q-opt" :class="{ ans: (detail.answer || '').indexOf(k) !== -1 }">{{ k }}. {{ v }}<kg-fit-img v-for="(im, ii) in (detail.option_imgs && detail.option_imgs[k]) || []" :key="ii" :src="imgUrl(im)" class="optimg" /></view>
                 <text class="q-ans">答案：<text class="num">{{ detail.answer }}</text></text>
                 <text v-if="detail.explanation" class="q-exp">{{ detail.explanation }}</text>
@@ -212,6 +212,7 @@ import { withBasePath } from '../../utils/hash-url.js';
 import { askPrefill } from '../../ask/ask-prefill.js';
 import { askQid, findAskSid } from '../../ask/ask-link.js';
 import { MODULES } from '../../utils/module-meta.js';
+import { questionImages } from '../../utils/q-imgs.js';
 import { toastOk, toastErrFrom, showUndoToast, dismissUndoToast } from '../../utils/toast.js';
 
 const MODS = { shenlun: '申论' };
@@ -291,6 +292,13 @@ export default {
   },
   methods: {
     imgUrl,
+    qImgs(q) {
+      return questionImages(q);
+    },
+    previewImgs(list, idx = 0) {
+      const urls = (list || []).map(imgUrl).filter(Boolean);
+      if (urls.length) uni.previewImage({ current: idx, urls });
+    },
     modName(m) {
       return MODULES[m] ? MODULES[m].short : MODS[m] || m || '';
     },

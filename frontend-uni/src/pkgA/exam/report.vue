@@ -285,6 +285,7 @@
 <script>
 import { request, anonUid, isNetErr, trackEvent, BASE_URL, setFav, removeFav } from '../../api/api.js';
 import { splitMaterial } from '../../utils/material.js';
+import { questionImages } from '../../utils/q-imgs.js';
 import { buildPaceRows, fmtMin } from '../../exam/exam-pace.js';
 import { buildExamRedoSet } from '../../exam/exam-redo.js';
 import { buildExamReportShareText } from '../../exam/exam-share.js';
@@ -382,7 +383,7 @@ export default {
         module: d.module,
         stem: m ? m.stem : String(d.question || ''),
         material: m ? m.material : '',
-        images: d.image ? [this.imgUrl(d.image)] : [],
+        images: questionImages(d).map((p) => this.imgUrl(p)),
       };
     },
     detailOpts() {
