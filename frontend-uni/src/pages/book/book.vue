@@ -11,7 +11,7 @@
           <kg-button variant="text" size="sm" @click="exitReview">退出复习</kg-button>
         </view>
       </view>
-      <view :key="rIdx" class="rev-stage" :class="'kg-q-enter-' + navDir">
+      <view :key="rIdx" class="rev-stage" :class="'kg-q-enter-' + navDir" @touchstart="onRevSwipeStart" @touchend="onRevSwipeEnd">
       <view class="q" :style="qStyle">{{ cur.question_text }}</view>
       <kg-fit-img v-if="cur.image" :src="imgUrl(cur.image)" mode="widthFix" class="optimg rev-img" @click="previewImg(cur.image)" />
       <view v-if="curLetter" class="opts" :class="{ full: curOptFull }">
@@ -702,6 +702,7 @@ import { inlineSkipNote } from '../../exam/paper-inline-note.js';
 import { scanPageLabel, scanPagesNote, scanDupNote, paperSubmittedNote, recordScanPage } from '../../exam/paper-scan-pages.js';
 import { scanRowJumpable, scanRowKey, findScanMistake, pageNFor } from '../../exam/paper-scan-jump.js';
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
+import { createSwipeTracker } from '../../utils/swipe-nav.js';
 
 const NAMES = { ziliao: '资料分析', shuliang: '数量关系', yanyu: '言语理解', panduan: '判断推理', changshi: '常识判断', shenlun: '申论' };
 const NAME_TO_KEY = Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [v, k]));
@@ -1514,6 +1515,16 @@ export default {
     previewImg(src) {
       if (!src) return;
       uni.previewImage({ urls: [this.imgUrl(src)] });
+    },
+    onRevSwipeStart(e) {
+      if (!this._revSwipe) this._revSwipe = createSwipeTracker();
+      this._revSwipe.start(e, this.kbdOpen || this.kbdHelp || !!this.confirmSheet);
+    },
+    onRevSwipeEnd(e) {
+      if (!this._revSwipe) return;
+      const dir = this._revSwipe.end(e, this.kbdOpen || this.kbdHelp || !!this.confirmSheet);
+      if (dir === 'prev') this.prevReview();
+      else if (dir === 'next') this.stepNextReview(this.answered);
     },
     toggleCard(m) {
       m.open = !m.open;

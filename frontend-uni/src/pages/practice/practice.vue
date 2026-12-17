@@ -45,7 +45,7 @@
         <kg-banner v-if="leadHint && idx === 0" class="lead-tag" tone="info" :text="leadHint" @close="leadHint = ''" />
         <kg-banner v-if="!exclHintDone && !beiMode && !picked && optList.length" class="lead-tag" tone="info" icon="lightbulb" text="提示：长按选项可划掉排除（手机/平板均适用）" @close="dismissExclHint" />
 
-        <view :key="qAnimKey" :class="qEnterClass">
+        <view :key="qAnimKey" :class="qEnterClass" @touchstart="onSwipeStart" @touchend="onSwipeEnd">
           <kg-question-card :q="qCard" :index="idx" :total="items.length" :font-level="fontLv">
             <template v-if="qSegs && !matInfo" #stem>
               <text v-for="(s, si) in qSegs" :key="si" :class="{ qhl: s.hl }">{{ s.t }}</text>
@@ -71,7 +71,7 @@
           </kg-question-card>
         </view>
 
-        <view v-if="(picked || beiMode) && !examMode && (!deferMode || resultSent)" class="after">
+        <view v-if="(picked || beiMode) && !examMode && (!deferMode || resultSent)" class="after" @touchstart="onSwipeStart" @touchend="onSwipeEnd">
           <kg-banner
             :tone="beiMode || picked === cur.answer ? 'ok' : 'bad'"
             :text="beiMode ? '背题模式 · 答案 ' + cur.answer : picked === cur.answer ? '回答正确' + (streak >= 3 ? ' · 连对 ' + streak + ' 题！' : '') : '正确答案 ' + cur.answer + (cur._saved ? ' · 已自动存入错题本' : '')"
@@ -517,6 +517,7 @@ import { resumeDismissAction } from '../../ask/resume-ask.js';
 import { backLabel } from '../../utils/back-label.js';
 import { practiceNavTitle, practicePageOnTop } from '../../practice/practice-title.js';
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
+import { createSwipeTracker } from '../../utils/swipe-nav.js';
 
 
 function loadPStats() {
@@ -2033,6 +2034,25 @@ export default {
     // #endif
     toggleScratch() {
       this.scratchOpen = !this.scratchOpen;
+    },
+    onSwipeStart(e) {
+      if (!this._swipe) this._swipe = createSwipeTracker();
+      const blocked = this.scratchOpen || this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen;
+      this._swipe.start(e, blocked);
+    },
+    onSwipeEnd(e) {
+      if (!this._swipe) return;
+      const blocked = this.scratchOpen || this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen;
+      const dir = this._swipe.end(e, blocked);
+      if (dir === 'prev' && this.idx > 0) {
+        this.jumpTo(this.idx - 1);
+      } else if (dir === 'next') {
+        if (this.idx + 1 < this.items.length) {
+          this.jumpTo(this.idx + 1);
+        } else if ((this.picked || this.beiMode) && !this.examMode && (!this.deferMode || this.resultSent)) {
+          this.next();
+        }
+      }
     },
     onScratchChange({ key, hasStrokes }) {
       if (!!this.draftMap[key] !== !!hasStrokes) {

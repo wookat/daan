@@ -195,6 +195,7 @@ import { resumeAsk, resumeDismissAction } from '../../ask/resume-ask.js';
 import { normFontLv } from '../../services/font-size.js';
 import { MODULES, moduleLabel } from '../../utils/module-meta.js';
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
+import { createSwipeTracker } from '../../utils/swipe-nav.js';
 
 const PROG_KEY = 'examProgress';
 
@@ -501,18 +502,15 @@ export default {
     },
     touchStart(e) {
       if (this.scratchOpen) return;
-      const t = e.changedTouches && e.changedTouches[0];
-      this._tsx = t ? t.clientX : 0;
-      this._tsy = t ? t.clientY : 0;
+      if (!this._swipe) this._swipe = createSwipeTracker();
+      this._swipe.start(e, this.cardOpen || this.resumeOpen || this.kbdOpen || this.submitConfirmOpen);
     },
     touchEnd(e) {
       if (this.scratchOpen) return;
-      const t = e.changedTouches && e.changedTouches[0];
-      const dx = (t ? t.clientX : 0) - (this._tsx || 0);
-      const dy = (t ? t.clientY : 0) - (this._tsy || 0);
-      if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.8) return;
-      if (dx < 0) this.next();
-      else this.prev();
+      if (!this._swipe) return;
+      const dir = this._swipe.end(e, this.cardOpen || this.resumeOpen || this.kbdOpen || this.submitConfirmOpen);
+      if (dir === 'next') this.next();
+      else if (dir === 'prev') this.prev();
     },
     saveProgress() {
       if (!this.attemptId || this.submitting) return;
