@@ -185,11 +185,14 @@
           <kg-button v-if="(examMode || deferMode) && !resultSent" size="md" block @click="deferMode ? confirmFinishDefer() : confirmFinishExam()">{{ deferMode ? '提交看解析' : '交卷' }}</kg-button>
         </kg-card>
         <kg-card class="side-card">
-          <text class="side-t">键盘快捷键</text>
-          <view class="kbd-row"><text class="kbd">A</text><text class="kbd">–</text><text class="kbd">D</text><text class="kbd-d">选择答案</text></view>
-          <view class="kbd-row"><text class="kbd">Enter</text><text class="kbd-d">下一题</text></view>
-          <view class="kbd-row"><text class="kbd">←</text><text class="kbd">→</text><text class="kbd-d">上一题 / 下一题</text></view>
-          <view class="kbd-row"><text class="kbd">G</text><text class="kbd-d">草稿本（透明勾画）</text></view>
+          <view class="side-h">
+            <text class="side-t">键盘快捷键</text>
+            <kg-button variant="text" size="sm" @click="kbdOpen = true">自定义</kg-button>
+          </view>
+          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.optA) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optB) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optC) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optD) }}</text><text class="kbd-d">选择答案</text></view>
+          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.confirm) }}</text><text class="kbd-d">下一题</text></view>
+          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.prev) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.next) }}</text><text class="kbd-d">上一题 / 下一题</text></view>
+          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.scratch) }}</text><text class="kbd-d">草稿本（透明勾画）</text></view>
         </kg-card>
       </template>
       <!-- #endif -->
@@ -399,6 +402,12 @@
         <text class="tool-name">答题震动反馈</text>
         <kg-switch :model-value="vibrateOn" label="答题震动反馈" @click.stop @update:model-value="toggleVibrate" />
       </view>
+      <!-- #ifdef H5 -->
+      <view class="tool-row" role="button" @click="toolsOpen = false; kbdOpen = true">
+        <text class="tool-name">自定义快捷键</text>
+        <text class="tool-val">{{ kbdLbl(shortcutMap.optA) }}–{{ kbdLbl(shortcutMap.optD) }} · {{ kbdLbl(shortcutMap.prev) }}/{{ kbdLbl(shortcutMap.next) }} ›</text>
+      </view>
+      <!-- #endif -->
     </kg-sheet>
 
     <!-- 交卷 / 提交看解析前确认未答题 -->
@@ -468,6 +477,7 @@
       :question-key="scratchKey"
       @stroke-change="onScratchChange"
     />
+    <kg-shortcut-sheet v-model="kbdOpen" :shortcuts="shortcutMap" @change="onShortcutChange" />
     <!-- #endif -->
   </view>
 </template>
@@ -506,6 +516,7 @@ import { allAnswered, quitSummary } from '../../practice/quit-summary.js';
 import { resumeDismissAction } from '../../ask/resume-ask.js';
 import { backLabel } from '../../utils/back-label.js';
 import { practiceNavTitle, practicePageOnTop } from '../../practice/practice-title.js';
+import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
 
 
 function loadPStats() {
@@ -592,6 +603,8 @@ export default {
       exclHintDone: !!uni.getStorageSync('exclHintDone'),
       scratchOpen: false,
       draftMap: {},
+      kbdOpen: false,
+      shortcutMap: loadShortcuts(),
     };
   },
   computed: {
@@ -852,6 +865,7 @@ export default {
   },
   onShow() {
     this.askSeenTick++;
+    this.shortcutMap = loadShortcuts();
     this.backLabel = backLabel(getCurrentPages());
     this._navTitle = '';
     this.syncNavTitle();
@@ -1979,32 +1993,39 @@ export default {
       }
     },
     // #ifdef H5
+    kbdLbl: formatKeyLabel,
+    onShortcutChange(map) {
+      this.shortcutMap = map;
+    },
     onPKeydown(e) {
-      if (typeof window === 'undefined' || window.innerWidth < 1024) return;
+      if (typeof window === 'undefined') return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const tag = (e.target && e.target.tagName) || '';
       if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable)) return;
       if (!this.session || !this.cur) return;
-      if (this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen) return;
+      if (this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen) return;
       const k = e.key;
-      if (k === 'g' || k === 'G') {
+      const act = matchShortcut(e, this.shortcutMap);
+      if (!act) return;
+      void k;
+      if (act === 'scratch') {
         e.preventDefault();
         this.toggleScratch();
         return;
       }
-      if (/^[a-dA-D]$/.test(k) && !this.picked && !this.beiMode) {
-        const K = k.toUpperCase();
+      if (/^opt[A-D]$/.test(act) && !this.picked && !this.beiMode) {
+        const K = act.slice(3);
         if (this.cur.options && this.cur.options[K] != null) {
           e.preventDefault();
           this.pick(K);
         }
-      } else if (k === 'Enter' && (this.picked || this.beiMode) && !this.examMode && (!this.deferMode || this.resultSent)) {
+      } else if (act === 'confirm' && (this.picked || this.beiMode) && !this.examMode && (!this.deferMode || this.resultSent)) {
         e.preventDefault();
         this.next();
-      } else if (k === 'ArrowLeft' && this.idx > 0) {
+      } else if (act === 'prev' && this.idx > 0) {
         e.preventDefault();
         this.jumpTo(this.idx - 1);
-      } else if (k === 'ArrowRight' && this.idx + 1 < this.items.length) {
+      } else if (act === 'next' && this.idx + 1 < this.items.length) {
         e.preventDefault();
         this.jumpTo(this.idx + 1);
       }

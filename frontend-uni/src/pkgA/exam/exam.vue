@@ -98,7 +98,10 @@
             <kg-switch :model-value="autoNext" aria-label="单选后自动跳下一题" @update:model-value="setAutoNext" />
           </view>
           <kg-button block size="lg" @click="confirmSubmit">交卷</kg-button>
-          <text class="kbd-note">A–D 选择 · ←/→ 翻题 · G 草稿本 · Enter 下一题/交卷</text>
+          <view class="kbd-note-row">
+            <text class="kbd-note">{{ kbdLbl(shortcutMap.optA) }}–{{ kbdLbl(shortcutMap.optD) }} 选择 · {{ kbdLbl(shortcutMap.prev) }}/{{ kbdLbl(shortcutMap.next) }} 翻题 · {{ kbdLbl(shortcutMap.scratch) }} 草稿本</text>
+            <kg-button variant="text" size="sm" @click="kbdOpen = true">自定义</kg-button>
+          </view>
         </kg-card>
       </template>
       <!-- #endif -->
@@ -174,6 +177,7 @@
       :question-key="scratchKey"
       @stroke-change="onScratchChange"
     />
+    <kg-shortcut-sheet v-model="kbdOpen" :shortcuts="shortcutMap" @change="onShortcutChange" />
     <!-- #endif -->
   </view>
 </template>
@@ -190,6 +194,7 @@ import { countAnswered, shouldPushProgress } from '../../exam/exam-resume.js';
 import { resumeAsk, resumeDismissAction } from '../../ask/resume-ask.js';
 import { normFontLv } from '../../services/font-size.js';
 import { MODULES, moduleLabel } from '../../utils/module-meta.js';
+import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
 
 const PROG_KEY = 'examProgress';
 
@@ -217,6 +222,8 @@ export default {
       fontLv: normFontLv(uni.getStorageSync('fontLv')),
       scratchOpen: false,
       draftMap: {},
+      kbdOpen: false,
+      shortcutMap: loadShortcuts(),
     };
   },
   watch: {
@@ -319,6 +326,7 @@ export default {
   },
   onShow() {
     this.fontLv = normFontLv(uni.getStorageSync('fontLv'));
+    this.shortcutMap = loadShortcuts();
     if (this.attemptId && !this.loading && !this.submitting && this._endAt > Date.now() && !this.timer) {
       this.startClock();
     }
@@ -643,32 +651,39 @@ export default {
       uni.redirectTo({ url: '/pkgA/exam/report?attempt_id=' + attemptId });
     },
     // #ifdef H5
+    kbdLbl: formatKeyLabel,
+    onShortcutChange(map) {
+      this.shortcutMap = map;
+    },
     onExKeydown(e) {
-      if (typeof window === 'undefined' || window.innerWidth < 1024) return;
+      if (typeof window === 'undefined') return;
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const tag = (e.target && e.target.tagName) || '';
       if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable)) return;
-      if (this.submitConfirmOpen || this.terminalErrMsg) return;
+      if (this.submitConfirmOpen || this.terminalErrMsg || this.kbdOpen) return;
       if (this.loading || !this.items.length || this.submitting || this.cardOpen || this.resumeOpen) return;
       const k = e.key;
-      if (k === 'g' || k === 'G') {
+      const act = matchShortcut(e, this.shortcutMap);
+      if (!act) return;
+      void k;
+      if (act === 'scratch') {
         e.preventDefault();
         this.toggleScratch();
         return;
       }
-      if (/^[a-dA-D]$/.test(k)) {
-        const K = k.toUpperCase();
+      if (/^opt[A-D]$/.test(act)) {
+        const K = act.slice(3);
         if (this.cur.options && this.cur.options[K] != null) {
           e.preventDefault();
           this.pick(K);
         }
-      } else if (k === 'ArrowLeft' && this.idx > 0) {
+      } else if (act === 'prev' && this.idx > 0) {
         e.preventDefault();
         this.prev();
-      } else if (k === 'ArrowRight' && this.idx + 1 < this.items.length) {
+      } else if (act === 'next' && this.idx + 1 < this.items.length) {
         e.preventDefault();
         this.next();
-      } else if (k === 'Enter') {
+      } else if (act === 'confirm') {
         e.preventDefault();
         if (this.idx + 1 < this.items.length) this.next();
         else this.confirmSubmit();
@@ -761,7 +776,8 @@ export default {
 .side-hint { font-size: var(--fs-caption); color: var(--ink-3); }
 .side-mat-body { max-height: 44vh; overflow-y: auto; overscroll-behavior: contain; font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-question); white-space: pre-wrap; }
 .side-grid { max-height: 46vh; overflow-y: auto; }
-.kbd-note { display: block; text-align: center; font-size: var(--fs-caption); color: var(--ink-3); margin-top: var(--sp-12); }
+.kbd-note-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-top: var(--sp-12); }
+.kbd-note { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
 @media (min-width: 768px) {
   .page { max-width: 720px; margin: 0 auto; }
 }

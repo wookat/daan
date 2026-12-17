@@ -422,10 +422,14 @@
           </kg-card>
           <!-- #ifdef H5 -->
           <kg-card class="side kbdcard">
-            <text class="side-t">键盘快捷键</text>
+            <view class="kbd-hd">
+              <text class="side-t">键盘快捷键</text>
+              <kg-button variant="text" size="sm" @click="kbdOpen = true">自定义</kg-button>
+            </view>
             <view class="kbd-row"><text class="kbd">J</text><text class="kbd">K</text><text class="kbd-d">上下切题</text></view>
             <view class="kbd-row"><text class="kbd">Enter</text><text class="kbd-d">展开/收起详解</text></view>
-            <view class="kbd-row"><text class="kbd">A</text><text class="kbd">–</text><text class="kbd">D</text><text class="kbd-d">复习模式作答</text></view>
+            <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.optA) }}–{{ kbdLbl(shortcutMap.optD) }}</text><text class="kbd-d">复习模式作答</text></view>
+            <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.prev) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.next) }}</text><text class="kbd-d">复习上下切题</text></view>
             <kg-button variant="text" size="sm" @click="kbdHelp = true">按 ? 查看全部 ›</kg-button>
           </kg-card>
           <!-- #endif -->
@@ -506,13 +510,18 @@
         <view class="kbd-row"><text class="kbd">J</text><text class="kbd">↓</text><text class="kbd-d">下一张错题</text></view>
         <view class="kbd-row"><text class="kbd">K</text><text class="kbd">↑</text><text class="kbd-d">上一张错题</text></view>
         <view class="kbd-row"><text class="kbd">Enter</text><text class="kbd">空格</text><text class="kbd-d">展开/收起当前错题详解</text></view>
-        <text class="sheet-k">复习模式</text>
-        <view class="kbd-row"><text class="kbd">A</text><text class="kbd">B</text><text class="kbd">C</text><text class="kbd">D</text><text class="kbd-d">直接作答（单选）</text></view>
-        <view class="kbd-row"><text class="kbd">Enter</text><text class="kbd-d">多选确认 / 已作答进入下一题</text></view>
+        <text class="sheet-k">复习模式（支持自定义）</text>
+        <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.optA) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optB) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optC) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optD) }}</text><text class="kbd-d">直接作答（单选/多选）</text></view>
+        <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.prev) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.next) }}</text><text class="kbd-d">上一题 / 下一题</text></view>
+        <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.confirm) }}</text><text class="kbd-d">多选确认 / 已作答进入下一题</text></view>
         <text class="sheet-k">通用</text>
         <view class="kbd-row"><text class="kbd">?</text><text class="kbd-d">打开本面板</text></view>
         <view class="kbd-row"><text class="kbd">Esc</text><text class="kbd-d">关闭本面板</text></view>
+        <template #footer>
+          <kg-button variant="secondary" size="md" block @click="kbdHelp = false; kbdOpen = true">自定义快捷键</kg-button>
+        </template>
       </kg-sheet>
+      <kg-shortcut-sheet v-model="kbdOpen" :shortcuts="shortcutMap" @change="onShortcutChange" />
       <!-- #endif -->
 
       <!-- 筛选与排序 -->
@@ -692,6 +701,7 @@ import { MANUAL_MODULES, MANUAL_LETTERS, MANUAL_QUESTION_MAX, MANUAL_EXPLANATION
 import { inlineSkipNote } from '../../exam/paper-inline-note.js';
 import { scanPageLabel, scanPagesNote, scanDupNote, paperSubmittedNote, recordScanPage } from '../../exam/paper-scan-pages.js';
 import { scanRowJumpable, scanRowKey, findScanMistake, pageNFor } from '../../exam/paper-scan-jump.js';
+import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
 
 const NAMES = { ziliao: '资料分析', shuliang: '数量关系', yanyu: '言语理解', panduan: '判断推理', changshi: '常识判断', shenlun: '申论' };
 const NAME_TO_KEY = Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [v, k]));
@@ -787,6 +797,8 @@ export default {
       batchMode: false,
       kbId: null,
       kbdHelp: false,
+      kbdOpen: false,
+      shortcutMap: loadShortcuts(),
       moreSheet: null,
       selIds: {},
       batchBusy: false,
@@ -1079,6 +1091,7 @@ export default {
   },
   onShow() {
     this.askSeenTick++;
+    this.shortcutMap = loadShortcuts();
     if (uni.getStorageSync('bookAiOpen')) {
       uni.removeStorageSync('bookAiOpen');
       this._pendingAiOpen = true;
@@ -1230,11 +1243,16 @@ export default {
       uni.navigateTo({ url: '/pkgA/exam/list?pid=' + pid });
     },
     // #ifdef H5
+    kbdLbl: formatKeyLabel,
+    onShortcutChange(map) {
+      this.shortcutMap = map;
+    },
     onKeydown(e) {
-      if (typeof window === 'undefined' || window.innerWidth < 1024) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typeof window === 'undefined') return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const tag = (e.target && e.target.tagName) || '';
       if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable)) return;
+      if (this.kbdOpen) return;
       const k = e.key;
       if (this.confirmSheet) {
         if (k === 'Escape') { e.preventDefault(); this.confirmSheet = null; }
@@ -1259,23 +1277,25 @@ export default {
         return;
       }
       if (this.reviewing) {
-        if (k === 'ArrowLeft') {
+        const act = matchShortcut(e, this.shortcutMap);
+        if (act === 'prev') {
           e.preventDefault();
           this.prevReview();
-        } else if (k === 'ArrowRight') {
+        } else if (act === 'next') {
           e.preventDefault();
           this.stepNextReview(this.answered);
         } else if (this.answered) {
-          if (k === 'Enter') { e.preventDefault(); this.nextReview(); }
-        } else if (this.curLetter && /^[a-dA-D]$/.test(k)) {
+          if (act === 'confirm' || k === 'Enter') { e.preventDefault(); this.nextReview(); }
+        } else if (this.curLetter && act && /^opt[A-D]$/.test(act)) {
           e.preventDefault();
-          this.pick(k.toUpperCase());
-        } else if (this.curMulti && k === 'Enter' && this.picked) {
+          this.pick(act.slice(3));
+        } else if (this.curMulti && (act === 'confirm' || k === 'Enter') && this.picked) {
           e.preventDefault();
           this.confirmMulti();
         }
         return;
       }
+      if (window.innerWidth < 1024) return;
       if (this.confirmSheet || this.batchMode || this.manualOpen || this.entryOpen || this.celebrate || this.reinforce || this.aiOpen || this.filterOpen || this.reportOpen || this.scanOpen || this.exportConfirm) return;
       const list = this.shownPage;
       if (!list.length) return;
@@ -2350,6 +2370,7 @@ export default {
 .rev-prev-btn { flex-shrink: 0; }
 .rev-next-btn { flex: 1; }
 .rev-skip-row { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sp-8); }
+.kbd-hd { display: flex; justify-content: space-between; align-items: center; }
 .verdict { font-size: var(--fs-body); font-weight: 600; margin: var(--sp-8) 0; line-height: var(--lh-body); }
 .verdict.good { color: var(--ok-strong); }
 .verdict.badv { color: var(--bad); }
