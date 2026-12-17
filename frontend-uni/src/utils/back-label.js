@@ -11,6 +11,7 @@ const ROUTE_NAMES = {
   'pkgA/stats/weekly-report': '周报',
   'pkgA/stats/practice-history': '练习历史',
   'pkgA/stats/mastery-map': '掌握度地图',
+  'pkgA/stats/leaderboard': '排行榜',
   'pkgA/social/favorites': '收藏',
   'pkgA/search/search': '搜索',
   'pkgA/share/share-q': '队友分享',

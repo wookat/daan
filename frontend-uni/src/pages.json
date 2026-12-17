@@ -146,6 +146,10 @@
         {
           "path": "stats/practice-history",
           "style": { "navigationBarTitleText": "练习历史" }
+        },
+        {
+          "path": "stats/leaderboard",
+          "style": { "navigationBarTitleText": "学习排行榜" }
         }
       ]
     }

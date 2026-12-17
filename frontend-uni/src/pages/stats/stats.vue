@@ -26,6 +26,18 @@
       <view v-if="loadErr" class="err-row">
         <kg-empty-state compact icon="wifi-off" title="统计加载失败" :desc="loadErr" cta-text="重试" @cta="load" />
       </view>
+      <kg-card class="sec unlock-lb" clickable chevron @click="goLeaderboard">
+        <view class="km-entry">
+          <view class="todo-ico is-warn"><l-icon name="trophy" :size="20" tone="on-brand" /></view>
+          <view class="grow">
+            <view class="lb-head-line">
+              <text class="km-entry-t">学习排行榜</text>
+              <kg-tag tone="brand">日/周榜</kg-tag>
+            </view>
+            <text class="km-entry-s">{{ lbPreview.headline }} · {{ lbPreview.subline }}</text>
+          </view>
+        </view>
+      </kg-card>
     </template>
 
     <kg-two-col v-else>
@@ -206,6 +218,28 @@
           </view>
         </kg-card>
 
+        <!-- 学习排行榜入口 -->
+        <kg-card class="sec" clickable chevron @click="goLeaderboard">
+          <view class="km-entry">
+            <view class="todo-ico is-warn"><l-icon name="trophy" :size="20" tone="on-brand" /></view>
+            <view class="grow">
+              <view class="lb-head-line">
+                <text class="km-entry-t">学习排行榜</text>
+                <kg-tag tone="brand">日/周榜</kg-tag>
+              </view>
+              <text class="km-entry-s">{{ lbPreview.headline }}</text>
+              <text class="km-entry-s num">{{ lbPreview.subline }}</text>
+            </view>
+          </view>
+          <view v-if="lbPreview.top3.length" class="lb-mini">
+            <view v-for="row in lbPreview.top3" :key="row.rank + '-' + row.name" class="lb-mini-row">
+              <text class="lb-mini-r num" :class="'is-r' + row.rank">{{ row.rank }}</text>
+              <text class="lb-mini-n">{{ row.name }}</text>
+              <text class="lb-mini-v num">{{ row.answered }}题 · {{ fmtLbDur(row.study_secs) }}</text>
+            </view>
+          </view>
+        </kg-card>
+
         <kg-card class="sec" clickable chevron @click="goCalendar">
           <view class="km-entry">
             <view class="todo-ico"><l-icon name="calendar-check" :size="20" tone="on-brand" /></view>
@@ -338,6 +372,7 @@ import { snapshotViewMixin } from '../../practice/snapshot-view.js';
 import { setBookBadge } from '../../utils/tabbar-badge.js';
 import { visColors } from '../../utils/vis-colors.js';
 import { motionDuration } from '../../a11y/a11y-motion.js';
+import { formatStudyDuration, leaderboardPreviewSummary } from '../../stats/leaderboard.js';
 
 // 统一柱状图底座：带坐标虚线、悬停提示与数值标签
 function barOption(c, data, { yMax = 100, labels = null, markY = null, markLabel = '', unit = '', showLabel = false } = {}) {
@@ -420,7 +455,7 @@ export default {
   mixins: [snapshotViewMixin({ noun: '统计', reload: 'refreshAccountData' })],
   data() {
     const ww = (uni.getSystemInfoSync && uni.getSystemInfoSync().windowWidth) || 0;
-    return { UNLOCK_N, wideScreen: ww >= 1024, authUser: getAuthUser(), loadErr: '', byModule: [], byType: [], byReason: [], pstats: { byModule: {}, days: {} }, kmCov: null, history: [], showAllHist: false, growth: null, reco: null, dueN: 0, dueSynced: false, gwMod: '', slStats: null, slIssuesOpen: false, modOpen: false, topOpen: false, hmDays: null, svStreak: null, examAttempts: null, examTarget: null, statsPredData: null, themeTick: 0 };
+    return { UNLOCK_N, wideScreen: ww >= 1024, authUser: getAuthUser(), loadErr: '', byModule: [], byType: [], byReason: [], pstats: { byModule: {}, days: {} }, kmCov: null, history: [], showAllHist: false, growth: null, reco: null, dueN: 0, dueSynced: false, gwMod: '', slStats: null, slIssuesOpen: false, modOpen: false, topOpen: false, hmDays: null, svStreak: null, examAttempts: null, examTarget: null, statsPredData: null, lbData: null, themeTick: 0 };
   },
   computed: {
     hasData() {
@@ -447,6 +482,9 @@ export default {
     },
     shownTypes() {
       return this.topOpen ? this.byType : this.byType.slice(0, 5);
+    },
+    lbPreview() {
+      return leaderboardPreviewSummary(this.lbData);
     },
     weakAxes() {
       // 有作答（n>0）即有数据；全错模块 pct=0 仍是最薄弱
@@ -798,6 +836,7 @@ export default {
       this.authUser = getAuthUser();
       this.pstats = uni.getStorageSync('pstats') || { byModule: {}, days: {} };
       this.history = this.loadHist();
+      this.loadLeaderboardPreview();
       this.loadBundle().then((ok) => {
         if (ok) return;
         this.loadHeatmap();
@@ -872,6 +911,7 @@ export default {
       this.byModule = [];
       this.byType = [];
       this.byReason = [];
+      this.lbData = null;
       this.loadErr = '';
       if (this.$refs.predict && this.$refs.predict.reset) this.$refs.predict.reset();
       this.refreshAccountData();
@@ -926,6 +966,22 @@ export default {
     },
     goCalendar() {
       uni.navigateTo({ url: '/pages/stats/calendar' });
+    },
+    goLeaderboard() {
+      uni.navigateTo({ url: '/pkgA/stats/leaderboard' });
+    },
+    fmtLbDur(secs) {
+      return formatStudyDuration(secs);
+    },
+    async loadLeaderboardPreview() {
+      const p = '/api/leaderboard?period=week&metric=count&uid=' + encodeURIComponent(anonUid()) + '&limit=3';
+      const snap = snapPeek(p);
+      if (snap) this.lbData = snap;
+      try {
+        const d = await request(p);
+        this.noteSnapshot(d);
+        this.lbData = d;
+      } catch (e) { /* 非关键路径 */ }
     },
     goPomo() {
       uni.navigateTo({ url: '/pages/stats/pomo' });
@@ -1176,6 +1232,16 @@ export default {
 .km-entry { display: flex; align-items: center; gap: var(--sp-12); }
 .km-entry-t { display: block; font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .km-entry-s { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-top: 2px; }
+.lb-head-line { display: flex; align-items: center; gap: var(--sp-8); }
+.lb-mini { margin-top: var(--sp-12); padding-top: var(--sp-8); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-4); }
+.lb-mini-row { display: flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-caption); }
+.lb-mini-r { width: 20px; height: 20px; border-radius: var(--r-full); background: var(--fill); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 600; }
+.lb-mini-r.is-r1 { background: var(--warn); color: var(--on-brand); }
+.lb-mini-r.is-r2 { background: var(--brand); color: var(--on-brand); }
+.lb-mini-r.is-r3 { background: var(--brand-soft-2); color: var(--brand-text); }
+.lb-mini-n { flex: 1; min-width: 0; color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-mini-v { color: var(--ink-3); flex-shrink: 0; }
+.unlock-lb { margin-top: var(--card-gap); }
 .km-ring { flex-shrink: 0; }
 .km-cov-t { font-size: var(--fs-caption); font-weight: 600; color: var(--brand-text); }
 .km-group { margin-bottom: var(--sp-12); }
@@ -1227,7 +1293,7 @@ export default {
 @media (min-width: 1024px) {
   .wrap.stats { max-width: 1064px; padding-top: var(--sp-24); }
   .wrap.stats.is-locked .strip { max-width: 560px; margin: 0 auto var(--card-gap); }
-  .unlock-card { max-width: 560px; margin: 0 auto; }
+  .unlock-card, .unlock-lb { max-width: 560px; margin-left: auto; margin-right: auto; }
 }
 /* #endif */
 </style>
