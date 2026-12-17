@@ -517,7 +517,7 @@ def reinforce_questions(uid: str, tag3: str | None = None, module: str | None = 
         return [rows[i] for i in ids if i in rows]
 
     out: list[dict] = []
-    seen: set = set()
+    seen: set = set(db.excluded_question_ids(conn, uid))
     if tag3:
         got = _pick("tag3=?", [tag3], limit, seen)
         # 资料分析：优先把同材料的题成组带上

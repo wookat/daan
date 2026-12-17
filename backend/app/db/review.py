@@ -504,6 +504,7 @@ def due_mix_questions(
             ph = ",".join("?" * len(excl_subs))
             where.append(f"(q.submodule IS NULL OR q.submodule NOT IN ({ph}))")
             args.extend(excl_subs)
+    excl_qids = db.excluded_question_ids(conn, uid)
     rows = conn.execute(
         "SELECT q.*, m.id AS due_mid, m.module AS m_module, COALESCE(m.review_streak,0) AS due_streak "
         f"FROM mistakes m JOIN questions q ON q.id=m.question_id WHERE {' AND '.join(where)} "
@@ -512,7 +513,7 @@ def due_mix_questions(
     ).fetchall()
     conn.close()
     out: list[dict] = []
-    seen: set = set(exclude or ())
+    seen: set = set(exclude or ()) | excl_qids
     for r in rows:
         d = dict(r)
         if d["id"] in seen or db.foreign_module_qid(d.pop("m_module"), d["id"]):

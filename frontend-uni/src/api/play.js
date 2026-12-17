@@ -91,6 +91,31 @@ export function shareAnswer(sid, picked, secs) {
   });
 }
 
+// ---------- 答题「已会 / 排除此题」 ----------
+
+export function excludeQuestion(questionId, uid) {
+  return request(`/api/questions/${encodeURIComponent(questionId)}/exclude`, {
+    method: 'POST',
+    data: { uid: uid || anonUid() },
+  });
+}
+
+export function unexcludeQuestion(questionId, uid) {
+  return request(`/api/questions/${encodeURIComponent(questionId)}/exclude?uid=${encodeURIComponent(uid || anonUid())}`, {
+    method: 'DELETE',
+  });
+}
+
+export function fetchExcludedQuestions(uid, limit = 100) {
+  return request(`/api/excluded_questions?uid=${encodeURIComponent(uid || anonUid())}&limit=${limit}`);
+}
+
+export function clearExcludedQuestions(uid) {
+  return request(`/api/excluded_questions?uid=${encodeURIComponent(uid || anonUid())}`, {
+    method: 'DELETE',
+  });
+}
+
 // 分享分桶：按 uid 稳定分 a/b，只随 URL 下发供 share_open/share_answer/share_copy 漏斗对比
 export function shareVariant() {
   const uid = anonUid();

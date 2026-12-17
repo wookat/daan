@@ -110,6 +110,9 @@
           <wd-cell key="offline" title="离线题包" :value="offlineN ? offlineN + ' 个题包' : '未下载'" is-link clickable @click="goOffline">
             <template #icon><view class="cell-ico"><l-icon name="package" :size="20" tone="info" /></view></template>
           </wd-cell>
+          <wd-cell key="excluded" title="已排除的题" :value="excludedTotal ? excludedTotal + ' 题' : '管理/恢复'" is-link clickable @click="openExcluded">
+            <template #icon><view class="cell-ico"><l-icon name="eye-off" :size="20" tone="info" /></view></template>
+          </wd-cell>
           <wd-cell key="sfx" title="答题音效" clickable @click="toggleSfx">
             <template #icon><view class="cell-ico"><l-icon name="bell" :size="20" tone="info" /></view></template>
             <view class="sw-stop" @click.stop><kg-switch :model-value="sfxOn" aria-label="答题音效" @update:model-value="setSfx" /></view>
@@ -207,6 +210,26 @@
     />
 
     <!-- 关于：产品链接/协议/版权统一收纳（不再散落页脚） -->
+    <kg-sheet v-model="excludedOpen" title="已排除的题（已会）" size="lg">
+      <view class="sheet-body">
+        <text class="sheet-tip">答题时标为「已会」的题不会再被随机抽到，可随时恢复出题</text>
+        <kg-skeleton v-if="excludedLoading" preset="lines" />
+        <kg-empty-state v-else-if="!excludedList.length" compact icon="circle-check" title="还没有排除过题目" desc="刷题时点击工具栏的隐藏图标即可把已掌握的题移出题池" />
+        <view v-else class="excl-list">
+          <view v-for="it in excludedList" :key="it.question_id" class="excl-item">
+            <view class="excl-info">
+              <kg-tag v-if="it.module" tone="neutral">{{ modName(it.module) }}</kg-tag>
+              <text class="excl-q">{{ (it.question || ('题目 #' + it.question_id)).slice(0, 72) }}</text>
+            </view>
+            <kg-button variant="ghost" size="sm" @click="restoreExcluded(it.question_id)">恢复</kg-button>
+          </view>
+        </view>
+      </view>
+      <template #footer>
+        <kg-button v-if="excludedList.length && !excludedLoading" variant="secondary" size="md" block @click="restoreAllExcluded">全部恢复出题（{{ excludedTotal }} 题）</kg-button>
+      </template>
+    </kg-sheet>
+
     <kg-sheet v-model="aboutOpen" title="关于">
       <view class="sheet-body">
         <text class="about-name">答岸</text>
@@ -234,7 +257,7 @@
 </template>
 
 <script>
-import { request, snapPeek, getAuthUser, authLogout, clearAuth, anonUid, fetchCheckinBadges, fetchCommentInbox } from '../../api/api.js';
+import { request, snapPeek, getAuthUser, authLogout, clearAuth, anonUid, fetchCheckinBadges, fetchCommentInbox, fetchExcludedQuestions, unexcludeQuestion, clearExcludedQuestions } from '../../api/api.js';
 import { syncCloudFavs } from '../../fav/fav-sync.js';
 import { favsLocalOnly } from '../../exam/exam-fav.js';
 import { md } from '../../utils/md.js';
@@ -292,6 +315,10 @@ export default {
       restoreCode: '',
       bkCopied: false,
       aboutOpen: false,
+      excludedOpen: false,
+      excludedList: [],
+      excludedTotal: 0,
+      excludedLoading: false,
       announceOpen: false,
       fbConfirm: null,
       logoutConfirm: null,
@@ -412,6 +439,9 @@ export default {
       this.badgeInfo = null;
       this.inboxUnread = 0;
       this.teamName = '';
+      this.excludedOpen = false;
+      this.excludedList = [];
+      this.excludedTotal = 0;
       this.favN = (uni.getStorageSync('favQuestions') || []).length;
       syncCloudFavs().then((list) => { if (list) this.favN = list.length; });
       this.refreshAccountData();
@@ -683,6 +713,41 @@ export default {
       if (!this.announce) return;
       this.announceOpen = true;
     },
+    modName(m) {
+      return moduleLabel(m) || m || '';
+    },
+    async openExcluded() {
+      this.excludedOpen = true;
+      this.excludedLoading = true;
+      try {
+        const d = await fetchExcludedQuestions(anonUid(), 100);
+        this.excludedList = (d && d.items) || [];
+        this.excludedTotal = (d && d.total) || this.excludedList.length;
+      } catch (e) {
+        toastErrFrom(e, '加载失败，请稍后重试');
+      }
+      this.excludedLoading = false;
+    },
+    async restoreExcluded(qid) {
+      try {
+        const d = await unexcludeQuestion(qid, anonUid());
+        this.excludedList = this.excludedList.filter((x) => x.question_id !== qid);
+        this.excludedTotal = (d && typeof d.total === 'number') ? d.total : this.excludedList.length;
+        toastOk('已恢复出题');
+      } catch (e) {
+        toastErrFrom(e, '恢复失败，请稍后重试');
+      }
+    },
+    async restoreAllExcluded() {
+      try {
+        await clearExcludedQuestions(anonUid());
+        this.excludedList = [];
+        this.excludedTotal = 0;
+        toastOk('已全部恢复');
+      } catch (e) {
+        toastErrFrom(e, '恢复失败，请稍后重试');
+      }
+    },
     feedback() {
       this.fbConfirm = () => {
         uni.setClipboardData({ data: 'support@zalize.com', success: () => toastOk('支持邮箱已复制') });
@@ -787,6 +852,10 @@ export default {
 .about-item:last-child { border-bottom: none; }
 .about-item-t { font-size: var(--fs-sub); color: var(--ink); }
 .about-copy { display: block; font-size: var(--fs-caption); color: var(--ink-3); text-align: center; margin-top: var(--sp-24); }
+.excl-list { display: flex; flex-direction: column; gap: var(--sp-8); }
+.excl-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); }
+.excl-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); }
+.excl-q { font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-sub); word-break: break-word; }
 
 /* #ifdef H5 */
 @media (min-width: 768px) {

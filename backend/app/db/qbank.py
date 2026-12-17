@@ -7,7 +7,94 @@ import time
 import app.db as db
 from app.services import difficulty
 
-__all__ = ["_draw", "_pick_invalidate", "_pick_pools", "_pick_rebuild", "_pick_scan", "export_questions", "get_explain_cache", "grouped_ziliao_questions", "question_counts", "questions_by_ids", "random_questions", "rate_explain", "rate_question_hs", "real_filters", "save_explain_cache", "set_question_hs_explanation", "submodule_counts"]
+__all__ = ["_draw", "_ensure_excluded_questions", "_pick_invalidate", "_pick_pools", "_pick_rebuild", "_pick_scan", "clear_excluded_questions", "exclude_question", "excluded_question_count", "excluded_question_ids", "export_questions", "get_explain_cache", "grouped_ziliao_questions", "list_excluded_questions", "question_counts", "questions_by_ids", "random_questions", "rate_explain", "rate_question_hs", "real_filters", "save_explain_cache", "set_question_hs_explanation", "submodule_counts", "unexclude_question"]
+
+
+def _ensure_excluded_questions(conn) -> None:
+    if db._is_ensured(conn, "user_excluded_questions"):
+        return
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS user_excluded_questions (
+            uid TEXT NOT NULL,
+            question_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            PRIMARY KEY (uid, question_id)
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ueq_uid ON user_excluded_questions(uid, created_at)")
+    db._mark_ensured(conn, "user_excluded_questions")
+
+
+def excluded_question_ids(conn, uid: str | None) -> set[int]:
+    if not uid:
+        return set()
+    _ensure_excluded_questions(conn)
+    return {
+        r["question_id"]
+        for r in conn.execute(
+            "SELECT question_id FROM user_excluded_questions WHERE uid=?",
+            (uid,),
+        )
+    }
+
+
+def exclude_question(uid: str, question_id: int) -> bool:
+    conn = db.get_conn()
+    _ensure_excluded_questions(conn)
+    conn.execute(
+        "INSERT OR REPLACE INTO user_excluded_questions (uid, question_id, created_at) VALUES (?,?,?)",
+        (uid, question_id, time.time()),
+    )
+    conn.commit()
+    conn.close()
+    return True
+
+
+def unexclude_question(uid: str, question_id: int) -> bool:
+    conn = db.get_conn()
+    _ensure_excluded_questions(conn)
+    cur = conn.execute(
+        "DELETE FROM user_excluded_questions WHERE uid=? AND question_id=?",
+        (uid, question_id),
+    )
+    conn.commit()
+    ok = cur.rowcount > 0
+    conn.close()
+    return ok
+
+
+def clear_excluded_questions(uid: str) -> int:
+    conn = db.get_conn()
+    _ensure_excluded_questions(conn)
+    cur = conn.execute("DELETE FROM user_excluded_questions WHERE uid=?", (uid,))
+    conn.commit()
+    n = cur.rowcount
+    conn.close()
+    return n
+
+
+def excluded_question_count(uid: str) -> int:
+    conn = db.get_conn()
+    _ensure_excluded_questions(conn)
+    n = conn.execute("SELECT COUNT(*) n FROM user_excluded_questions WHERE uid=?", (uid,)).fetchone()["n"]
+    conn.close()
+    return n
+
+
+def list_excluded_questions(uid: str, limit: int = 100) -> list[dict]:
+    conn = db.get_conn()
+    _ensure_excluded_questions(conn)
+    rows = conn.execute(
+        """SELECT e.question_id, e.created_at, q.module, q.submodule, q.question
+           FROM user_excluded_questions e
+           LEFT JOIN questions q ON q.id = e.question_id
+           WHERE e.uid=?
+           ORDER BY e.created_at DESC
+           LIMIT ?""",
+        (uid, min(max(limit, 1), 200)),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
 
 
 def _pick_rebuild(module, submodule, tag3, year, region, exclude_subs: tuple[str, ...] = ()):
@@ -124,6 +211,7 @@ def random_questions(
     where = []
     args: list = []
     done: list[int] = []
+    excl_qids: set[int] = set()
     order = "has_hs DESC, RANDOM()"
     if adaptive and uid and (module or submodule or tag3):
         db._ensure_answer_log(conn)
@@ -153,6 +241,7 @@ def random_questions(
             )
     if uid:
         db._ensure_answer_log(conn)
+        excl_qids = excluded_question_ids(conn, uid)
         done = [
             r["question_id"]
             for r in conn.execute(
@@ -160,9 +249,10 @@ def random_questions(
                 (uid,),
             )
         ]
-        if done:
-            where.append(f"id NOT IN ({','.join('?' * len(done))})")
-            args.extend(done)
+        skip_ids = list(set(done) | excl_qids)
+        if skip_ids:
+            where.append(f"id NOT IN ({','.join('?' * len(skip_ids))})")
+            args.extend(skip_ids)
     if module:
         where.append("module=?")
         args.append(module)
@@ -199,14 +289,14 @@ def random_questions(
         pools = _pick_pools(conn, module, submodule, tag3, year, region, excl_subs)
         real_tiers = [pools[(1, 1)], pools[(1, 0)]]
         any_tiers = [pools[(1, 1)] + pools[(0, 1)], pools[(1, 0)] + pools[(0, 0)]]
-        exclude: set = set(done)
+        exclude: set = set(done) | excl_qids
         if real_only:
             ids = _draw(real_tiers, limit, exclude)
         else:
             ids = _draw(real_tiers, max(1, round(limit * 0.6)), exclude)
             ids += _draw(any_tiers, limit - len(ids), exclude)
         if len(ids) < limit and done:
-            ids += _draw(real_tiers if real_only else any_tiers, limit - len(ids), set(ids))
+            ids += _draw(real_tiers if real_only else any_tiers, limit - len(ids), set(ids) | excl_qids)
     else:
         if not real_only:
             want_real = max(1, round(limit * 0.6))
@@ -243,13 +333,14 @@ def random_questions(
             if region:
                 base_args.append(region)
             clause2 = "WHERE " + " AND ".join(where2)
-            placeholders = ",".join("?" * len(ids)) or "0"
+            skip_fallback = list(set(ids) | excl_qids)
+            placeholders = ",".join("?" * len(skip_fallback)) or "0"
             ids += [
                 r["id"]
                 for r in conn.execute(
                     f"SELECT id FROM questions INDEXED BY {'idx_q_tag3_pick' if tag3 else 'idx_q_pick'} {clause2} AND id NOT IN ({placeholders}) "
                     "ORDER BY has_hs DESC, RANDOM() LIMIT ?",
-                    (*base_args, *ids, limit - len(ids)),
+                    (*base_args, *skip_fallback, limit - len(ids)),
                 )
             ]
     random.shuffle(ids)
@@ -303,7 +394,9 @@ def grouped_ziliao_questions(limit: int = 10, uid: str | None = None) -> list[di
         return random_questions("ziliao", limit, uid=uid)
     out: list[dict] = []
     done: set[int] = set()
+    excl_qids: set[int] = set()
     if uid:
+        excl_qids = excluded_question_ids(conn, uid)
         done = {
             r["question_id"]
             for r in conn.execute(
@@ -320,6 +413,8 @@ def grouped_ziliao_questions(limit: int = 10, uid: str | None = None) -> list[di
             "AND disabled=0 ORDER BY id LIMIT 5",
             (h,),
         ).fetchall()
+        if excl_qids:
+            rows = [r for r in rows if r["id"] not in excl_qids]
         if len(rows) < 2:
             continue
         if done and any(r["id"] in done for r in rows):

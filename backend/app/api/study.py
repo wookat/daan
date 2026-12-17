@@ -315,6 +315,49 @@ def api_question_report(body: dict, request: Request):
     rid, updated = db.add_question_report(qid, uid, rtype, detail)
     return {"id": rid, "updated": updated}
 
+
+@router.post("/api/questions/{qid}/exclude")
+def api_exclude_question(qid: int, body: dict, request: Request):
+    uid = str(body.get("uid") or "").strip()[:64]
+    if not uid:
+        raise HTTPException(400, "缺少 uid")
+    if qid <= 0:
+        raise HTTPException(400, "无效题目 ID")
+    rl(request, "qexclude", 120, 3600, uid)
+    db.exclude_question(uid, qid)
+    return {"ok": True, "question_id": qid, "total": db.excluded_question_count(uid)}
+
+
+@router.delete("/api/questions/{qid}/exclude")
+def api_unexclude_question(qid: int, uid: str, request: Request):
+    u = (uid or "").strip()[:64]
+    if not u:
+        raise HTTPException(400, "缺少 uid")
+    rl(request, "qexclude", 120, 3600, u)
+    removed = db.unexclude_question(u, qid)
+    return {"ok": True, "removed": removed, "question_id": qid, "total": db.excluded_question_count(u)}
+
+
+@router.get("/api/excluded_questions")
+def api_list_excluded_questions(uid: str, limit: int = 100):
+    u = (uid or "").strip()[:64]
+    if not u:
+        raise HTTPException(400, "缺少 uid")
+    return {
+        "items": db.list_excluded_questions(u, clamp_limit(limit, 200)),
+        "total": db.excluded_question_count(u),
+    }
+
+
+@router.delete("/api/excluded_questions")
+def api_clear_excluded_questions(uid: str, request: Request):
+    u = (uid or "").strip()[:64]
+    if not u:
+        raise HTTPException(400, "缺少 uid")
+    rl(request, "qexclude", 30, 3600, u)
+    deleted = db.clear_excluded_questions(u)
+    return {"ok": True, "deleted": deleted}
+
 @router.post("/api/practice_result")
 def api_practice_result(body: dict, request: Request):
     rl(request, "presult", 60, 3600)

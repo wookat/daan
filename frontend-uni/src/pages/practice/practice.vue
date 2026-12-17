@@ -146,6 +146,9 @@
             <view class="kg-tool" :class="{ on: isFav }" role="button" :aria-label="isFav ? '取消收藏' : '收藏本题'" :aria-pressed="isFav ? 'true' : 'false'" hover-class="tool-hover" @click="toggleFav">
               <l-icon :class="{ 'kg-icon-pop': favPop }" name="star" :size="24" :tone="isFav ? 'warn' : 'ink-2'" :fill="isFav ? 'currentColor' : 'none'" />
             </view>
+            <view v-if="!examMode && cur && cur.id && !cur._sz" class="kg-tool" role="button" aria-label="已会，排除此题" hover-class="tool-hover" @click="excludeCurrentQuestion">
+              <l-icon name="eye-off" :size="22" tone="ink-2" />
+            </view>
             <view class="kg-tool" role="button" aria-label="练习工具" hover-class="tool-hover" @click="toolsOpen = true">
               <l-icon name="sliders-horizontal" :size="24" tone="ink-2" />
             </view>
@@ -193,6 +196,7 @@
           <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.confirm) }}</text><text class="kbd-d">下一题</text></view>
           <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.prev) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.next) }}</text><text class="kbd-d">上一题 / 下一题</text></view>
           <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.scratch) }}</text><text class="kbd-d">草稿本（透明勾画）</text></view>
+          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.exclude) }}</text><text class="kbd-d">已会（排除此题）</text></view>
         </kg-card>
       </template>
       <!-- #endif -->
@@ -479,12 +483,13 @@
     />
     <kg-shortcut-sheet v-model="kbdOpen" :shortcuts="shortcutMap" @change="onShortcutChange" />
     <!-- #endif -->
+    <kg-undo-bar />
   </view>
 </template>
 
 <script>
-import { request, BASE_URL, anonUid, removeFav, setFav, fetchCheckinBadges, getAuthUser, trackEvent } from '../../api/api.js';
-import { humanErrorText, toastOk, toastInfo, toastErrFrom } from '../../utils/toast.js';
+import { request, BASE_URL, anonUid, removeFav, setFav, fetchCheckinBadges, getAuthUser, trackEvent, excludeQuestion, unexcludeQuestion } from '../../api/api.js';
+import { humanErrorText, toastOk, toastInfo, toastErrFrom, showUndoToast } from '../../utils/toast.js';
 import { markFavLocalOnly } from '../../exam/exam-fav.js';
 import { syncCloudFavs } from '../../fav/fav-sync.js';
 import { enqueueAnswers, enqueueMistake, drawOffline, flushOfflineQueue } from '../../services/offline.js';
@@ -518,6 +523,7 @@ import { backLabel } from '../../utils/back-label.js';
 import { practiceNavTitle, practicePageOnTop } from '../../practice/practice-title.js';
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
 import { createSwipeTracker } from '../../utils/swipe-nav.js';
+import { removeSessionItem, restoreSessionItem } from '../../practice/exclude-item.js';
 
 
 function loadPStats() {
@@ -2014,6 +2020,11 @@ export default {
         this.toggleScratch();
         return;
       }
+      if (act === 'exclude' && !this.examMode && this.cur && this.cur.id && !this.cur._sz) {
+        e.preventDefault();
+        this.excludeCurrentQuestion();
+        return;
+      }
       if (/^opt[A-D]$/.test(act) && !this.picked && !this.beiMode) {
         const K = act.slice(3);
         if (this.cur.options && this.cur.options[K] != null) {
@@ -2034,6 +2045,49 @@ export default {
     // #endif
     toggleScratch() {
       this.scratchOpen = !this.scratchOpen;
+    },
+    excludeCurrentQuestion() {
+      if (this.examMode || !this.cur || !this.cur.id || this.cur._sz) return;
+      const q = this.cur;
+      const qid = q.id;
+      const origIdx = this.idx;
+      if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; }
+      if (this._advTimer) { clearTimeout(this._advTimer); this._advTimer = null; }
+      const res = removeSessionItem(this.items, origIdx);
+      this.items = res.items;
+      if (res.finished) {
+        this.idx = 0;
+        this.picked = '';
+        this.multiSel = [];
+        this.stopQTimer();
+        uni.removeStorageSync('pendingSession');
+        this.clearServerProgress();
+        if (this.answeredCount > 0) this.finish();
+        else this.leave();
+      } else {
+        this.navDir = 'next';
+        this.qAnimSeq++;
+        this.idx = res.nextIdx;
+        this.picked = (this.cur && this.cur._picked) || '';
+        this.multiSel = [];
+        this.startQTimer();
+        this.saveSession();
+      }
+      excludeQuestion(qid, anonUid()).catch(() => {});
+      showUndoToast('已标为已会，不再抽到本题', () => {
+        unexcludeQuestion(qid, anonUid()).catch(() => {});
+        if (!this.session) return;
+        const back = restoreSessionItem(this.items, origIdx, q);
+        this.items = back.items;
+        this.navDir = 'prev';
+        this.qAnimSeq++;
+        this.idx = back.idx;
+        this.picked = q._picked || '';
+        this.multiSel = [];
+        this.startQTimer();
+        this.saveSession();
+        toastOk('已恢复本题');
+      });
     },
     onSwipeStart(e) {
       if (!this._swipe) this._swipe = createSwipeTracker();
