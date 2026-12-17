@@ -3,21 +3,45 @@
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 
-/** 复习条目 → [{ k, t }]；t 为空串时模板只显示字母。 */
+/** 复习条目 → [{ k, t, imgs? }]；无图时保持 { k, t } 兼容旧契约，有 option_imgs 时附带 imgs。 */
 export function reviewOptions(cur) {
   const o = cur && typeof cur === 'object' ? cur.options : null;
-  if (o && typeof o === 'object' && !Array.isArray(o)) {
-    const ks = Object.keys(o)
-      .filter((k) => /^[A-Z]$/.test(k) && typeof o[k] === 'string' && o[k].trim())
-      .sort();
-    if (ks.length >= 2) return ks.map((k) => ({ k, t: o[k].trim() }));
+  const oi = cur && typeof cur === 'object' && cur.option_imgs && typeof cur.option_imgs === 'object' && !Array.isArray(cur.option_imgs)
+    ? cur.option_imgs
+    : null;
+  const imgsOf = (k) => {
+    const arr = oi && Array.isArray(oi[k]) ? oi[k].filter((x) => typeof x === 'string' && x.trim()) : [];
+    return arr.length ? arr : null;
+  };
+  const validObj = o && typeof o === 'object' && !Array.isArray(o);
+  const keySet = new Set();
+  if (validObj) {
+    for (const k of Object.keys(o)) {
+      if (/^[A-Z]$/.test(k) && typeof o[k] === 'string' && o[k].trim()) keySet.add(k);
+    }
   }
-  return LETTERS.map((k) => ({ k, t: '' }));
+  if (oi) {
+    for (const k of Object.keys(oi)) {
+      if (/^[A-Z]$/.test(k) && imgsOf(k)) keySet.add(k);
+    }
+  }
+  const ks = [...keySet].sort();
+  if (ks.length >= 2) {
+    return ks.map((k) => {
+      const t = validObj && typeof o[k] === 'string' ? o[k].trim() : '';
+      const imgs = imgsOf(k);
+      return imgs ? { k, t, imgs } : { k, t };
+    });
+  }
+  return LETTERS.map((k) => {
+    const imgs = imgsOf(k);
+    return imgs ? { k, t: '', imgs } : { k, t: '' };
+  });
 }
 
-/** 选项文本是否需要整行铺出（有任一非空文本）。 */
+/** 选项是否需要整行铺出（有任一非空文本或选项配图）。 */
 export function reviewOptionsFull(opts) {
-  return Array.isArray(opts) && opts.some((x) => x && x.t);
+  return Array.isArray(opts) && opts.some((x) => x && (x.t || (Array.isArray(x.imgs) && x.imgs.length > 0)));
 }
 
 // 正确答案归一化：从字段文本提取 A–D 字母集（多选排序去重），无字母返回 null

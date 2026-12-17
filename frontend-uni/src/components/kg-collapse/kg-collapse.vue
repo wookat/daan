@@ -34,5 +34,6 @@ export default {
 }
 .kg-col.is-open > .kg-col__in {
   opacity: 1;
+  contain: none;
 }
 </style>

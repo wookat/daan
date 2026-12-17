@@ -9,6 +9,7 @@ import { similarItemFromQuestion, mistakeRecFromExtra, reviewReasonMid, reviewAs
 import { buildReviewSnap, parseReviewSnap, reviewElapsedSecs } from '../../review/review-snap.js';
 import { nextReviewText, reviewSummary, similarRoom, reviewDueLeft } from '../../review/review-summary.js';
 import { reviewOptions, reviewOptionsFull, extractLetter } from '../../review/review-opts.js';
+import { restoreReviewState, resolveReviewStep } from '../../review/review-nav.js';
 import { toastOk } from '../../utils/toast.js';
 
 export const reviewComputed = {
@@ -173,6 +174,8 @@ export const reviewOps = {
     async record(correct) {
       this.wasCorrect = correct;
       this.answered = true;
+      this.cur._answered = true;
+      this.cur._picked = this.picked;
       this.cur._res = correct;
       if (this.cur._extra) {
         if (!correct) this.saveExtraWrong(this.cur);
@@ -278,12 +281,34 @@ export const reviewOps = {
       uni.switchTab({ url: '/pages/ask/ask' });
     },
 
+    gotoReview(idx, dir = 'fade') {
+      if (idx < 0 || idx >= this.rItems.length || idx === this.rIdx) return;
+      this.navDir = dir;
+      this.rIdx = idx;
+      const st = restoreReviewState(this.rItems[idx]);
+      this.picked = st.picked;
+      this.answered = st.answered;
+      this.wasCorrect = st.wasCorrect;
+      this.nextDays = st.nextDays;
+      this.streak = st.streak;
+      this._qStart = Date.now();
+      this.saveReviewSnap();
+    },
+
+    prevReview() {
+      const step = resolveReviewStep(this.rIdx, this.rItems.length, -1, false);
+      if (step.action === 'goto') this.gotoReview(step.idx, step.dir);
+    },
+
+    stepNextReview(allowFinish = false) {
+      const step = resolveReviewStep(this.rIdx, this.rItems.length, 1, allowFinish);
+      if (step.action === 'goto') this.gotoReview(step.idx, step.dir);
+      else if (step.action === 'finish') this.nextReview();
+    },
+
     nextReview() {
       if (this.rIdx + 1 < this.rItems.length) {
-        this.navDir = 'next';
-        this.rIdx++;
-        this.resetQ();
-        this.saveReviewSnap();
+        this.gotoReview(this.rIdx + 1, 'next');
       } else {
         this.celebrateN = this.rItems.filter((q) => !q._extra && !q._requeued).length;
         this.dueLeft = reviewDueLeft(this.dueTotal, this.celebrateN);

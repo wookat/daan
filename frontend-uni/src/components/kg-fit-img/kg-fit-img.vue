@@ -14,17 +14,25 @@ export default {
     mode: { type: String, default: 'widthFix' },
   },
   emits: ['click'],
-  data() { return { nw: 0 }; },
+  data() { return { nw: 0, nh: 0 }; },
   watch: {
-    src() { this.nw = 0; },
+    src() { this.nw = 0; this.nh = 0; },
   },
   computed: {
-    fitStyle() { return this.nw ? { width: `${this.nw}px` } : null; },
+    fitStyle() {
+      if (!this.nw) return null;
+      if (this.nh && this.mode === 'widthFix') {
+        return { width: `${this.nw}px`, aspectRatio: `${this.nw} / ${this.nh}`, height: 'auto' };
+      }
+      return { width: `${this.nw}px` };
+    },
   },
   methods: {
     onLoad(e) {
       const w = e && e.detail && e.detail.width;
+      const h = e && e.detail && e.detail.height;
       if (w) this.nw = w;
+      if (h) this.nh = h;
     },
   },
 };

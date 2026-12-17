@@ -13,6 +13,7 @@
       </view>
       <view :key="rIdx" class="rev-stage" :class="'kg-q-enter-' + navDir">
       <view class="q" :style="qStyle">{{ cur.question_text }}</view>
+      <kg-fit-img v-if="cur.image" :src="imgUrl(cur.image)" mode="widthFix" class="optimg rev-img" @click="previewImg(cur.image)" />
       <view v-if="curLetter" class="opts" :class="{ full: curOptFull }">
         <view
           v-for="o in curOpts"
@@ -22,7 +23,13 @@
           role="button"
           :aria-label="o.t ? o.k + '. ' + o.t : o.k"
           @click="pick(o.k)"
-        ><text class="opt-k">{{ o.k }}</text><text v-if="o.t" class="opt-t" :style="optStyle">{{ o.t }}</text></view>
+        >
+          <text class="opt-k">{{ o.k }}</text>
+          <text v-if="o.t" class="opt-t" :style="optStyle">{{ o.t }}</text>
+          <view v-if="o.imgs && o.imgs.length" class="opt-imgs">
+            <kg-fit-img v-for="(im, ii) in o.imgs" :key="ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImg(im)" />
+          </view>
+        </view>
       </view>
       <view v-if="answered" class="rev-after">
         <view class="verdict" :class="wasCorrect ? 'good' : 'badv'">{{ verdictText }}</view>
@@ -39,7 +46,10 @@
           <kg-button v-if="reviewAskSeen" variant="text" size="md" block aria-label="回看 AI 详解" @click="openSeenAsk">回看 AI 详解 ›</kg-button>
         </view>
         <q-social-bar v-if="cur.question_id" :question-id="cur.question_id" />
-        <kg-button variant="primary" size="lg" block class="next-btn" @click="nextReview">{{ rIdx + 1 < rItems.length ? '下一题' : '完成复习' }}</kg-button>
+        <view class="rev-nav next-btn">
+          <kg-button v-if="rIdx > 0" variant="secondary" size="lg" class="rev-prev-btn" @click="prevReview">上一题</kg-button>
+          <kg-button variant="primary" size="lg" block class="rev-next-btn" @click="nextReview">{{ rIdx + 1 < rItems.length ? '下一题' : '完成复习' }}</kg-button>
+        </view>
       </view>
       <view v-else-if="curMulti" class="selfjudge">
         <text class="q2">多选题：选完所有选项后确认</text>
@@ -51,6 +61,10 @@
           <kg-button variant="secondary" size="lg" block @click="selfJudge(true)">我做对了</kg-button>
           <kg-button variant="secondary" size="lg" tone="bad" block @click="selfJudge(false)">我做错了</kg-button>
         </view>
+      </view>
+      <view v-if="!answered && rItems.length > 1" class="rev-skip-row">
+        <kg-button variant="ghost" size="sm" :disabled="rIdx === 0" @click="prevReview">‹ 上一题</kg-button>
+        <kg-button variant="ghost" size="sm" :disabled="rIdx + 1 >= rItems.length" @click="stepNextReview(false)">下一题 ›</kg-button>
       </view>
       </view>
     </kg-card>
@@ -166,8 +180,8 @@
               <view class="q" :class="{ clamp: !f._open }">{{ f._open ? (f.question || '') : (f.question || '').slice(0, 200) }}</view>
               <kg-collapse :open="!!f._open">
                 <template v-if="f._open || f._everOpen">
-                  <kg-fit-img v-if="f.image" :src="imgUrl(f.image)" mode="widthFix" class="optimg" />
-                  <view v-for="(v, k) in f.options" :key="k" class="anscmp"><text :class="(f.answer || '').indexOf(k) !== -1 ? 'ca' : ''">{{ k }}. {{ v }}</text><kg-fit-img v-for="(im, ii) in (f.option_imgs && f.option_imgs[k]) || []" :key="ii" :src="imgUrl(im)" class="optimg" /></view>
+                  <kg-fit-img v-if="f.image" :src="imgUrl(f.image)" mode="widthFix" class="optimg" @click.stop="previewImg(f.image)" />
+                  <view v-for="(v, k) in f.options" :key="k" class="anscmp"><text :class="(f.answer || '').indexOf(k) !== -1 ? 'ca' : ''">{{ k }}. {{ v }}</text><kg-fit-img v-for="(im, ii) in (f.option_imgs && f.option_imgs[k]) || []" :key="ii" :src="imgUrl(im)" class="optimg" @click.stop="previewImg(im)" /></view>
                   <rich-text :nodes="md(f.hs_explanation || f.explanation || '暂无解析')" />
                   <template v-if="f.xp_explanation">
                     <view class="xp-k">{{ f.xp_school || '第二名师视角' }}</view>
@@ -255,14 +269,14 @@
             <view class="q" :class="{ clamp: !m.open }">{{ m.open ? (m.question_text || '') : (m.question_text || '').slice(0, 200) }}</view>
             <kg-collapse :open="!!m.open">
               <template v-if="m.open || m._everOpen">
-                <kg-fit-img v-if="m.image" :src="imgUrl(m.image)" mode="widthFix" class="optimg" />
+                <kg-fit-img v-if="m.image" :src="imgUrl(m.image)" mode="widthFix" class="optimg" @click.stop="previewImg(m.image)" />
                 <view v-if="m.options" class="mopts">
                   <view v-for="(v, k) in m.options" :key="k" class="moptrow">
                     <text
                       class="mopt"
                       :class="{ 'mopt--ok': ansLetter(m.correct_answer).includes(k), 'mopt--bad': ansLetter(m.user_answer).includes(k) && !ansLetter(m.correct_answer).includes(k) }"
                     >{{ k }}. {{ v }}</text>
-                    <kg-fit-img v-for="(im, ii) in (m.option_imgs && m.option_imgs[k]) || []" :key="ii" :src="imgUrl(im)" class="optimg" />
+                    <kg-fit-img v-for="(im, ii) in (m.option_imgs && m.option_imgs[k]) || []" :key="ii" :src="imgUrl(im)" class="optimg" @click.stop="previewImg(im)" />
                   </view>
                 </view>
                 <view v-if="ansLetter(m.user_answer)" class="anscmp">
@@ -1245,7 +1259,13 @@ export default {
         return;
       }
       if (this.reviewing) {
-        if (this.answered) {
+        if (k === 'ArrowLeft') {
+          e.preventDefault();
+          this.prevReview();
+        } else if (k === 'ArrowRight') {
+          e.preventDefault();
+          this.stepNextReview(this.answered);
+        } else if (this.answered) {
           if (k === 'Enter') { e.preventDefault(); this.nextReview(); }
         } else if (this.curLetter && /^[a-dA-D]$/.test(k)) {
           e.preventDefault();
@@ -1470,6 +1490,10 @@ export default {
     toggleFavCard(f) {
       f._open = !f._open;
       if (f._open) f._everOpen = true;
+    },
+    previewImg(src) {
+      if (!src) return;
+      uni.previewImage({ urls: [this.imgUrl(src)] });
     },
     toggleCard(m) {
       m.open = !m.open;
@@ -2320,6 +2344,12 @@ export default {
 .opt.full { flex: none; box-sizing: border-box; justify-content: flex-start; text-align: left; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); }
 .opt.full .opt-k { flex: none; font-weight: var(--fw-semibold); }
 .opt.full .opt-t { flex: 1; min-width: 0; line-height: var(--lh-body); word-break: break-word; }
+.rev-img { display: block; margin: var(--sp-12) 0 0; }
+.opt-imgs { display: flex; flex-wrap: wrap; gap: var(--sp-8); align-items: center; }
+.rev-nav { display: flex; gap: var(--sp-8); align-items: center; }
+.rev-prev-btn { flex-shrink: 0; }
+.rev-next-btn { flex: 1; }
+.rev-skip-row { display: flex; justify-content: space-between; align-items: center; margin-top: var(--sp-8); }
 .verdict { font-size: var(--fs-body); font-weight: 600; margin: var(--sp-8) 0; line-height: var(--lh-body); }
 .verdict.good { color: var(--ok-strong); }
 .verdict.badv { color: var(--bad); }

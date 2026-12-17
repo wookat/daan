@@ -69,7 +69,20 @@ export default {
     displayStem() {
       const raw = String((this.q && this.q.stem) || '');
       const blankRe = /([^\s])(?:[ \t\u00a0]{3,}|\u3000{2,})([^\s])/g;
-      return raw.replace(blankRe, '$1 ____ $2').replace(blankRe, '$1 ____ $2');
+      let out = raw.replace(blankRe, '$1 ____ $2').replace(blankRe, '$1 ____ $2');
+      // 逻辑填空原数据常因导入丢掉下划线，只剩中文/标点之间的单个空格（如“心智， 先贤的思想，不仅 出”）
+      const isFill = (this.q && this.q.module === 'yanyu') && /(?:画横线|划横线|依次填入|填入.*最恰当)/.test(out);
+      if (isFill && !/_{2,}|（\s*）|\(\s*\)|【\s*】/.test(out)) {
+        const cjkSpaceRe = /([\u4e00-\u9fff，、；：“”‘’《》])([ \t\u00a0\u3000]{1,2})([\u4e00-\u9fff])/g;
+        out = out.replace(cjkSpaceRe, (m, a, _sp, b, off, full) => {
+          // 跳过问题引导句前后的自然分隔（如“。 依次填入画横线部分…”）
+          if (full.slice(off + m.length - 1).startsWith('依次填入') || full.slice(off + m.length - 1).startsWith('填入')) {
+            return m;
+          }
+          return `${a} ____ ${b}`;
+        });
+      }
+      return out;
     },
   },
   methods: {
