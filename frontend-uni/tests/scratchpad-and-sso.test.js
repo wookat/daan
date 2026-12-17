@@ -9,7 +9,7 @@ import {
   SCRATCH_WIDTHS,
   ERASER_WIDTH,
 } from '../src/utils/scratchpad.js';
-import { fetchCentralSsoToken } from '../src/api/sso-client.js';
+import { fetchCentralSsoToken, fetchCentralSsoTokenDetailed } from '../src/api/sso-client.js';
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
@@ -149,5 +149,25 @@ describe('练习页与模考页草稿本接线 + 统一账号直换 JWT 契约',
     const fn = read('../../deploy/cf-pages/functions/[[path]].js');
     expect(hdr).toContain('https://account.zalize.com');
     expect(fn).toContain('https://account.zalize.com');
+  });
+
+  it('fetchCentralSsoTokenDetailed 区分上游 5xx 与未登录 401，login.vue 遇上游故障不回跳死循环', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      status: 500,
+      ok: false,
+      json: async () => ({ error: 'internal' }),
+    })));
+    expect(await fetchCentralSsoTokenDetailed(1000)).toEqual({ status: 'upstream_error', httpStatus: 500 });
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      status: 401,
+      ok: false,
+      json: async () => ({ code: 'UNAUTHORIZED' }),
+    })));
+    expect(await fetchCentralSsoTokenDetailed(1000)).toEqual({ status: 'unauth', httpStatus: 401 });
+
+    const loginSrc = read('../src/pkgA/user/login.vue');
+    expect(loginSrc).toContain('fetchCentralSsoTokenDetailed');
+    expect(loginSrc).toContain('upstream_error');
   });
 });

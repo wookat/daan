@@ -123,6 +123,30 @@ def test_sso_cookie_fallback_sends_origin_and_logs_only_cookie_names(client, mon
     assert all("SECRET_VAL_XYZ" not in rec.message for rec in caplog.records)
 
 
+def test_sso_cookie_fallback_upstream_5xx_returns_502_not_401(client, monkeypatch):
+    class _Resp500:
+        status_code = 500
+
+        def json(self):
+            return {"error": "internal"}
+
+    monkeypatch.setattr(zalize_sso.httpx, "get", lambda *_a, **_k: _Resp500())
+    r = client.post("/api/auth/sso", headers={"cookie": "__Secure-better-auth.session_token=abc"})
+    assert r.status_code == 502
+    assert "暂不可用" in r.json()["detail"]
+
+
+def test_sso_jwks_connection_error_returns_502_not_401(client, monkeypatch):
+    class _BrokenJwks:
+        def get_signing_key_from_jwt(self, _tok):
+            raise pyjwt.PyJWKClientConnectionError("upstream timeout")
+
+    monkeypatch.setattr(zalize_sso, "_jwks_client", lambda: _BrokenJwks())
+    r = client.post("/api/auth/sso", json={"token": "eyJhbGciOiJFZERTQSJ9.eyJlbWFpbCI6ImFAYi5jIn0.sig"})
+    assert r.status_code == 502
+    assert "暂不可用" in r.json()["detail"]
+
+
 # ---------- 2. AI 问答延迟优化 ----------
 
 

@@ -89,7 +89,7 @@
 <script>
 import { authLogin, authRegister, authSso, getToken, mergeAnon, setAuth, trackEvent } from '../../api/api.js';
 // #ifdef H5
-import { fetchCentralSsoToken } from '../../api/client.js';
+import { fetchCentralSsoToken, fetchCentralSsoTokenDetailed } from '../../api/client.js';
 // #endif
 import { segResizeMixin } from '../../utils/seg-resize.js';
 import { toastOk, humanErrorText } from '../../utils/toast.js';
@@ -232,9 +232,10 @@ export default {
         let centralToken = typeof prefetchedToken === 'string' ? prefetchedToken : '';
         // #ifdef H5
         if (!centralToken) {
-          const fetched = await fetchCentralSsoToken();
-          if (fetched === null) throw new Error('未登录 Zalize 统一账号');
-          if (typeof fetched === 'string' && fetched) centralToken = fetched;
+          const res = await fetchCentralSsoTokenDetailed();
+          if (res.status === 'unauth') throw new Error('未登录 Zalize 统一账号');
+          if (res.status === 'upstream_error') throw new Error('统一账号服务暂不可用，请稍后重试或直接使用邮箱密码登录');
+          if (res.status === 'ok' && res.token) centralToken = res.token;
         }
         // #endif
         const r = await authSso(centralToken || undefined);

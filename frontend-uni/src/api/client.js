@@ -2,9 +2,9 @@
 // 端点按域分在 api/{social,daily,export,ai,play}.js；src/api.js 只做 barrel 重导出，调用侧 import 不变。
 import { isTimeoutMsg, isNetMsg, netFailMessage, classifyHttpError, snapCacheable, snapFresh, snapPushIndex, isStaleUidResponse, isStaleUidErr, isPublicCacheablePath, trackRetryable, trackQueuePush, trackReplayPayload, detectTrackPlatform } from './api-policy';
 import { createGetCache, getTtl, isTrackPath } from './api-get-cache';
-import { fetchCentralSsoToken } from './sso-client';
+import { fetchCentralSsoToken, fetchCentralSsoTokenDetailed } from './sso-client';
 
-export { isStaleUidErr, isPublicCacheablePath, detectTrackPlatform, fetchCentralSsoToken };
+export { isStaleUidErr, isPublicCacheablePath, detectTrackPlatform, fetchCentralSsoToken, fetchCentralSsoTokenDetailed };
 
 const REMOTE_BASE = 'https://kaogong.zalize.com';
 

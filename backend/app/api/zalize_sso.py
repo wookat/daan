@@ -67,6 +67,9 @@ def _verify_central_jwt(token: str) -> tuple[str, bool]:
         claims = pyjwt.decode(
             token, key.key, algorithms=["EdDSA"], audience=JWT_AUDIENCE, issuer=JWT_ISSUER
         )
+    except pyjwt.PyJWKClientConnectionError:
+        logger.warning("zalize sso jwks upstream unreachable", exc_info=True)
+        raise HTTPException(502, "统一账号服务暂不可用，请稍后再试或使用邮箱密码登录") from None
     except Exception:
         logger.warning("zalize sso jwt verification failed", exc_info=True)
         raise HTTPException(401, "统一账号登录状态已失效，请重新登录") from None
@@ -91,6 +94,9 @@ def _central_identity(cookie: str | None, jwt_token: str | None = None) -> tuple
     except Exception:
         logger.warning("zalize sso token exchange failed", exc_info=True)
         raise HTTPException(502, "统一账号服务暂不可用，请稍后再试") from None
+    if r.status_code >= 500:
+        logger.warning("zalize sso token exchange upstream error status=%s cookies=%s", r.status_code, _cookie_names(cookie))
+        raise HTTPException(502, "统一账号服务暂不可用，请稍后再试或使用邮箱密码登录")
     if r.status_code != 200:
         logger.warning("zalize sso token exchange rejected status=%s cookies=%s", r.status_code, _cookie_names(cookie))
         raise HTTPException(401, "未登录 Zalize 统一账号")
