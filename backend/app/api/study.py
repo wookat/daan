@@ -647,3 +647,22 @@ def api_stats(uid: str = ""):
     for row in s["by_module"]:
         row["module"] = kb.MODULES.get(row["module"], {}).get("name", row["module"])
     return s
+
+
+@router.get("/api/leaderboard")
+def api_leaderboard(
+    period: str = "week",
+    metric: str = "count",
+    uid: str = "",
+    limit: int = 30,
+):
+    if period not in db.VALID_LEADERBOARD_PERIODS:
+        raise HTTPException(400, "无效周期，仅支持 day 或 week")
+    if metric not in db.VALID_LEADERBOARD_METRICS:
+        raise HTTPException(400, "无效维度，仅支持 count、time 或 accuracy")
+    return db.study_leaderboard(
+        period=period,
+        metric=metric,
+        uid=uid.strip()[:64] or None,
+        limit=clamp_limit(limit, 50),
+    )

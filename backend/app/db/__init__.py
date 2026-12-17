@@ -826,6 +826,7 @@ MODULE_NAMES = {
 from app.db.admin import *
 from app.db.daily import *
 from app.db.exam import *
+from app.db.leaderboard import *
 from app.db.mastery import *
 from app.db.practice import *
 from app.db.qbank import *
