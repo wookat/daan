@@ -66,11 +66,16 @@ def test_detect_canonical_module_is_symmetric_across_all_five_modules():
         "【正确率 85%｜考点：常规翻译】第一步：翻译题干。①选购股票[图]-投资期货；②投资邮票[图]投资期货；",
     ) == ("disable_mismatch", None, None)
 
-    # 正常本模块题保持不变
+    # 正常本模块题保持不变（含数量关系“本题考查经济利润问题”不得误判为经济常识）
     assert detect_canonical_module(
         "changshi",
         "下列选项中，构成法律上的不作为犯罪的是：",
         "【正确率 50%｜考点：刑法】本题考查法律常识。不作为是指行为人在能够履行自己应尽义务的情况下不履行该义务。",
+    ) == ("keep", None, None)
+    assert detect_canonical_module(
+        "shuliang",
+        "某种商品原价25元，每半天可销售20个，问全天销售额为多少元？",
+        "第一步，本题考查经济利润问题，属于利润率折扣类。全天销售额为1940元。",
     ) == ("keep", None, None)
 
 
@@ -199,9 +204,11 @@ def test_inspect_question_does_not_false_positive_on_valid_or_w13_fixtures():
         )
         is None
     )
-    # 逻辑箭头还原不误伤数学算式
+    # 逻辑箭头还原不误伤数学算式，也不把“有[图]的降水率”误改成箭头
     math_expl = "【考点：简单加减计算】总排放量[图]废水排放量[图]化学需氧量"
     assert restore_logic_arrows_in_explanation(math_expl) == math_expl
+    pct_in_logic = "【考点：推理形式】下雨 → 有[图]的降水率是对的"
+    assert restore_logic_arrows_in_explanation(pct_in_logic) == pct_in_logic
     assert strip_spliced_material_prefix("短题干", "解析", "panduan", "逻辑判断") is None
     assert os.path.basename("x") == "x"
 
