@@ -162,9 +162,11 @@ describe('审计 P1 H5 API / SW / Capacitor / 路由 / 计时器 / 数据安全�
     expect(mainSrc).toContain('isNativePlatform');
   });
 
-  it('sw.js 升级到 kg-app-v3 并按 registration.scope 动态推导 SHELL_PATH', () => {
+  it('sw.js 使用 kg-app-vN (>=3) 并按 registration.scope 动态推导 SHELL_PATH', () => {
     const swSrc = read('../src/static/sw.js');
-    expect(swSrc).toContain("const CACHE = 'kg-app-v3'");
+    const m = swSrc.match(/const CACHE = 'kg-app-v(\d+)'/);
+    expect(m).toBeTruthy();
+    expect(Number(m[1])).toBeGreaterThanOrEqual(4);
     expect(swSrc).toContain('self.registration');
   });
 

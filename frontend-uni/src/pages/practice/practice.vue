@@ -51,7 +51,6 @@
               <text v-for="(s, si) in qSegs" :key="si" :class="{ qhl: s.hl }">{{ s.t }}</text>
             </template>
             <text v-if="qSegs && qSegs.some(s => s.hl)" class="qhl-tip">已标注题干重点（解析涉及的关键数字/关键词），对照检查是否找对了信息</text>
-            <text v-if="cur.image && cur.image_credit" class="img-credit">图源：{{ cur.image_credit }}</text>
             <kg-option-group
               :options="optList"
               :model-value="picked ? ansKeys(picked) : multiSel"
@@ -519,7 +518,7 @@ import { reviewedMasteredCount, fixReportText } from '../../review/review-advanc
 import { leadQidOf, leadPickOf, mergeLead, leadHintText } from '../../practice/leadq.js';
 import { allAnswered, quitSummary } from '../../practice/quit-summary.js';
 import { resumeDismissAction } from '../../ask/resume-ask.js';
-import { questionImages } from '../../utils/q-imgs.js';
+import { questionImages, preloadQuestionImages } from '../../utils/q-imgs.js';
 import { backLabel } from '../../utils/back-label.js';
 import { practiceNavTitle, practicePageOnTop } from '../../practice/practice-title.js';
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
@@ -1021,6 +1020,10 @@ export default {
       this._pkHandler = null;
     }
     // #endif
+    if (this._preloadTimer) {
+      clearTimeout(this._preloadTimer);
+      this._preloadTimer = null;
+    }
   },
   watch: {
     items: [
@@ -1045,6 +1048,8 @@ export default {
       if (!v) {
         this.scratchOpen = false;
         this.draftMap = {};
+      } else {
+        this.schedulePreloadImages();
       }
     },
   },
@@ -1084,6 +1089,17 @@ export default {
     },
     imgUrl(p) {
       return /^https?:/.test(p) ? p : (BASE_URL || location.origin) + p;
+    },
+    schedulePreloadImages() {
+      // #ifdef H5
+      if (this._preloadTimer) clearTimeout(this._preloadTimer);
+      if (!this.session || !this.items || !this.items.length) return;
+      this._preloadTimer = setTimeout(() => {
+        this._preloadTimer = null;
+        if (!this.session || !this.items || !this.items.length) return;
+        preloadQuestionImages(this.items, this.idx + 1, (p) => this.imgUrl(p), 5);
+      }, 120);
+      // #endif
     },
     previewImg(p) {
       uni.previewImage({ urls: [this.imgUrl(p)] });
@@ -2652,7 +2668,6 @@ export default {
 /* 题面 */
 .qhl { background: var(--warn-soft); color: var(--warn-strong); border-radius: var(--r-xs); padding: 0 2px; font-weight: 600; }
 .qhl-tip { display: block; margin: var(--sp-8) 0 var(--sp-12); font-size: var(--fs-caption); color: var(--warn-strong); }
-.img-credit { display: block; margin: var(--sp-8) 0 var(--sp-16); font-size: var(--fs-caption); color: var(--ink-3); }
 
 /* 作答后 */
 .after { display: flex; flex-direction: column; gap: var(--sp-12); margin-top: var(--sp-12); animation: kg-fade-in var(--dur-base) var(--ease-decel); }

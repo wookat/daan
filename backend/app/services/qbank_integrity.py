@@ -88,10 +88,27 @@ def is_missing_pct_in_stem(question: str | None) -> bool:
 # ---------------------------------------------------------------------------
 
 _EXPL_NEEDS_TABLE_OR_CHART = re.compile(
-    r"(?:定位|查看)(?:材料)?(?:统计[图表]|(?:柱状|折线|饼状|条形|扇形|趋势)?图[123一二三]?|表格(?:材料)?[123一二三]?|第[一二三]张表格|表[123一二三](?:第|[，,：:\s]))"
+    r"(?:定位|查看)(?:材料)?(?:统计[图表]|(?:柱状|折线|饼状|条形|扇形|趋势)?图[123一二三]?|表格(?:材料)?[123一二三]?|第[一二三]张表格|表[123一二三](?:第|[，,：:\s]|可得|可知|与))"
+    r"|由(?:材料)?(?:统计[图表]|(?:柱状|折线|饼状|条形|扇形|趋势)图|图[123一二三]|表格(?:材料)?|表[123一二三])"
+    r"|表\s*[12一二]\s*为"
 )
 _STEM_REFS_TABLE_OR_CHART = re.compile(
     r"(?:表[一二三123]中|表格中|上表中|下表中|统计表中|统计图中|柱状图中|折线图中|从上图|从下图|根据下图|根据上图)"
+)
+_STEM_NEEDS_FIGURE_RE = re.compile(
+    r"(?:如图所示|如下图所示|如右图|如左图|如图[，,：:为是]|"
+    r"右图为|右图是|右图中|左图为|左图是|左图中|"
+    r"下图为|下图是|下图中|下图所示|下图反映|"
+    r"见下图|见上图|见右图|见左图|见图\s*[1234一二三四]|"
+    r"示意图如下|示意图如下所示|微观示意图如下|题干与选项见图)"
+)
+_STEM_NEEDS_TABLE_RE = re.compile(r"(?:如下表|下表为|下表是|下表中|下表所示|见下表|如表所示)")
+_INLINE_FIG_DESC_RE = re.compile(r"【图[：:]")
+_TUXING_MISSING_FIG_STEM_RE = re.compile(
+    r"(?:空缺图形|问号处|填入问号|左图|右图|下图|上图|上面图形|下面四个图形|六个图形)"
+)
+_TUXING_PROMPT_RE = re.compile(
+    r"(?:从所给的四个选项中|下面四个图形中|填入问号处|呈现一定的规律性|平面拼合|由上[面边]的四个图形拼合|折叠而成|展开图|正视图|左视图|俯视图|选项中.*拼合|空缺图形)"
 )
 _EXPL_NEEDS_TEXT_MATERIAL = re.compile(
     r"(?:定位(?:文字)?材料第|定位材料[一二三四五1-5]|定位第[一二三四五]段|查找材料|根据材料(?:文字|内容))"
@@ -120,7 +137,59 @@ def _has_inline_text_table(text: str) -> bool:
         return True
     if text.count("|") >= 6:
         return True
+    if "数据：" in text and text.count("：") >= 3:
+        return True
     return False
+
+
+def is_missing_required_figure(
+    module: str | None,
+    submodule: str | None,
+    question: str | None,
+    options: Any,
+    image: str | None,
+    *,
+    option_imgs: Any = None,
+    extra_imgs: Any = None,
+    qimg_dir: str | None = None,
+) -> str | None:
+    """全模块缺失必配图/表检测（需在剥离粘连无关材料前缀之后调用，防止误杀可恢复好题）。"""
+    has_img = bool(parse_images_list(image, extra_imgs))
+    if has_img and qimg_dir and is_thin_formula_strip(image, qimg_dir, extra_imgs=extra_imgs):
+        has_img = False
+    if has_img:
+        return None
+    q = (question or "").strip()
+    if not q or _INLINE_FIG_DESC_RE.search(q):
+        return None
+
+    has_oimg = False
+    if option_imgs:
+        parsed = option_imgs
+        if isinstance(option_imgs, str):
+            try:
+                parsed = json.loads(option_imgs)
+            except Exception:
+                parsed = None
+        if isinstance(parsed, dict):
+            has_oimg = any(bool(v) for v in parsed.values())
+
+    if _STEM_NEEDS_FIGURE_RE.search(q):
+        return "missing_figure"
+
+    if _STEM_NEEDS_TABLE_RE.search(q) and not _has_inline_text_table(q):
+        return "missing_table"
+
+    mod = (module or "").strip()
+    sub = (submodule or "").strip()
+    if mod == "panduan" and sub == "图形推理" and not has_oimg:
+        opts = _parse_options_dict(options)
+        if _TUXING_MISSING_FIG_STEM_RE.search(q) or any(
+            ("上图第" in v or "见图" in v) for v in opts.values()
+        ):
+            return "tuxing_missing_image"
+
+    return None
 
 
 def is_ziliao_missing_material(
@@ -146,7 +215,8 @@ def is_ziliao_missing_material(
     mod = (module or "").strip()
 
     if mod == "shuliang":
-        if len(q) < 150 and _EXPL_NEEDS_TABLE_OR_CHART.search(e) and not _has_inline_text_table(q):
+        is_mat_lead = q.startswith(("(材料", "（材料"))
+        if (len(q) < 150 or is_mat_lead) and _EXPL_NEEDS_TABLE_OR_CHART.search(e) and not _has_inline_text_table(q):
             return "shuliang_missing_chart"
         return None
 
@@ -952,10 +1022,12 @@ def strip_spliced_material_prefix(
     target_mod: str,
     target_sub: str,
     options: Any = None,
+    *,
+    image: str | None = None,
 ) -> str | None:
     """剥离两类无关阅读材料粘连前缀：
     1) `szt` 错拼结构：`无关阅读文章\\n问题：完整真题`（或 `材料①... 问题：完整真题`）
-    2) `xt-20261117` 解析器未清空 material 导致的 `(材料 N)<无关文章>\\n<独立真题>`。
+    2) `xt-20261117` 解析器未清空 material 导致的 `(材料 N)<无关文章>\\n<独立真题>`（支持多行题干、类比短题干及图推标准问句）。
     """
     if target_mod == "ziliao" or not question or not explanation:
         return None
@@ -963,7 +1035,7 @@ def strip_spliced_material_prefix(
         return None
     q = str(question).strip()
 
-    candidates: list[tuple[str, str]] = []
+    candidates: list[tuple[str, str, bool]] = []
     matches = list(_PROBLEM_SPLIT_RE.finditer(q))
     if matches:
         m = matches[-1]
@@ -972,10 +1044,18 @@ def strip_spliced_material_prefix(
         # 单空格 `问题：` 仅在前缀明确以 `材料①/一/1` 开头时作为分隔，防止误切正文句内“问题：”
         sep_text = m.group(0)
         if "\n" in sep_text or len(sep_text) >= 5 or _SZT_GLUED_LEAD_RE.match(pref):
-            candidates.append((pref, tail))
-    mx = _XT_GLUED_MAT_RE.match(q)
-    if mx:
-        candidates.append((mx.group(1).strip(), mx.group(2).strip()))
+            candidates.append((pref, tail, False))
+
+    if re.match(r"^[（(]材料\s*\d+[）)]", q) and "\n" in q:
+        lines = q.split("\n")
+        # 从最靠后的换行位向前尝试（优先剥离整段含编号条件（1）..（5）的无关材料前缀，避免半截残留）
+        seen_tails: set[str] = set()
+        for k in range(len(lines) - 1, 0, -1):
+            pref = "\n".join(lines[:k]).strip()
+            tail = "\n".join(lines[k:]).strip()
+            if pref and tail and tail not in seen_tails:
+                seen_tails.add(tail)
+                candidates.append((pref, tail, True))
 
     if not candidates:
         return None
@@ -985,12 +1065,15 @@ def strip_spliced_material_prefix(
     e_grams = _extract_bigrams(e_body)
     e_nums = set(_NUM_TOKEN_RE.findall(e_body))
 
-    for prefix, actual_q in candidates:
-        if len(prefix) < 40 or len(actual_q) < 12:
+    for prefix, actual_q, is_xt_mat in candidates:
+        min_pref_len = 20 if is_xt_mat else 40
+        min_q_len = 4 if (is_xt_mat and target_sub == "类比推理" and ("：" in actual_q or ":" in actual_q)) else 12
+        if len(prefix) < min_pref_len or len(actual_q) < min_q_len:
             continue
         if _BACKREF_TO_MATERIAL_RE.search(actual_q):
             continue
-        if not _stem_expl_coherent(actual_q, explanation, target_mod, target_sub, options=options):
+        # 绝不从篇章阅读序号段（①... \n ②...）中间误切
+        if is_xt_mat and re.match(r"^[②③④⑤⑥⑦⑧⑨⑩（(][2-9一二三四五]|[②③④⑤⑥⑦⑧⑨⑩]", actual_q):
             continue
 
         p_grams = _extract_bigrams(prefix)
@@ -1001,8 +1084,37 @@ def strip_spliced_material_prefix(
         ref_grams = e_grams | opt_grams
         actual_overlap = (a_grams | opt_grams) & e_grams
         prefix_only_overlap = (p_grams - a_grams - opt_grams) & ref_grams
+        prefix_stem_overlap = p_grams & a_grams
         p_nums = set(_NUM_TOKEN_RE.findall(prefix)) - set(_NUM_TOKEN_RE.findall(actual_q))
         prefix_num_overlap = (p_nums & e_nums) - {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}
+
+        # 带图图形推理标准问句（问句本身为模板句，与几何规律解析无 bigram 重合）：前缀与解析/题干零重合即安全剥离
+        if (
+            is_xt_mat
+            and target_mod == "panduan"
+            and target_sub == "图形推理"
+            and image
+            and _TUXING_PROMPT_RE.search(actual_q)
+            and "\n" not in actual_q
+            and len(prefix_only_overlap) == 0
+            and len(prefix_stem_overlap) == 0
+            and len(prefix_num_overlap) == 0
+        ):
+            return actual_q
+
+        if not _stem_expl_coherent(actual_q, explanation, target_mod, target_sub, options=options):
+            continue
+
+        # `(材料 N)` 多段切分严格门禁：前缀与正文/选项/解析不得共享主题词，彻底杜绝误切篇章阅读/材料分析第一段！
+        if is_xt_mat:
+            if len(prefix_stem_overlap) > 0:
+                continue
+            if len(p_grams & ref_grams) > 0 or len(prefix_num_overlap) > 0:
+                continue
+            # 言语/常识合法篇章材料极多，仅允许切出明显独立题干（且非段落续接，前缀自身不带同一主题）
+            if target_mod in ("yanyu", "changshi") and len(a_grams & e_grams) < 3:
+                continue
+            return actual_q
 
         if len(prefix_only_overlap) <= 1 and len(prefix_num_overlap) == 0:
             return actual_q
@@ -1113,7 +1225,7 @@ def _detect_target_from_explanation(explanation: str) -> tuple[str, str] | None:
         return ("changshi", "政治")
     if "第一步：找出定义关键词" in e:
         return ("panduan", "定义判断")
-    if "第一步：判断题干词语间逻辑关系" in e:
+    if re.search(r"第一步：判断题干词语间的?逻辑关系", e):
         return ("panduan", "类比推理")
     if re.search(r"第一步：(?:找出论点和论据|翻译题干|找出题干矛盾|分析题干条件|整理题干条件|分析题干推理形式)", e):
         return ("panduan", "逻辑判断")
@@ -1129,13 +1241,17 @@ def detect_canonical_module(
     question: str | None,
     explanation: str | None,
     options: Any = None,
+    *,
+    submodule: str | None = None,
+    image: str | None = None,
 ) -> tuple[str, str | None, str | None]:
-    """全五模块对称分类校验：
+    """全五模块对称分类校验（含判断推理无图误入图形推理的子类归正）：
     - ('keep', None, None): 分类与内容一致，保持不变
-    - ('reclassify', target_mod, target_sub): 题干解析一致但错分模块，归正
+    - ('reclassify', target_mod, target_sub): 题干解析一致但错分模块/子类，归正
     - ('disable_mismatch', None, None): 题干与解析错拼自两道不同题目
     """
     cur_mod = (module or "").strip()
+    cur_sub = (submodule or "").strip()
     q = (question or "").strip()
     e = (explanation or "").strip()
     if not q or not e:
@@ -1143,6 +1259,17 @@ def detect_canonical_module(
 
     target = _detect_target_from_explanation(e)
     if target is None or target[0] == cur_mod:
+        # 无图却错分进「判断推理/图形推理」的非图推题（如类比推理、逻辑判断、定义判断）
+        if (
+            target is not None
+            and cur_mod == "panduan"
+            and cur_sub == "图形推理"
+            and not (image and str(image).strip())
+            and target[1] != "图形推理"
+        ):
+            if _stem_expl_coherent(q, e, target[0], target[1], options=options):
+                return ("reclassify", target[0], target[1])
+            return ("disable_mismatch", None, None)
         if re.match(r"^(?:材料①|材料根据下图|材料因)", q) and len(q) >= 80:
             if not _stem_expl_coherent(q, e, cur_mod or "changshi", "", options=options):
                 return ("disable_mismatch", None, None)
@@ -1253,7 +1380,9 @@ def normalize_question(item: dict) -> tuple[dict, list[str]]:
 
     # 2) 全五模块对称分类检测 + 无关材料前缀剥离（含 szt 问题：与 xt (材料 N)）
     if mod in VALID_MODULES and q_text and e_text:
-        act, target_mod, target_sub = detect_canonical_module(mod, q_text, e_text, options=opts)
+        act, target_mod, target_sub = detect_canonical_module(
+            mod, q_text, e_text, options=opts, submodule=sub, image=out.get("image")
+        )
         if act == "reclassify" and target_mod and target_sub:
             mod = target_mod
             sub = target_sub
@@ -1263,7 +1392,9 @@ def normalize_question(item: dict) -> tuple[dict, list[str]]:
                 out["tag3"] = None
             actions.append("R20_reclassified")
 
-        stripped = strip_spliced_material_prefix(q_text, e_text, mod, sub or "", options=opts)
+        stripped = strip_spliced_material_prefix(
+            q_text, e_text, mod, sub or "", options=opts, image=out.get("image")
+        )
         if stripped is not None and stripped != q_text:
             q_text = stripped
             out["question"] = q_text
@@ -1342,9 +1473,13 @@ def inspect_question(item: dict, *, qimg_dir: str | None = None) -> dict[str, li
     if mod in ("ziliao", "shuliang") and is_missing_pct_in_stem(q_text):
         hard.append("R14_missing_pct")
 
-    # R15 缺统计图表/文字材料，或声明配图文件不存在
+    # R15 缺统计图表/文字材料，或全模块必配图/表缺失，或声明配图文件不存在
     if is_ziliao_missing_material(mod, q_text, img, e_text, qimg_dir=qimg_dir, extra_imgs=extra_imgs):
         hard.append("R15_missing_material")
+    if is_missing_required_figure(
+        mod, sub, q_text, opts, img, option_imgs=opt_imgs, extra_imgs=extra_imgs, qimg_dir=qimg_dir
+    ):
+        hard.append("R15_missing_figure")
     if missing_image_files(img, opt_imgs, qimg_dir, extra_imgs=extra_imgs):
         hard.append("R15_missing_image_file")
 
@@ -1354,7 +1489,7 @@ def inspect_question(item: dict, *, qimg_dir: str | None = None) -> dict[str, li
 
     # R16 题干与解析错拼（跨模块 + 同模块三边失联/张冠李戴）
     if mod in VALID_MODULES and q_text and e_text:
-        act, _, _ = detect_canonical_module(mod, q_text, e_text, options=opts)
+        act, _, _ = detect_canonical_module(mod, q_text, e_text, options=opts, submodule=sub, image=img)
         if act == "disable_mismatch" or is_same_module_splice_mismatch(mod, sub, q_text, opts, e_text, img):
             hard.append("R16_splice_mismatch")
 

@@ -188,7 +188,7 @@ import { submitFailPlan } from '../../exam/exam-policy.js';
 import { toastInfo, toastErrFrom, humanErrorText } from '../../utils/toast.js';
 import { dayKey } from '../../home/checkin.js';
 import { splitMaterial } from '../../utils/material.js';
-import { questionImages } from '../../utils/q-imgs.js';
+import { questionImages, preloadQuestionImages } from '../../utils/q-imgs.js';
 import { crossedTimeAlert } from '../../exam/exam-alert.js';
 import { toggleExcl, pickWithExcl, togglePickLetter } from '../../exam/exam-excl.js';
 import { countAnswered, shouldPushProgress } from '../../exam/exam-resume.js';
@@ -231,6 +231,12 @@ export default {
   watch: {
     resumeOpen(v) {
       if (!v && resumeDismissAction(this._resumeAct) === 'cont') this.resumePick(true);
+    },
+    items() {
+      this.schedulePreloadImages();
+    },
+    idx() {
+      this.schedulePreloadImages();
     },
   },
   created() {
@@ -354,6 +360,7 @@ export default {
     if (this._navTimer) { clearTimeout(this._navTimer); this._navTimer = null; }
     if (this._pickTimer) { clearTimeout(this._pickTimer); this._pickTimer = null; }
     if (this._markPopT) { clearTimeout(this._markPopT); this._markPopT = null; }
+    if (this._preloadTimer) { clearTimeout(this._preloadTimer); this._preloadTimer = null; }
     this.saveProgress();
     this.flushProgress();
     // #ifdef H5
@@ -382,6 +389,17 @@ export default {
   },
   methods: {
     modName(m) { return MODULES[m] ? moduleLabel(m) : '行测'; },
+    schedulePreloadImages() {
+      // #ifdef H5
+      if (this._preloadTimer) clearTimeout(this._preloadTimer);
+      if (this.loading || !this.items || !this.items.length) return;
+      this._preloadTimer = setTimeout(() => {
+        this._preloadTimer = null;
+        if (this.loading || !this.items || !this.items.length) return;
+        preloadQuestionImages(this.items, this.idx + 1, imgUrl, 4);
+      }, 120);
+      // #endif
+    },
     resumePick(cont) {
       const act = this._resumeAct;
       if (!act || act.picked) return;

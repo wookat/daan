@@ -21,7 +21,7 @@
       </view>
       <view class="kg-opt__b">
         <text class="q-text">{{ o.text }}</text>
-        <kg-fit-img v-for="(src, si) in (o.images || (o.image ? [o.image] : []))" :key="si" :src="src" class="kg-opt__img" />
+        <kg-fit-img v-for="(src, si) in (o.images || (o.image ? [o.image] : []))" :key="src + '-' + si" :src="src" class="kg-opt__img" />
       </view>
     </view>
   </view>

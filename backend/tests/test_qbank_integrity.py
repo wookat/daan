@@ -6,6 +6,7 @@ from app.services.qbank_integrity import (
     inspect_image_dimensions,
     inspect_question,
     is_missing_pct_in_stem,
+    is_missing_required_figure,
     is_multi_chart_suspect,
     is_same_module_splice_mismatch,
     is_tiny_formula_stem_hole,
@@ -565,5 +566,162 @@ def test_xt_zhenti_parse_extracts_material_images_resets_material_and_keeps_html
     assert "CO₂" in q2["stem"]
     assert "10m²" in q2["stem"]
     assert "________" in q2["stem"]
+
+
+def test_missing_required_figure_tuxing_reclassify_and_multiline_glued_strip():
+    # 1. 全模块缺图/缺表拦截，同时零误杀文字描述图、文字型图推、内联数据表及正常含“示意图”题干
+    assert (
+        is_missing_required_figure(
+            "changshi",
+            "历史人文",
+            "右图为第二次世界大战中某著名战役的示意图，下列关于这一战役的说法错误的是：",
+            {"A": "1944年6月", "B": "英吉利海峡", "C": "规模最大", "D": "协约国"},
+            None,
+        )
+        == "missing_figure"
+    )
+    assert (
+        is_missing_required_figure(
+            "panduan",
+            "图形推理",
+            "空缺图形应该是？",
+            {"A": "上图第一项", "B": "上图第二项", "C": "上图第三项", "D": "上图第四项"},
+            None,
+        )
+        == "tuxing_missing_image"
+    )
+    assert (
+        is_missing_required_figure(
+            "panduan",
+            "逻辑判断",
+            "某密闭容器内反应前后各物质质量如下表所示，下列说法正确的是：",
+            {"A": "甲", "B": "乙", "C": "丙", "D": "丁"},
+            None,
+        )
+        == "missing_table"
+    )
+    # 保留：含【图：...】文字描述、江苏字符型图推、内联“数据：...”文本表、正常词“逃生示意图”
+    assert (
+        is_missing_required_figure(
+            "changshi",
+            "物理",
+            "如图所示，在一个装着水的杯子里放进一块冰。【图：一个装满水的杯子，水面上漂浮着一块冰】",
+            {"A": "上升", "B": "下降", "C": "先升后降", "D": "不变"},
+            None,
+        )
+        is None
+    )
+    assert (
+        is_missing_required_figure(
+            "panduan",
+            "图形推理",
+            "ddad7757KKLK",
+            {"A": "ssds2332LLJL", "B": "pppe9919QQEQ", "C": "zzvz9929GGHG", "D": "kksk2282PPPG"},
+            None,
+        )
+        is None
+    )
+    assert (
+        is_missing_required_figure(
+            "changshi",
+            "物理",
+            "根据下表中几种常见的储能介质的数据，最佳选用（ ）。数据：结晶水合物 CaCl2·6H2O：熔点29℃、吸热0.172；Na2SO4：熔点32℃",
+            {"A": "CaCl2·6H2O", "B": "Na2SO4", "C": "C", "D": "D"},
+            None,
+        )
+        is None
+    )
+    assert (
+        is_missing_required_figure(
+            "yanyu",
+            "细节理解",
+            "乡村民宿客房应当配备逃生示意图和必要的消防器材。下列说法正确的是：",
+            {"A": "A", "B": "B", "C": "C", "D": "D"},
+            None,
+        )
+        is None
+    )
+
+    # 2. 无图错分进“判断推理/图形推理”的类比推理与逻辑判断归正；错拼题隔离
+    assert detect_canonical_module(
+        "panduan",
+        "正方形：立方体",
+        "第一步：判断题干词语间的逻辑关系。正方形和立方体都可以通过边长确定形状。",
+        options={"A": "三角形：棱形", "B": "直线：平面", "C": "圆：球", "D": "四边形：八面体"},
+        submodule="图形推理",
+        image=None,
+    ) == ("reclassify", "panduan", "类比推理")
+    assert detect_canonical_module(
+        "panduan",
+        "(材料 1)茶叶行业是中国传统的特色行业之一，2021年全国茶叶出口量36.94万吨。",
+        "第一步：判断题干词语间逻辑关系。“纸张”可以“折叠”成“纸鹤”。",
+        options={"A": "手链：珠子：装饰", "B": "玉镯：玉石：开采", "C": "中国结：红绳：编扎", "D": "火柴盒：火柴：摩擦"},
+        submodule="图形推理",
+        image=None,
+    ) == ("disable_mismatch", None, None)
+
+    # 3. 多行题干、类比短题干、带图图推模板问句的 `(材料 N)` 粘连剥离
+    bike_prefix = (
+        "(材料 1)在环太湖自行车比赛中，冲刺阶段排在前四位的是甲、乙、丙、丁四名选手（如图，圆圈表示选手），"
+        "他们来自江苏、上海、浙江和安徽。\n（1）江苏选手在选手丙的东南面；\n（2）上海选手骑蓝色车。"
+    )
+    assert (
+        strip_spliced_material_prefix(
+            bike_prefix + "\n元宇宙：虚拟性",
+            "第一步：判断题干词语间逻辑关系。元宇宙一定具有虚拟性，二者是必然属性对应关系。",
+            "panduan",
+            "类比推理",
+            options={"A": "实验：前瞻性", "B": "决策：可行性", "C": "宣传：普遍性", "D": "总结：概括性"},
+        )
+        == "元宇宙：虚拟性"
+    )
+    multi_stem = (
+        "“露从今夜白，月是故乡明。”唐代诗人杜甫这一千古名句表达了诗人在秋天对故乡的思念。"
+        "有学者称，秋天人们更容易产生思乡情绪。\n以下哪项如果为真，最能支持上述学者的观点？"
+    )
+    assert (
+        strip_spliced_material_prefix(
+            bike_prefix + "\n" + multi_stem,
+            "第一步：找出论点和论据。论点：秋天人们更容易产生思乡情绪。论据：杜甫诗句表达秋天对故乡的思念。",
+            "panduan",
+            "逻辑判断",
+        )
+        == multi_stem
+    )
+    tuxing_q = (
+        "(材料 1)在400米跑比赛中，罗、方、许、吕、田、石6人被分在一组。\n（1）田和石的赛道相邻；\n"
+        "请从所给的四个选项中，选出最恰当的一项填入问号处，使之呈现一定的规律性。"
+    )
+    assert (
+        strip_spliced_material_prefix(
+            tuxing_q,
+            "元素组成不同，考虑数量规律，题干图形交点数分别为3、4、5、6、7。",
+            "panduan",
+            "图形推理",
+            image="/qimg/16edfdb551f8fb8.png",
+        )
+        == "请从所给的四个选项中，选出最恰当的一项填入问号处，使之呈现一定的规律性。"
+    )
+    # 真正依赖材料的题绝不误剥
+    assert (
+        strip_spliced_material_prefix(
+            bike_prefix + "\n如果丙所骑自行车是白色，则可以推出以下哪项？",
+            "第一步：分析题干条件。（1）江苏选手在丙东南面；（2）上海选手骑蓝色车。",
+            "panduan",
+            "逻辑判断",
+        )
+        is None
+    )
+    # 合法多段篇章阅读（第一段与第二段同主题或序号续接 ①→②）绝不误切！
+    assert (
+        strip_spliced_material_prefix(
+            "(材料 3)①今天，世界上超过15亿人使用筷子进餐。\n②但是在古代中国，筷子并不是主要取食工具，最早的是匕。",
+            "填入画横线部分最恰当的一项是古代中国筷子与匕的演变。",
+            "yanyu",
+            "逻辑填空",
+        )
+        is None
+    )
+
 
 

@@ -24,7 +24,7 @@
       <slot name="stem"><text>{{ displayStem }}</text></slot>
     </view>
     <view v-if="q.images && q.images.length" class="kg-q__imgs">
-      <kg-fit-img v-for="(src, i) in q.images" :key="i" :src="src" class="kg-q__img" @click="preview(i)" />
+      <kg-fit-img v-for="(src, i) in q.images" :key="src + '-' + i" :src="src" class="kg-q__img" @click="preview(i)" />
     </view>
     <slot />
   </kg-card>
@@ -111,5 +111,6 @@ export default {
 .kg-q__stem { color: var(--ink); line-height: var(--lh-question); }
 .kg-q__idx { color: var(--ink-3); margin-right: var(--sp-4); }
 .kg-q__imgs { margin-top: var(--sp-12); display: flex; flex-direction: column; gap: var(--sp-8); }
+.kg-q__imgs:not(:last-child) { margin-bottom: var(--sp-16); }
 .kg-q__img { border-radius: var(--r-sm); }
 </style>

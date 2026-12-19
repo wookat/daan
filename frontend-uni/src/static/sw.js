@@ -3,7 +3,7 @@
 // 缓存名独立 kg-app-*：根 /sw.js 的退役脚本会清掉旧 kg-shell-*，不可撞名被误删
 // 发版需要踢醒存量旧标签页时 bump 版本号：字节变化 → SW 重装 → activate 广播
 // kg-sw-updated → 页面 staleShellHeal 比对 bundle hash 自动 reload（main.js 另有前台补检兜底）
-const CACHE = 'kg-app-v3';
+const CACHE = 'kg-app-v4';
 const SHELL_PATH = (() => {
   try {
     if (self.registration && self.registration.scope) {

@@ -60,6 +60,7 @@ from app.services.qbank_integrity import (  # noqa: E402
     detect_canonical_module,
     inspect_image_dimensions,
     is_missing_pct_in_stem,
+    is_missing_required_figure,
     is_multi_chart_suspect,
     is_same_module_splice_mismatch,
     is_thin_formula_strip,
@@ -382,7 +383,7 @@ def run_cleanup(
         if owner_info and owner_info["id"] != qid:
             same_opts = (not my_opt) or (not owner_info["opt_sig"]) or (my_opt == owner_info["opt_sig"])
             is_distinct_figure = (
-                bool(_FIGURE_STEM_RE.search(new_q))
+                (my_sub == "图形推理" or bool(_FIGURE_STEM_RE.search(new_q)))
                 and bool(my_img)
                 and bool(owner_info["image"])
                 and my_img != owner_info["image"]
@@ -607,9 +608,11 @@ def run_cleanup(
             )
             continue
 
-        # 1.6) R16 / R20 / R21 / R24：全五模块对称分类纠偏 + 错拼隔离 + 无关粘连材料剥离（先剥离再判微缩图，避免误杀好题！）
+        # 1.6) R16 / R20 / R21 / R24：全五模块对称分类纠偏 + 错拼隔离 + 无关粘连材料剥离（先剥离再判缺图/微缩图，避免误杀好题！）
         if mod in VALID_MODULES:
-            act, target_mod, target_sub = detect_canonical_module(mod, q_text, e_text, options=opts)
+            act, target_mod, target_sub = detect_canonical_module(
+                mod, q_text, e_text, options=opts, submodule=sub, image=img
+            )
             if act == "disable_mismatch":
                 bucket_name = "disabled_changshi_mismatch" if mod == "changshi" else "disabled_cross_module_mismatch"
                 plan[qid] = {
@@ -624,11 +627,25 @@ def run_cleanup(
                 continue
 
             if act == "reclassify" and target_mod and target_sub:
-                stripped_q = strip_spliced_material_prefix(q_text, e_text, target_mod, target_sub, options=opts)
+                stripped_q = strip_spliced_material_prefix(
+                    q_text, e_text, target_mod, target_sub, options=opts, image=img
+                )
                 effective_q = stripped_q if stripped_q is not None else q_text
-                if target_mod in ("ziliao", "shuliang") and (
-                    is_missing_pct_in_stem(effective_q)
-                    or is_ziliao_missing_material(target_mod, effective_q, img, e_text)
+                if (
+                    target_mod in ("ziliao", "shuliang")
+                    and (
+                        is_missing_pct_in_stem(effective_q)
+                        or is_ziliao_missing_material(target_mod, effective_q, img, e_text)
+                    )
+                ) or is_missing_required_figure(
+                    target_mod,
+                    target_sub,
+                    effective_q,
+                    opts,
+                    img,
+                    option_imgs=opt_imgs,
+                    extra_imgs=extra_imgs,
+                    qimg_dir=qimg_dir,
                 ):
                     plan[qid] = {
                         "bucket": "disabled_changshi_broken_ziliao",
@@ -698,7 +715,7 @@ def run_cleanup(
             eff_img = img
             fix_tags: list[str] = []
 
-            stripped_same = strip_spliced_material_prefix(eff_q, eff_e, mod, sub, options=opts)
+            stripped_same = strip_spliced_material_prefix(eff_q, eff_e, mod, sub, options=opts, image=eff_img)
             if stripped_same is not None and stripped_same != eff_q:
                 eff_q = stripped_same
                 fix_tags.append("glued_material")
@@ -780,6 +797,22 @@ def run_cleanup(
                     eff_img = None
                     updates["image"] = None
                     fix_tags.append("tiny_bogus_img")
+
+            # R15 全模块必配图/表缺失检查（必须在剥离无关粘连材料前缀并清理冗余微缩图之后执行）
+            miss_fig = is_missing_required_figure(
+                mod, sub, eff_q, opts, eff_img, option_imgs=opt_imgs, extra_imgs=extra_imgs, qimg_dir=qimg_dir
+            )
+            if miss_fig:
+                plan[qid] = {
+                    "bucket": "disabled_missing_figure",
+                    "updates": {"disabled": 2},
+                    "report_status": "fixed",
+                    "report_note": "题干明确依赖配图或统计表但未入库对应图片/表格，已隔离待补图",
+                }
+                buckets["disabled_missing_figure"].append(
+                    {"id": qid, "module": f"{mod}/{sub}", "kind": miss_fig, "q": eff_q[:90]}
+                )
+                continue
 
             # R29：剥离/清图后检查是否仍是同模块三边失联/张冠李戴错拼（细长公式条不屏蔽错拼检测）
             splice_img = None if is_thin_formula_strip(eff_img, qimg_dir, extra_imgs=extra_imgs, max_width=260, max_height=55) else eff_img
@@ -973,6 +1006,7 @@ def run_cleanup(
         "total_planned_mutations": len(plan),
         "disabled_missing_pct": len(buckets["disabled_missing_pct"]),
         "disabled_missing_material": len(buckets["disabled_missing_material"]),
+        "disabled_missing_figure": len(buckets["disabled_missing_figure"]),
         "disabled_multi_chart_missing": len(buckets["disabled_multi_chart_missing"]),
         "disabled_tiny_formula_stem_hole": len(buckets["disabled_tiny_formula_stem_hole"]),
         "disabled_duplicate_options": len(buckets["disabled_duplicate_options"]),

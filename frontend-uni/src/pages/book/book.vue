@@ -13,8 +13,8 @@
       </view>
       <view :key="rIdx" class="rev-stage" :class="'kg-q-enter-' + navDir" @touchstart="onRevSwipeStart" @touchend="onRevSwipeEnd">
       <view class="q" :style="qStyle">{{ cur.question_text }}</view>
-      <kg-fit-img v-if="cur.image" :src="imgUrl(cur.image)" mode="widthFix" class="optimg rev-img" @click="previewImg(cur.image)" />
-      <kg-fit-img v-for="(im, ii) in (cur.images && cur.images.length > 1 ? cur.images.slice(1) : [])" :key="'re' + ii" :src="imgUrl(im)" mode="widthFix" class="optimg rev-img" @click="previewImg(im)" />
+      <kg-fit-img v-if="cur.image" :key="cur.image" :src="imgUrl(cur.image)" mode="widthFix" class="optimg rev-img" @click="previewImg(cur.image)" />
+      <kg-fit-img v-for="(im, ii) in (cur.images && cur.images.length > 1 ? cur.images.slice(1) : [])" :key="im + '-' + ii" :src="imgUrl(im)" mode="widthFix" class="optimg rev-img" @click="previewImg(im)" />
       <view v-if="curLetter" class="opts" :class="{ full: curOptFull }">
         <view
           v-for="o in curOpts"
@@ -28,7 +28,7 @@
           <text class="opt-k">{{ o.k }}</text>
           <text v-if="o.t" class="opt-t" :style="optStyle">{{ o.t }}</text>
           <view v-if="o.imgs && o.imgs.length" class="opt-imgs">
-            <kg-fit-img v-for="(im, ii) in o.imgs" :key="ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImg(im)" />
+            <kg-fit-img v-for="(im, ii) in o.imgs" :key="im + '-' + ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImg(im)" />
           </view>
         </view>
       </view>
@@ -675,7 +675,7 @@ A. 春分  B. 夏至  C. 秋分  D. 冬至" :maxlength="MANUAL_QUESTION_MAX" ari
 
 <script>
 import { md } from '../../utils/md.js';
-import { sanitizeTuDisplay } from '../../utils/q-imgs.js';
+import { sanitizeTuDisplay, preloadQuestionImages } from '../../utils/q-imgs.js';
 import { request, anonUid, exportPdf, scanSheet, shareCreate, trackEvent, qShareText, shareVariant, isStaleUidErr, fetchFavs, setFav, removeFav, imgUrl } from '../../api/api.js';
 import { staleAt } from '../../api/api.js';
 import { toastOk, toastErrFrom, showUndoToast } from '../../utils/toast.js';
@@ -1062,6 +1062,8 @@ export default {
     srcFilter() { this.syncBookUrl(); },
     pidFilter() { this.pageN = 20; this.syncBookUrl(); },
     rzFilter() { this.pageN = 20; this.syncBookUrl(); },
+    reviewing(v) { if (v) this.scheduleRevPreload(); },
+    rIdx() { if (this.reviewing) this.scheduleRevPreload(); },
   },
   onLoad(opts) {
     // #ifdef H5
@@ -1174,6 +1176,7 @@ export default {
   onUnload() {
     if (this._onAuth) uni.$off('authChanged', this._onAuth);
     if (this._snapPostTimer) { clearTimeout(this._snapPostTimer); this._snapPostTimer = null; }
+    if (this._revPreloadTimer) { clearTimeout(this._revPreloadTimer); this._revPreloadTimer = null; }
     // #ifdef H5
     if (this._offLanded) {
       this._offLanded();
@@ -1193,6 +1196,17 @@ export default {
     scanPagesNote,
     scanDupNote,
     imgUrl,
+    scheduleRevPreload() {
+      // #ifdef H5
+      if (this._revPreloadTimer) clearTimeout(this._revPreloadTimer);
+      if (!this.reviewing || !this.rItems || !this.rItems.length) return;
+      this._revPreloadTimer = setTimeout(() => {
+        this._revPreloadTimer = null;
+        if (!this.reviewing || !this.rItems || !this.rItems.length) return;
+        preloadQuestionImages(this.rItems, this.rIdx + 1, imgUrl, 4);
+      }, 120);
+      // #endif
+    },
     paperSubmittedNote,
     scanRowJumpable,
     scanRowKey,
