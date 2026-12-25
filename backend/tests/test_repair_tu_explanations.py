@@ -87,14 +87,14 @@ def test_select_candidates_prioritizes_hot_mistakes(tmp_path):
             (1, "ziliao", "比重", "q1", '{"A":"1"}', "A", "公式[图]结果A", None, 0, 1),
             (2, "ziliao", "比重", "q2", '{"A":"1"}', "A", "公式[图]结果A", None, 0, 10),
             (3, "shuliang", "计算", "q3", '{"A":"1"}', "A", "公式[图]结果A", None, 0, 2),
-            (4, "shuliang", "计算", "q4", '{"A":"1"}', "A", "公式[图]结果A", "干净解析，无占位符，故正确答案为A。", 0, 50),
+            (4, "shuliang", "计算", "q4", '{"A":"1"}', "A", "干净解析，无占位符，故正确答案为A。", None, 0, 50),
         ],
     )
     conn.executemany("INSERT INTO mistakes (id, question_id) VALUES (?, ?)", [(1, 3), (2, 3)])
     conn.commit()
 
     hot = repair_mod.select_candidates(conn, hot_only=True)
-    # q4 已有干净 hs_explanation 不入选；q1 非热门不入选；q3 错题多排在 q2 前
+    # q4 的 explanation 已干净不入选；q1 非热门不入选；q3 错题多排在 q2 前
     assert [r["id"] for r in hot] == [3, 2]
 
     all_cands = repair_mod.select_candidates(conn, hot_only=False)

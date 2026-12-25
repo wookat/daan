@@ -2,12 +2,13 @@
 """存量解析含 [图] 算式占位符的渐进式离线修复 CLI。
 
 策略：
-1. 仅扫描活跃题（disabled=0）且当前对外展示解析（COALESCE(NULLIF(hs_explanation,''), explanation)）含 `[图]`。
-2. 优先按热度排序（--hot-first：错题本出现次数 DESC、全站作答数 DESC），确保先消灭用户最高频碰到的 `[图]`。
-3. 将原题干、选项、标准答案与含 `[图]` 的原解析交由高速非思考文本通道重建为清晰纯文本算式与步骤：
-   - 严禁编造题干/原解析中未出现的数据（无法还原时返回 UNREPAIRABLE 跳过）；
-   - 严格通过本地质量闸（无 `[图]`、无原始 LaTeX、长度合规、与标准答案无冲突）才落盘写入 `hs_explanation`（保留原 `explanation` 完整可追溯）。
-4. 天然断点续跑：落盘后 `COALESCE(NULLIF(hs_explanation,''), explanation)` 已不含 `[图]`，重跑自动跳过。
+1. 仅扫描活跃题（disabled=0）且 `explanation`（或 `hs_explanation`）含 `[图]`。
+2. 优先按热度排序（--hot-only：错题本出现次数 DESC、全站作答数 DESC），确保先消灭用户最高频碰到的 `[图]`。
+3. 将原题干、本地材料/图形配图（多模态读图）、选项、标准答案与含 `[图]` 的原解析交由高速非思考通道重建为清晰纯文本算式与步骤：
+   - 严禁编造题干/图片/原解析中未出现的数据（无法还原时返回 UNREPAIRABLE 跳过）；
+   - 严格通过本地质量闸（无 `[图]`、无原始 LaTeX、无空泛公式复读、与标准答案无冲突）才落盘更新 `questions.explanation`，
+     并同步刷新 `mistakes.explanation` 中已缓存的 `[图]` 副本，避免刷题/模考/PDF/SEO 详情页与存量错题本继续暴露 `[图]`。
+4. 天然断点续跑：落盘后该题已不含 `[图]`，重跑自动跳过。
 
 用法：
   python scripts/repair_tu_explanations.py --db /data/data.db --hot-only --dry-run --limit 20
@@ -170,7 +171,7 @@ def select_candidates(
 ) -> list[dict[str, Any]]:
     where = [
         "q.disabled = 0",
-        "instr(COALESCE(NULLIF(q.hs_explanation, ''), q.explanation), '[图]') > 0",
+        "instr(COALESCE(q.explanation, ''), '[图]') > 0",
     ]
     params: list[Any] = []
     if module:
@@ -299,8 +300,13 @@ async def run_repair(
             if to_write:
                 with conn:
                     conn.executemany(
-                        "UPDATE questions SET hs_explanation=?, has_hs=1, updated_at=? WHERE id=?",
+                        "UPDATE questions SET explanation=?, updated_at=? WHERE id=?",
                         to_write,
+                    )
+                    # 同步刷新用户错题本中已缓存的 [图] 副本，确保复习错题时立即生效
+                    conn.executemany(
+                        "UPDATE mistakes SET explanation=? WHERE question_id=? AND instr(COALESCE(explanation, ''), '[图]') > 0",
+                        [(cleaned, qid) for cleaned, _ts, qid in to_write],
                     )
             print(
                 f"[repair_tu] {min(i + batch_size, len(rows))}/{len(rows)} "
