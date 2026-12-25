@@ -9,7 +9,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { reviewedFromPending, reviewedMasteredCount } from '../src/review/review-advance.js';
 
-const PRACTICE = readFileSync(fileURLToPath(new URL('../src/pages/practice/practice.vue', import.meta.url)), 'utf8')+readFileSync(fileURLToPath(new URL('../src/practice/daily-ops.js', import.meta.url)), 'utf8')+readFileSync(fileURLToPath(new URL('../src/practice/session-ops.js', import.meta.url)), 'utf8');
+const PRACTICE =
+  readFileSync(fileURLToPath(new URL('../src/practice/paper-ops.js', import.meta.url)), 'utf8') +
+  readFileSync(fileURLToPath(new URL('../src/practice/launch-ops.js', import.meta.url)), 'utf8') +
+  readFileSync(fileURLToPath(new URL('../src/pages/practice/practice.vue', import.meta.url)), 'utf8') +
+  readFileSync(fileURLToPath(new URL('../src/practice/daily-ops.js', import.meta.url)), 'utf8') +
+  readFileSync(fileURLToPath(new URL('../src/practice/session-ops.js', import.meta.url)), 'utf8');
 
 function fnBody(startMarker, endMarker) {
   const i = PRACTICE.indexOf(startMarker);

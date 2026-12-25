@@ -6,7 +6,9 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { reactive, watch, nextTick } from 'vue';
 
-const SRC = readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8');
+const SRC =
+  readFileSync(new URL('../src/practice/launch-ops.js', import.meta.url), 'utf8') +
+  readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8');
 const between = (a, b) => SRC.slice(SRC.indexOf(a), SRC.indexOf(b, SRC.indexOf(a)));
 
 describe('practice.vue items watcher：换场即清领跑提示 + 重算标题', () => {

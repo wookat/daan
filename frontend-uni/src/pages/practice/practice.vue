@@ -487,31 +487,34 @@
 </template>
 
 <script>
-import { request, BASE_URL, anonUid, removeFav, setFav, fetchCheckinBadges, getAuthUser, trackEvent, excludeQuestion, unexcludeQuestion } from '../../api/api.js';
-import { humanErrorText, toastOk, toastInfo, toastErrFrom, showUndoToast } from '../../utils/toast.js';
+import { request, BASE_URL, anonUid, removeFav, setFav, getAuthUser, trackEvent, excludeQuestion, unexcludeQuestion } from '../../api/api.js';
+import { toastOk, toastInfo, showUndoToast } from '../../utils/toast.js';
 import { markFavLocalOnly } from '../../exam/exam-fav.js';
 import { syncCloudFavs } from '../../fav/fav-sync.js';
 import { enqueueAnswers, enqueueMistake, drawOffline, flushOfflineQueue } from '../../services/offline.js';
 import { dayKey, loadSzDaily } from '../../home/checkin.js';
-import { dailySetLine, dailySetShareTail, percentileLine, percentileShareTail } from '../../exam/exam-copy.js';
+import { dailySetLine, percentileLine } from '../../exam/exam-copy.js';
 import { splitMaterial } from '../../utils/material.js';
 import { normFontLv } from '../../services/font-size.js';
 import { MODULES, moduleLabel } from '../../utils/module-meta.js';
-import { askPrefill, askAnswerLetter } from '../../ask/ask-prefill.js';
-import { askQid, findAskSid } from '../../ask/ask-link.js';
+import { findAskSid } from '../../ask/ask-link.js';
 // #ifdef H5
 import { requestNotificationPermission } from '../../services/reminder.js';
 import { announce } from '../../a11y/a11y-live.js';
 import { pickAnnounceText } from '../../a11y/live-policy.js';
+import { hapticNative, registerNativeBackHandler } from '../../services/native.js';
 // #endif
 import { dailyOps } from '../../practice/daily-ops.js';
 import { sessionOps } from '../../practice/session-ops.js';
-import { paperContinuePlan, paperQuery, paperFinishState, paperShareText, paperWrongItems, paperWrongPlan, paperWrongLaunch, wrongRetryPlan, doneBarPlan } from '../../exam/paper-continue.js';
+import { paperOps } from '../../practice/paper-ops.js';
+import { launchOps } from '../../practice/launch-ops.js';
+import { feedbackOps } from '../../practice/feedback-ops.js';
+import { paperFinishState, paperWrongItems, wrongRetryPlan, doneBarPlan } from '../../exam/paper-continue.js';
 import { adoptServerDailyGoal } from '../../home/daily-goal.js';
 import { adoptServerPracticePrefs } from '../../practice/practice-prefs.js';
 import { qDifficulty } from '../../utils/q-stat.js';
 import { toggleExcl, pickWithExcl, exclVisible } from '../../exam/exam-excl.js';
-import { dailyPendingFor, cnDayOf, patchPendingMistake, unlinkedWrongItems, relinkMistakeIds } from '../../practice/practice-progress.js';
+import { patchPendingMistake, unlinkedWrongItems, relinkMistakeIds } from '../../practice/practice-progress.js';
 import { weakSpots as buildWeakSpots } from '../../practice/weak-spots.js';
 import { isExplanationCovered } from '../../practice/exp-dup.js';
 import { reviewedMasteredCount, fixReportText } from '../../review/review-advance.js';
@@ -885,6 +888,16 @@ export default {
       this._pkHandler = (e) => this.onPKeydown(e);
       window.addEventListener('keydown', this._pkHandler);
     }
+    if (!this._unregNativeBack) {
+      this._unregNativeBack = registerNativeBackHandler(() => {
+        if (this.scratchOpen) { this.scratchOpen = false; return true; }
+        if (this.kbdOpen) { this.kbdOpen = false; return true; }
+        if (this.reportOpen) { this.reportOpen = false; return true; }
+        if (this.toolsOpen) { this.toolsOpen = false; return true; }
+        if (this.cardOpen) { this.cardOpen = false; return true; }
+        return false;
+      });
+    }
     // #endif
     this.pstats = loadPStats();
     this.loginNudgeOff =
@@ -1005,6 +1018,10 @@ export default {
       window.removeEventListener('keydown', this._pkHandler);
       this._pkHandler = null;
     }
+    if (this._unregNativeBack) {
+      this._unregNativeBack();
+      this._unregNativeBack = null;
+    }
     // #endif
   },
   onUnload() {
@@ -1025,6 +1042,10 @@ export default {
     if (this._pkHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._pkHandler);
       this._pkHandler = null;
+    }
+    if (this._unregNativeBack) {
+      this._unregNativeBack();
+      this._unregNativeBack = null;
     }
     // #endif
     if (this._preloadTimer) {
@@ -1069,6 +1090,9 @@ export default {
   methods: {
     ...dailyOps,
     ...sessionOps,
+    ...paperOps,
+    ...launchOps,
+    ...feedbackOps,
     percentileLine,
     exclVisible,
     isExplanationCovered,
@@ -1157,243 +1181,6 @@ export default {
     goExamList() {
       uni.navigateTo({ url: '/pkgA/exam/list' });
     },
-    async startPaper(p, untimed = false, wantWrong = false) {
-      if (this._starting) return;
-      this._starting = true;
-      if (this.beiMode) {
-        this.beiMode = false;
-        uni.setStorageSync('beiMode', '');
-      }
-      uni.showLoading({ title: '加载试卷…', mask: true });
-      try {
-        const d = await request('/api/paper_questions?' + paperQuery(p, untimed, anonUid()));
-        uni.hideLoading();
-        let items = d.items || [];
-        let wrongOnly = false;
-        if (items.length < 20) {
-          uni.showToast({ title: '试卷题目不足，换一张试试', icon: 'none' });
-          return;
-        }
-        const direct = untimed ? paperWrongLaunch(items, wantWrong) : null;
-        if (direct) {
-          items = direct;
-          wrongOnly = true;
-        } else if (untimed) {
-          const plan = paperContinuePlan(items);
-          if (plan.doneN > 0 && plan.remaining.length === 0) {
-            const wrong = paperWrongPlan(items);
-            if (wrong.length) {
-              const pick = await new Promise((resolve) => uni.showActionSheet({
-                title: `本卷 ${items.length} 题已全部练过，上次答错 ${wrong.length} 题`,
-                itemList: [`只练错题（${wrong.length} 题）`, '重新练一遍'],
-                success: (r) => resolve(r.tapIndex),
-                fail: () => resolve(-1),
-              }));
-              if (pick !== 0 && pick !== 1) return;
-              if (pick === 0) {
-                items = wrong;
-                wrongOnly = true;
-              }
-            } else {
-              const again = await new Promise((resolve) => uni.showModal({
-                title: '本卷已练完',
-                content: `本卷 ${items.length} 题已全部练过，重新练一遍？`,
-                confirmText: '重新练', cancelText: '不用了',
-                success: (r) => resolve(!!r.confirm),
-                fail: () => resolve(false),
-              }));
-              if (!again) return;
-            }
-          }
-          if (plan.doneN > 0 && plan.remaining.length > 0) {
-            const cont = await new Promise((resolve) => uni.showModal({
-              title: '继续上次进度？',
-              content: `本卷已练过 ${plan.doneN} 题，只练剩下的 ${plan.remaining.length} 题？`,
-              confirmText: '只练剩余', cancelText: '从头练',
-              success: (r) => resolve(!!r.confirm),
-              fail: () => resolve(false),
-            }));
-            if (cont) items = plan.remaining;
-          }
-        }
-        this._source = untimed ? (p.source || null) : null;
-        this._ptitle = untimed ? (p.title || null) : null;
-        this._reinforce = null;
-        this.items = items;
-        this.idx = 0;
-        this.picked = '';
-        this.right = 0;
-        this.streak = 0;
-        this.bestStreak = 0;
-        this.autoSaved = false;
-        this.resultSent = false;
-        this.percentile = null;
-        this.lastModule = null;
-        this.lastSubmodule = null;
-        this.session = true;
-        if (untimed) {
-          this.examMode = false;
-          if (this.examTimer) clearInterval(this.examTimer);
-          this.startQTimer();
-          this.saveSession();
-          uni.showToast({ title: wrongOnly ? '只练本卷上次答错的题' : p.title + ' 开始：不计时逐题练', icon: 'none', duration: 1800 });
-        } else {
-          this.examMode = true;
-          this.examLeft = 120 * 60;
-          this.startQTimer();
-          if (this.examTimer) clearInterval(this.examTimer);
-          this.examTimer = setInterval(() => {
-            this.examLeft--;
-            if (this.examLeft <= 0) {
-              uni.showToast({ title: '时间到，自动交卷', icon: 'none' });
-              this.finishExam();
-            }
-          }, 1000);
-          uni.showToast({ title: p.title + ' 开始：交卷后统一判分', icon: 'none', duration: 1800 });
-        }
-      } catch (e) {
-        uni.hideLoading();
-        uni.showToast({ title: '加载失败：' + humanErrorText(e, '请稍后重试'), icon: 'none' });
-      } finally {
-        this._starting = false;
-      }
-    },
-    confirmFinishExam() {
-      const left = this.items.filter((q) => !q._picked).length;
-      if (!left) {
-        this.finishExam();
-        return;
-      }
-      this.finishSheet = 'exam';
-    },
-    finishExam() {
-      if (!this.examMode) return;
-      this._wasExam = true;
-      this.examMode = false;
-      if (this.examTimer) {
-        clearInterval(this.examTimer);
-        this.examTimer = null;
-      }
-      this.cardOpen = false;
-      this.stopQTimer();
-      this.right = this.items.filter((q) => q._picked === q.answer).length;
-      this.items.forEach((q) => {
-        if (q._picked && q._picked !== q.answer) this.saveExamWrong(q);
-      });
-      this.idx = this.items.length;
-      this.picked = '';
-      this.submitResult();
-    },
-    // 整组作答（先做题后看解析）：未答完先确认，提交后按 _picked 统一判分进结算页逐题复盘
-    confirmFinishDefer() {
-      const left = this.items.filter((q) => !q._picked).length;
-      if (!left) {
-        this.finishDefer();
-        return;
-      }
-      this.finishSheet = 'defer';
-    },
-    jumpFirstUnanswered() {
-      this.finishSheet = '';
-      const un = this.items.findIndex((q) => !q._picked);
-      if (un >= 0) this.jumpTo(un);
-    },
-    onFinishConfirm() {
-      const kind = this.finishSheet;
-      this.finishSheet = '';
-      if (kind === 'exam') this.finishExam();
-      else if (kind === 'defer') this.finishDefer();
-    },
-    dismissExclHint() {
-      this.exclHintDone = true;
-      uni.setStorageSync('exclHintDone', '1');
-    },
-    goBadgePoster() {
-      const days = this.unlockedBadge && this.unlockedBadge.days;
-      if (days) uni.navigateTo({ url: '/pkgA/social/poster?badge=' + days });
-    },
-    setFontLv(lv) {
-      this.fontLv = lv;
-      uni.setStorageSync('fontLv', lv);
-      toastInfo('字号：' + ['小', '标准', '大'][lv]);
-    },
-    finishDefer() {
-      if (!this.deferMode) return;
-      this.cardOpen = false;
-      this.stopQTimer();
-      // 统一判分：计分已在作答时静默累计，这里补错题入库与最高连对
-      let st = 0;
-      let best = 0;
-      this.items.forEach((q) => {
-        const ok = !!q._picked && q._picked === q.answer;
-        if (ok) {
-          st++;
-          if (st > best) best = st;
-        } else {
-          st = 0;
-        }
-        if (q._picked && q._picked !== q.answer) this.saveExamWrong(q);
-      });
-      if (best > this.bestStreak) this.bestStreak = best;
-      if (best > ((this.pstats && this.pstats.bestStreak) || 0)) {
-        this.pstats.bestStreak = best;
-        savePStats(this.pstats);
-      }
-      this.idx = this.items.length;
-      this.picked = '';
-      // 与 next() 收尾同序：每日一练/时政的完成标记与成绩上报不能因延后判分被跳过
-      this.markDailyDone();
-      this.markShizhengDone();
-      this.submitResult();
-    },
-    toggleDefer() {
-      this.deferMode = !this.deferMode;
-      uni.setStorageSync('deferMode', this.deferMode ? '1' : '');
-      if (this.deferMode && this.beiMode) {
-        this.beiMode = false;
-        uni.setStorageSync('beiMode', '');
-      }
-      uni.showToast({
-        title: this.deferMode ? '整组作答：做完统一判分看解析' : '已切回即做即判',
-        icon: 'none',
-        duration: 1500,
-      });
-    },
-    async saveExamWrong(q) {
-      if (q._saved) return;
-      const optText = Object.entries(q.options).map(([k, v]) => `${k}.${v}`).join(' ');
-      try {
-        const res = await request('/api/mistakes', {
-          method: 'POST',
-          data: {
-            uid: anonUid(),
-            question_id: q._sz ? null : q.id || null,
-            module: q.module,
-            question_type: q.question_type || q.submodule,
-            question_text: q.question + '\n' + optText,
-            user_answer: q._picked,
-            correct_answer: q.answer,
-            explanation: q.explanation || q.hs_explanation || '',
-          },
-        });
-        q._mid = res.id;
-        q._saved = true;
-        this.autoSaved = true;
-      } catch (e) {
-        enqueueMistake({
-          uid: anonUid(),
-          question_id: q._sz ? null : q.id || null,
-          module: q.module,
-          question_type: q.question_type || q.submodule,
-          question_text: q.question + '\n' + optText,
-          user_answer: q._picked,
-          correct_answer: q.answer,
-          explanation: q.explanation || q.hs_explanation || '',
-        });
-        q._saved = true;
-        this.autoSaved = true;
-      }
-    },
     openPoster() {
       uni.navigateTo({ url: '/pkgA/social/poster' });
     },
@@ -1434,184 +1221,6 @@ export default {
     favLocalOnly(question) {
       this.favs = markFavLocalOnly(uni.getStorageSync('favQuestions') || [], question);
       uni.setStorageSync('favQuestions', this.favs);
-    },
-    async startDaily(archiveDate, src) {
-      trackEvent('daily_open', src || 'app', archiveDate ? 'archive:' + archiveDate : '');
-      this._daily = true;
-      if (this.beiMode) {
-        this.beiMode = false;
-        uni.setStorageSync('beiMode', '');
-        uni.showToast({ title: '每日一练按做题模式进行', icon: 'none', duration: 1200 });
-      }
-      if (this._starting) return;
-      const cnDay = cnDayOf(Date.now());
-      // 同一天的题组本机已有未做完快照时接着做，不重拉同一组从第 1 题覆盖进度
-      const pend = uni.getStorageSync('pendingSession');
-      if (!this.session && dailyPendingFor(pend, archiveDate || cnDay, Date.now())) {
-        this.adoptLocalPending(pend);
-        return;
-      }
-      this._starting = true;
-      let fallback = false;
-      uni.showLoading({ title: '出题中…', mask: true });
-      try {
-        // 首页预取的题组按日确定，date 匹配当日即可复用（秒开，不再等网络）
-        const past = archiveDate && archiveDate !== cnDay;
-        const cached = uni.getStorageSync('dailySet');
-        const d = past
-          ? await request('/api/daily_set?date=' + encodeURIComponent(archiveDate))
-          : cached && cached.date === cnDay && (cached.items || []).length ? cached : await request('/api/daily_set');
-        uni.hideLoading();
-        if (!d.items || !d.items.length) throw new Error('empty');
-        this._dailyDate = d.date;
-        this._dailyPast = d.date !== cnDay;
-        this.items = d.items.map((q) => ({ ...q, _saved: false }));
-        this.idx = 0;
-        this.picked = '';
-        this.right = 0;
-        this.streak = 0;
-        this.bestStreak = 0;
-        this.autoSaved = false;
-        this.resultSent = false;
-        this.percentile = null;
-        this.lastModule = null;
-        this.lastSubmodule = null;
-        this._source = 'daily';
-        this._ptitle = null;
-        this._reinforce = null;
-        this._redoItems = null;
-        this._reviewed = [];
-        this.session = true;
-        this.startQTimer();
-        this.saveSession();
-        uni.showToast({ title: this._dailyPast ? '往期每日一练 · ' + d.date : '每日一练 · 今日全站同题', icon: 'none' });
-      } catch (e) {
-        // 接口异常回退随机抽题，每日一练不因后端故障不可用；start() 有 _starting 互斥，须在 finally 复位后再回退
-        uni.hideLoading();
-        this._dailyDate = '';
-        this._dailyPast = false;
-        fallback = true;
-      } finally {
-        this._starting = false;
-      }
-      if (fallback) this.start(this.dailyModule);
-    },
-    async startShizheng(archiveDate) {
-      if (this._starting) return;
-      this._starting = true;
-      uni.showLoading({ title: '出题中…', mask: true });
-      if (this.beiMode) {
-        this.beiMode = false;
-        uni.setStorageSync('beiMode', '');
-      }
-      try {
-        const past = archiveDate && archiveDate !== dayKey();
-        const d = await request(past ? '/api/shizheng/daily?date=' + encodeURIComponent(archiveDate) : '/api/shizheng/daily');
-        uni.hideLoading();
-        if (!d.items || !d.items.length) {
-          uni.showToast({ title: '时政题库准备中，敬请期待', icon: 'none' });
-          return;
-        }
-        this._shizheng = true;
-        this._szPast = past;
-        this._szDate = d.date;
-        this.lastModule = '时政';
-        this.lastSubmodule = null;
-        this.items = d.items.map((q) => this._mapShizheng(q));
-        this.idx = 0;
-        this.picked = '';
-        this.right = 0;
-        this.streak = 0;
-        this.bestStreak = 0;
-        this.autoSaved = false;
-        this.resultSent = false;
-        this.percentile = null;
-        this.session = true;
-        this.startQTimer();
-      } catch (e) {
-        uni.hideLoading();
-        uni.showToast({ title: '加载失败：' + humanErrorText(e, '请稍后重试'), icon: 'none' });
-      } finally {
-        this._starting = false;
-      }
-    },
-    async reviewShizheng() {
-      const day = dayKey();
-      const rec = this.szDaily.days[day];
-      if (!rec) {
-        this.startShizheng();
-        return;
-      }
-      uni.showLoading({ title: '加载回顾…', mask: true });
-      try {
-        const d = await request('/api/shizheng/daily');
-        uni.hideLoading();
-        this._shizheng = false;
-        this.lastModule = '时政';
-        this.items = (d.items || []).map((q, i) => ({
-          ...this._mapShizheng(q),
-          _picked: (rec.picks || [])[i] || '',
-          _secs: (rec.secs || [])[i] || 0,
-          _logged: true,
-          _saved: true,
-        }));
-        this.right = rec.right || 0;
-        this.bestStreak = rec.best || 0;
-        this.idx = this.items.length;
-        this.picked = '';
-        this.resultSent = true;
-        this.session = true;
-        this.stopQTimer();
-      } catch (e) {
-        uni.hideLoading();
-        uni.showToast({ title: '加载失败：' + humanErrorText(e, '请稍后重试'), icon: 'none' });
-      }
-    },
-    async startReinforce(launch) {
-      if (this._starting) return;
-      this._starting = true;
-      this._source = launch.source || 'reinforce';
-      this._ptitle = null;
-      uni.showLoading({ title: '组题中…', mask: true });
-      if (this.beiMode) {
-        this.beiMode = false;
-        uni.setStorageSync('beiMode', '');
-      }
-      const uid = anonUid();
-      const q =
-        '/api/questions?mode=reinforce&limit=' + (launch.count || 5) +
-        '&uid=' + encodeURIComponent(uid) +
-        (launch.module ? '&module=' + launch.module : '') +
-        (launch.submodule ? '&submodule=' + encodeURIComponent(launch.submodule) : '') +
-        (launch.tag3 ? '&tag3=' + encodeURIComponent(launch.tag3) : '');
-      try {
-        const d = await request(q);
-        uni.hideLoading();
-        if (!d.items || !d.items.length) {
-          uni.showToast({ title: '该考点暂无新题，换个考点试试', icon: 'none' });
-          return;
-        }
-        this._reinforce = { tag3: launch.tag3 || null, mastery: launch.mastery };
-        this.lastModule = launch.module || null;
-        this.lastSubmodule = launch.submodule || null;
-        this.items = d.items.map((it) => ({ ...it, _saved: false }));
-        this.idx = 0;
-        this.picked = '';
-        this.right = 0;
-        this.streak = 0;
-        this.bestStreak = 0;
-        this.autoSaved = false;
-        this.resultSent = false;
-        this.percentile = null;
-        this.session = true;
-        this.startQTimer();
-        uni.showToast({ title: '同考点强化开始：均为未做过的新题', icon: 'none', duration: 1500 });
-      } catch (e) {
-        uni.hideLoading();
-        uni.showToast({ title: '组题失败：' + e.message, icon: 'none' });
-      } finally {
-        this._starting = false;
-      }
     },
     loginNudgeGo() {
       trackEvent('login_nudge_click');
@@ -1882,53 +1491,6 @@ export default {
         if (this.loadState !== 'fail') this.endLoadState();
         this._starting = false;
       }
-    },
-    recordStat(module, correct, submodule) {
-      const s = this.pstats;
-      if (!s.byModule[module]) s.byModule[module] = { done: 0, correct: 0 };
-      s.byModule[module].done++;
-      if (correct) s.byModule[module].correct++;
-      if (submodule) {
-        if (!s.bySub) s.bySub = {};
-        const key = module + '|' + submodule;
-        if (!s.bySub[key]) s.bySub[key] = { done: 0, correct: 0 };
-        s.bySub[key].done++;
-        if (correct) s.bySub[key].correct++;
-      }
-      const day = dayKey();
-      s.days[day] = (s.days[day] || 0) + 1;
-      if (!s.daysCorrect) s.daysCorrect = {};
-      if (correct) s.daysCorrect[day] = (s.daysCorrect[day] || 0) + 1;
-      savePStats(s);
-      this.checkBadgeMilestone();
-    },
-    async checkBadgeMilestone() {
-      // 本地连击只做「疑似达标」预检；解锁与展示以服务端 /api/checkin/badges 的 streak 为准
-      const MILESTONES = [3, 7, 14, 30, 60, 100];
-      const days = this.pstats.days || {};
-      let localStreak = 0;
-      const d = new Date();
-      while (days[dayKey(d)]) {
-        localStreak++;
-        d.setDate(d.getDate() - 1);
-      }
-      const seen = Number(uni.getStorageSync('badgeSeenMax') || 0);
-      if (!MILESTONES.some((m) => localStreak >= m && m > seen) || this._badgeChecking) return;
-      this._badgeChecking = true;
-      try {
-        const b = await fetchCheckinBadges();
-        const srvStreak = b.streak || 0;
-        const hit = MILESTONES.filter(
-          (m) => srvStreak >= m && m > seen && (b.badges || []).some((x) => x.days === m && x.unlocked)
-        ).pop();
-        if (hit) {
-          uni.setStorageSync('badgeSeenMax', hit);
-          trackEvent('badge_unlock', 'badge', String(hit));
-          this.unlockedBadge = { days: hit, streak: srvStreak };
-          toastOk(`解锁 ${hit} 天连续打卡徽章`);
-        }
-      } catch (e) { /* 非关键路径 */ }
-      this._badgeChecking = false;
     },
     fmtSecs(s) {
       return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -2215,7 +1777,13 @@ export default {
       this.recordStat(this.cur.module, correct, this.cur.submodule);
       this.playSfx(correct);
       if (this.vibrateOn) {
-        try { uni.vibrateShort({ type: correct ? 'light' : 'medium', fail: () => {} }); } catch (e) { /* 不支持则忽略 */ }
+        let nativeHandled = false;
+        // #ifdef H5
+        nativeHandled = hapticNative(correct ? 'success' : 'medium');
+        // #endif
+        if (!nativeHandled) {
+          try { uni.vibrateShort({ type: correct ? 'light' : 'medium', fail: () => {} }); } catch (e) { /* 不支持则忽略 */ }
+        }
       }
       if (correct) {
         this.right++;
@@ -2380,78 +1948,6 @@ export default {
       // 已「退出并保留」才回包：直接补进已存快照；「不保留」快照已清则不重建
       const kept = patchPendingMistake(uni.getStorageSync('pendingSession'), q);
       if (kept) uni.setStorageSync('pendingSession', kept);
-    },
-    shareResult() {
-      if (this._dailyDoneDate && (this.dailyStats || this.dailyErr)) {
-        const ds = this.dailyStats || {};
-        let txt = '我完成了答岸 ' + this._dailyDoneDate + ' 每日一练（全站同题 ' + this.items.length + ' 题），答对 ' + this.right + ' 题';
-        txt += dailySetShareTail(ds);
-        if (ds.streak >= 2) txt += '，已连续参与 ' + ds.streak + ' 天';
-        txt += '！同题挑战我：https://kaogong.zalize.com/app/#/pages/practice/practice?daily=1&src=share';
-        trackEvent('share_result_copy', 'practice', 'daily');
-        uni.setClipboardData({
-          data: txt,
-          success: () => uni.showToast({ title: '成绩已复制，去粘贴给考友吧', icon: 'none', duration: 1600 }),
-        });
-        return;
-      }
-      const pct = Math.round((this.right / this.items.length) * 100);
-      const paperBase = paperShareText(this._ptitle, this.items.length, pct);
-      let txt =
-        paperBase ||
-        '我在答岸刷了 ' + this.items.length + ' 道' + (this.lastModule ? this.modName(this.lastModule) : '行测') + '题，正确率 ' + pct + '%';
-      if (this.bestStreak >= 3) txt += '，最高连对 ' + this.bestStreak + ' 题';
-      txt += percentileShareTail(this.percentile);
-      txt += paperBase ? '！也来练这套卷：https://kaogong.zalize.com/app/#/pkgA/exam/list' : '！一起来刷：https://kaogong.zalize.com';
-      trackEvent('share_result_copy', 'practice', paperBase ? 'paper' : this.lastModule || null);
-      uni.setClipboardData({
-        data: txt,
-        success: () => uni.showToast({ title: '成绩已复制，去粘贴给考友吧', icon: 'none', duration: 1600 }),
-      });
-    },
-    reportQuestion() {
-      const q = this.cur;
-      if (!q || !q.id) return;
-      this.reportType = '';
-      this.reportDetail = '';
-      this.reportOpen = true;
-    },
-    async submitReport() {
-      const q = this.cur;
-      if (!q || !this.reportType || this.reportBusy) return;
-      this.reportBusy = true;
-      try {
-        await request('/api/question_report', {
-          method: 'POST',
-          data: { question_id: q.id, uid: anonUid(), type: this.reportType, detail: this.reportDetail.slice(0, 500) },
-        });
-        q._reported = true;
-        this.reportOpen = false;
-        toastOk('感谢反馈，我们会尽快核查');
-      } catch (e) {
-        toastErrFrom(e, '提交纠错失败，请稍后重试');
-      } finally {
-        this.reportBusy = false;
-      }
-    },
-    openSeenAsk() {
-      if (!this.curAskSeen) return;
-      if (this.curAskSeen.sid > 0) uni.setStorageSync('askOpenSid', this.curAskSeen.sid);
-      uni.switchTab({ url: '/pages/ask/ask' });
-    },
-    deepExplain() {
-      const q = this.cur;
-      const text = askPrefill(q.question, q.options);
-      if (!text) return;
-      uni.setStorageSync('redoQuestion', text);
-      const qid = q._sz ? 0 : askQid(q.id);
-      if (qid) uni.setStorageSync('redoQid', qid);
-      else uni.removeStorageSync('redoQid');
-      const ans = askAnswerLetter(this.picked);
-      if (ans) uni.setStorageSync('redoAnswer', ans);
-      else uni.removeStorageSync('redoAnswer');
-      trackEvent('practice_ask_click', q.module || '', q._sz ? 'sz' : String(qid || ''));
-      uni.switchTab({ url: '/pages/ask/ask' });
     },
     goBook() {
       uni.switchTab({ url: '/pages/book/book' });

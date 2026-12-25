@@ -128,6 +128,11 @@
           <wd-cell key="feedback" title="反馈与纠错" is-link clickable @click="feedback">
             <template #icon><view class="cell-ico"><l-icon name="message-circle" :size="20" tone="warn" /></view></template>
           </wd-cell>
+          <!-- #ifdef H5 -->
+          <wd-cell v-if="nativeApp" key="app-update" title="检查更新" :value="checkingUpdate ? '检查中…' : 'v' + appVersion" is-link clickable @click="checkAppUpdate">
+            <template #icon><view class="cell-ico"><l-icon name="monitor-down" :size="20" tone="warn" /></view></template>
+          </wd-cell>
+          <!-- #endif -->
           <wd-cell key="about" title="关于" value="答岸" is-link clickable @click="aboutOpen = true">
             <template #icon><view class="cell-ico"><l-icon name="info" :size="20" tone="warn" /></view></template>
           </wd-cell>
@@ -266,6 +271,8 @@ import { cycleThemeMode, getThemeMode, getThemeAccent, setThemeAccent, THEME_ACC
 import { normFontLv } from '../../services/font-size.js';
 // #ifdef H5
 import { canInstall, promptInstall, onInstallable, isIosSafariInstallable } from '../../services/pwa.js';
+import { isNativeApp, openExternalUrlNative } from '../../services/native.js';
+import { APP_VERSION, checkNativeAppUpdate } from '../../services/app-update.js';
 // #endif
 import { listPacks } from '../../services/offline.js';
 import { checkinStreak } from '../../home/checkin.js';
@@ -304,6 +311,9 @@ export default {
       accKey: 'default',
       pwaInstallable: false,
       iosInstallable: false,
+      nativeApp: false,
+      appVersion: '',
+      checkingUpdate: false,
       offlineN: 0,
       badgeInfo: null,
       growth: null,
@@ -388,6 +398,8 @@ export default {
     };
     uni.$on('authChanged', this._onAuth);
     // #ifdef H5
+    this.nativeApp = isNativeApp();
+    this.appVersion = APP_VERSION;
     this.pwaInstallable = canInstall();
     this.iosInstallable = isIosSafariInstallable();
     this._offInstallable = onInstallable(() => {
@@ -758,9 +770,20 @@ export default {
       this.fbConfirm = null;
       if (fn) fn();
     },
+    async checkAppUpdate() {
+      // #ifdef H5
+      if (this.checkingUpdate) return;
+      this.checkingUpdate = true;
+      try {
+        await checkNativeAppUpdate({ manual: true });
+      } finally {
+        this.checkingUpdate = false;
+      }
+      // #endif
+    },
     zlOpen(url) {
       // #ifdef H5
-      window.open(url, '_blank');
+      openExternalUrlNative(url);
       // #endif
       // #ifndef H5
       uni.setClipboardData({ data: url, success: () => toastOk('链接已复制') });

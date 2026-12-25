@@ -4,7 +4,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const SRC = readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8');
+const SRC =
+  readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8') +
+  readFileSync(new URL('../src/practice/paper-ops.js', import.meta.url), 'utf8') +
+  readFileSync(new URL('../src/practice/feedback-ops.js', import.meta.url), 'utf8');
 
 describe('practice.vue 时政题号不入库', () => {
   it('错题写入四处 question_id 都带 _sz 守卫', () => {

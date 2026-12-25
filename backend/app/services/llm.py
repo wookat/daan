@@ -429,8 +429,8 @@ async def chat_stream(messages: list, temperature: float = 0.2, max_tokens: int 
                         if not content_chars and has_next:
                             _breaker_record_fail(b, m)
                             break
-                        # 最终通道（如 rescue/deepseek-flash）思考耗尽预算导致正文为空：关闭思考自动重试一次
-                        if not content_chars and not has_next and cur_think and not retried_no_think and (thinking_chars > 0 or finish == "length"):
+                        # 最终通道（如 rescue/deepseek-flash）长思考耗尽预算导致正文为空：关闭思考自动重试一次
+                        if not content_chars and not has_next and cur_think and not retried_no_think and thinking_chars >= 500:
                             log.warning(
                                 "[llm] stream %s exhausted reasoning (%d chars), retrying once with think=False",
                                 m, thinking_chars,

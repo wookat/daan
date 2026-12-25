@@ -11,8 +11,8 @@ def test_app_version_and_download_redirect(client):
     assert r.status_code == 200
     body = r.json()
     android = body["android"]
-    assert android["version"] == "1.1.0"
-    assert android["version_code"] == 10100
+    assert android["version"] == "1.2.0"
+    assert android["version_code"] == 10200
     assert android["download_url"].startswith("https://daan-dl.zalize.com/")
     assert android["download_url"].endswith(".apk")
 

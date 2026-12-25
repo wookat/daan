@@ -4,6 +4,7 @@
 import { anonUid, request } from '../api/api.js';
 // #ifdef H5
 import { syncH5TabBarIcons } from '../utils/tabbar-icons.js';
+import { syncNativeSystemBars } from './native.js';
 // #endif
 
 export const THEME_MODES = ['system', 'light', 'dark'];
@@ -49,8 +50,10 @@ export function applyTheme() {
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   applyAccent();
 
+  const bgHex = dark ? '#15161c' : '#f6f7fb';
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#15161c' : '#f6f7fb');
+  if (meta) meta.setAttribute('content', bgHex);
+  syncNativeSystemBars(dark, bgHex);
   const accent = getThemeAccent();
   syncH5TabBarIcons({ dark, accent });
   try { uni.$emit('themeChanged', { dark, accent, mode }); } catch (e) { /* ignore */ }

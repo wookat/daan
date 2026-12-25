@@ -8,7 +8,11 @@ import { fileURLToPath } from 'node:url';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const chip = read('../src/components/kg-chip-row/kg-chip-row.vue');
-const practice = read('../src/pages/practice/practice.vue')+read('../src/practice/daily-ops.js')+read('../src/practice/session-ops.js');
+const practice =
+  read('../src/pages/practice/practice.vue') +
+  read('../src/practice/feedback-ops.js') +
+  read('../src/practice/daily-ops.js') +
+  read('../src/practice/session-ops.js');
 const book = read('../src/pages/book/book.vue')+read('../src/pages/book/review-ops.js');
 const report = read('../src/pkgA/exam/report.vue');
 const api = read('../../backend/app/api/study.py');
@@ -52,7 +56,7 @@ describe('R559 错因 chip 取消语义', () => {
   // R559-fix（生产复验坐实）：pick() 里 saveWrong() 异步、saveSession() 同步先落快照 → 答错后立刻退出保留/刷新，
   // 恢复出的题 _saved:false 且无 _mid，错因自评点了不发 PATCH 静默丢失。回包后补写快照（与 reviewed 回包同口径）。
   it('saveWrong 回包/入队后补写 pendingSession（会话仍在且未全答完），恢复后 _mid 可 PATCH', () => {
-    const fn = practice.slice(practice.indexOf('async saveWrong() {'), practice.indexOf('shareResult() {'));
+    const fn = practice.slice(practice.indexOf('async saveWrong() {'), practice.indexOf('    goBook() {', practice.indexOf('async saveWrong() {')));
     expect(fn).toContain('q._mid = res.id;');
     expect(fn).toMatch(/if \(this\.session && this\.items\.some\(\(x\) => !x\._picked\)\) \{\n\s+this\.saveSession\(\);\n\s+return;\n\s+\}/);
     expect(practice).toMatch(/this\.saveWrong\(\);[\s\S]{0,120}\}\n\s+this\.saveSession\(\);/);
@@ -62,7 +66,7 @@ describe('R559 错因 chip 取消语义', () => {
   // R559-fix-2（c8fabd0f 生产复验仍 FAIL 的两个窗口）：① 答错后极速 F5（POST 被新 Document 取消，回包永不到）；
   // ② 「退出并保留」后才回包（leave 已 session=false/items=[]，#728 的 saveSession 分支不成立）。
   it('saveWrong 晚回包：会话已退出则 patchPendingMistake 补进已存快照，不重建已清快照', () => {
-    const fn = practice.slice(practice.indexOf('async saveWrong() {'), practice.indexOf('shareResult() {'));
+    const fn = practice.slice(practice.indexOf('async saveWrong() {'), practice.indexOf('    goBook() {', practice.indexOf('async saveWrong() {')));
     expect(fn).toMatch(/const kept = patchPendingMistake\(uni\.getStorageSync\('pendingSession'\), q\);\n\s+if \(kept\) uni\.setStorageSync\('pendingSession', kept\);\n\s+\},\n\s*$/);
   });
 

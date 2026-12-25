@@ -426,7 +426,7 @@ def test_chat_stream_exhausted_reasoning_retries_once_without_thinking(monkeypat
             return None
 
         async def aiter_lines(self):
-            yield 'data: {"choices":[{"delta":{"reasoning_content":"长思考过程..."},"finish_reason":null}]}'
+            yield 'data: {"choices":[{"delta":{"reasoning_content":"' + ("思" * 600) + '"},"finish_reason":null}]}'
             yield 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}'
             yield "data: [DONE]"
 

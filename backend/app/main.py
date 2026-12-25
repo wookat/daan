@@ -343,17 +343,17 @@ def api_access_info():
 
 def _android_release_info() -> dict:
     return {
-        "version": os.environ.get("KG_ANDROID_VERSION", "1.1.0"),
-        "version_code": int(os.environ.get("KG_ANDROID_VERSION_CODE", "10100") or 10100),
+        "version": os.environ.get("KG_ANDROID_VERSION", "1.2.0"),
+        "version_code": int(os.environ.get("KG_ANDROID_VERSION_CODE", "10200") or 10200),
         "min_version_code": int(os.environ.get("KG_ANDROID_MIN_VERSION_CODE", "1") or 1),
         "download_url": os.environ.get(
             "KG_ANDROID_DOWNLOAD_URL",
-            "https://daan-dl.zalize.com/daan-android-v1.1.0.apk",
+            "https://daan-dl.zalize.com/daan-android-v1.2.0.apk",
         ),
         "fallback_url": "https://github.com/wookat/daan/releases/latest",
         "notes": os.environ.get(
             "KG_ANDROID_RELEASE_NOTES",
-            "包含透明草稿本、每日/每周排行榜、左右滑翻题、自定义快捷键、多选题标签与最新全站题库修复。",
+            "新增原生深浅色状态栏/导航栏同步、实体返回键优先关闭草稿本与弹窗、原生触感反馈、我的页手动检查更新与系统浏览器直链下载，并合入首页启动提速与全站高频解析修复。",
         ),
     }
 

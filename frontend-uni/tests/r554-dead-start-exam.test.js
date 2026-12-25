@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const SRC = fileURLToPath(new URL('../src/', import.meta.url));
-const PRACTICE = readFileSync(join(SRC, 'pages/practice/practice.vue'), 'utf8');
+const PRACTICE =
+  readFileSync(join(SRC, 'pages/practice/practice.vue'), 'utf8') +
+  readFileSync(join(SRC, 'practice/paper-ops.js'), 'utf8');
 
 function walk(dir, out = []) {
   for (const f of readdirSync(dir)) {
