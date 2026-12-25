@@ -166,6 +166,7 @@ def select_candidates(
     conn: sqlite3.Connection,
     *,
     hot_only: bool = True,
+    real_or_attempted: bool = False,
     limit: int = 0,
     module: str | None = None,
 ) -> list[dict[str, Any]]:
@@ -181,13 +182,17 @@ def select_candidates(
         where.append(
             "(q.attempt_count >= 3 OR EXISTS (SELECT 1 FROM mistakes m WHERE m.question_id = q.id))"
         )
+    elif real_or_attempted:
+        where.append(
+            "(q.attempt_count >= 1 OR q.is_real = 1 OR EXISTS (SELECT 1 FROM mistakes m WHERE m.question_id = q.id))"
+        )
     sql = f"""
         SELECT q.id, q.module, q.submodule, q.question, q.options, q.answer, q.explanation,
-               q.image, q.extra_imgs, q.attempt_count,
+               q.image, q.extra_imgs, q.attempt_count, q.is_real,
                (SELECT COUNT(*) FROM mistakes m WHERE m.question_id = q.id) AS mistake_count
         FROM questions q
         WHERE {' AND '.join(where)}
-        ORDER BY mistake_count DESC, q.attempt_count DESC, q.id ASC
+        ORDER BY mistake_count DESC, q.attempt_count DESC, q.is_real DESC, q.id ASC
     """
     if limit and limit > 0:
         sql += " LIMIT ?"
@@ -237,6 +242,7 @@ async def run_repair(
     db_path: str,
     *,
     hot_only: bool = True,
+    real_or_attempted: bool = False,
     limit: int = 0,
     module: str | None = None,
     workers: int = 8,
@@ -248,7 +254,9 @@ async def run_repair(
     conn = sqlite3.connect(uri, uri=True, timeout=30.0) if uri else sqlite3.connect(db_path, timeout=30.0)
     conn.execute("PRAGMA busy_timeout=30000")
     resolved_qimg = qimg_dir or os.path.join(os.path.dirname(os.path.abspath(db_path)) or ".", "qimg")
-    rows = select_candidates(conn, hot_only=hot_only, limit=limit, module=module)
+    rows = select_candidates(
+        conn, hot_only=hot_only, real_or_attempted=real_or_attempted, limit=limit, module=module
+    )
     if not apply:
         conn.close()
         return {
@@ -325,6 +333,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="存量含 [图] 解析渐进式离线修复工具")
     ap.add_argument("--db", required=True, help="SQLite 数据库路径")
     ap.add_argument("--hot-only", action="store_true", help="仅处理高频/错题本涉及的热门题")
+    ap.add_argument("--real-or-attempted", action="store_true", help="处理所有被做过或历年真题中的含 [图] 题（按热度优先）")
     ap.add_argument("--module", default=None, help="可选按模块筛选（ziliao/shuliang/panduan/changshi/yanyu）")
     ap.add_argument("--limit", type=int, default=0, help="最多处理题数（0=全部候选）")
     ap.add_argument("--workers", type=int, default=8, help="并发数")
@@ -338,6 +347,7 @@ def main() -> None:
         run_repair(
             args.db,
             hot_only=bool(args.hot_only),
+            real_or_attempted=bool(args.real_or_attempted),
             limit=args.limit,
             module=args.module,
             workers=args.workers,

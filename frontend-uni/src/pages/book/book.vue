@@ -572,6 +572,21 @@
         </template>
       </kg-sheet>
 
+      <!-- #ifdef H5 -->
+      <lazy-export-confirm
+        v-if="exportConfirm || exportMounted"
+        :visible="exportConfirm"
+        :scope="exportSel ? '错题本 · 已选' : '错题本 · 当前筛选'"
+        :count="Math.min(exportList.length, 100)"
+        :sheetless="exportSheetless"
+        :busy="exporting"
+        reviewable
+        above-tabbar
+        @close="closeExport"
+        @confirm="exportMistakes"
+      />
+      <!-- #endif -->
+      <!-- #ifndef H5 -->
       <export-confirm
         :visible="exportConfirm"
         :scope="exportSel ? '错题本 · 已选' : '错题本 · 当前筛选'"
@@ -583,6 +598,7 @@
         @close="closeExport"
         @confirm="exportMistakes"
       />
+      <!-- #endif -->
 
       <!-- 批量操作条 -->
       <kg-sheet :model-value="!!moreSheet" :title="moreSheet ? moreTitle(moreSheet.m) + ' · 更多操作' : ''" @update:model-value="(v) => { if (!v) moreSheet = null; }">
@@ -677,9 +693,13 @@ A. 春分  B. 夏至  C. 秋分  D. 冬至" :maxlength="MANUAL_QUESTION_MAX" ari
 </template>
 
 <script>
+// #ifdef H5
+import { defineAsyncComponent } from 'vue';
+import { registerNativeBackHandler } from '../../services/native.js';
+// #endif
 import { md } from '../../utils/md.js';
 import { sanitizeTuDisplay, preloadQuestionImages } from '../../utils/q-imgs.js';
-import { request, anonUid, exportPdf, scanSheet, shareCreate, trackEvent, qShareText, shareVariant, isStaleUidErr, fetchFavs, setFav, removeFav, imgUrl } from '../../api/api.js';
+import { request, anonUid, shareCreate, trackEvent, qShareText, shareVariant, isStaleUidErr, fetchFavs, setFav, removeFav, imgUrl } from '../../api/api.js';
 import { staleAt } from '../../api/api.js';
 import { toastOk, toastErrFrom, showUndoToast } from '../../utils/toast.js';
 import { motionDuration } from '../../a11y/a11y-motion.js';
@@ -690,7 +710,6 @@ import { buildBookUrl, normalizeTabPageFullPath, parseBookOpts } from '../../boo
 import { isBookHref } from '../../book/book-url.js';
 import { withBasePath } from '../../utils/hash-url.js';
 import { onSheetHistoryLanded } from '../../utils/sheet-history.js';
-import { exportNote, exportNotesMap } from '../../book/book-export.js';
 import { setBookBadge } from '../../utils/tabbar-badge.js';
 import { mistakePaper, paperGroups, inPaper } from '../../book/book-paper.js';
 import { cacheMistakes, getCachedMistakes } from '../../services/offline.js';
@@ -701,14 +720,15 @@ import { askQid, findAskSid } from '../../ask/ask-link.js';
 import { reviewReasonMid, similarSubmodule, hasSimilarPool } from '../../review/review-similar.js';
 import { parseReviewSnap } from '../../review/review-snap.js';
 import { reviewVerdict, streakProgressText, reviewDoneCopy } from '../../review/review-summary.js';
-import { extractLetter } from '../../review/review-opts.js';
 import { reviewComputed, reviewOps } from './review-ops.js';
+import { manualOps } from './manual-ops.js';
+import { batchOps } from './batch-ops.js';
 import { redoSkippedNote } from '../../book/book-redo-skipped.js';
 import { fineTypeLabel, qtypeName } from '../../utils/type-label.js';
-import { MANUAL_MODULES, MANUAL_LETTERS, MANUAL_QUESTION_MAX, MANUAL_EXPLANATION_MAX, emptyManualEntry, toggleLetter, manualEntryError, manualEntryBody, manualSavedToast } from '../../book/book-manual-entry.js';
+import { MANUAL_MODULES, MANUAL_LETTERS, MANUAL_QUESTION_MAX, MANUAL_EXPLANATION_MAX, emptyManualEntry, toggleLetter } from '../../book/book-manual-entry.js';
 import { inlineSkipNote } from '../../exam/paper-inline-note.js';
-import { scanPageLabel, scanPagesNote, scanDupNote, paperSubmittedNote, recordScanPage } from '../../exam/paper-scan-pages.js';
-import { scanRowJumpable, scanRowKey, findScanMistake, pageNFor } from '../../exam/paper-scan-jump.js';
+import { scanPageLabel, scanPagesNote, scanDupNote, paperSubmittedNote } from '../../exam/paper-scan-pages.js';
+import { scanRowJumpable, scanRowKey } from '../../exam/paper-scan-jump.js';
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
 import { createSwipeTracker } from '../../utils/swipe-nav.js';
 
@@ -720,8 +740,14 @@ const ANSWER_FORMATS = ['单选', '多选', '判断', '不定项'];
 
 
 export default {
+  // #ifdef H5
+  components: {
+    LazyExportConfirm: defineAsyncComponent(() => import('../../components/export-confirm/export-confirm.vue')),
+  },
+  // #endif
   data() {
     return {
+      exportMounted: false,
       items: [],
       askSeenTick: 0,
       loading: true,
@@ -1067,6 +1093,7 @@ export default {
     rzFilter() { this.pageN = 20; this.syncBookUrl(); },
     reviewing(v) { if (v) this.scheduleRevPreload(); },
     rIdx() { if (this.reviewing) this.scheduleRevPreload(); },
+    exportConfirm(v) { if (v) this.exportMounted = true; },
   },
   onLoad(opts) {
     // #ifdef H5
@@ -1166,6 +1193,24 @@ export default {
       this._kbHandler = (e) => this.onKeydown(e);
       window.addEventListener('keydown', this._kbHandler);
     }
+    if (!this._unregNativeBack) {
+      this._unregNativeBack = registerNativeBackHandler(() => {
+        if (this.confirmSheet) { this.confirmSheet = null; return true; }
+        if (this.reportOpen) { this.reportOpen = false; return true; }
+        if (this.entryOpen) { this.entryOpen = false; return true; }
+        if (this.manualOpen) { this.manualOpen = false; return true; }
+        if (this.scanOpen) { this.closeScan(); return true; }
+        if (this.exportConfirm) { this.closeExport(); return true; }
+        if (this.filterOpen) { this.filterOpen = false; return true; }
+        if (this.aiOpen) { this.aiOpen = false; return true; }
+        if (this.moreSheet) { this.moreSheet = null; return true; }
+        if (this.kbdOpen) { this.kbdOpen = false; return true; }
+        if (this.fabOpen) { this.fabOpen = false; return true; }
+        if (this.batchMode) { this.toggleBatch(); return true; }
+        if (this.reviewing) { this.exitReview(); return true; }
+        return false;
+      });
+    }
     // #endif
   },
   onHide() {
@@ -1173,6 +1218,10 @@ export default {
     if (this._kbHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._kbHandler);
       this._kbHandler = null;
+    }
+    if (this._unregNativeBack) {
+      this._unregNativeBack();
+      this._unregNativeBack = null;
     }
     // #endif
   },
@@ -1190,10 +1239,16 @@ export default {
       window.removeEventListener('keydown', this._kbHandler);
       this._kbHandler = null;
     }
+    if (this._unregNativeBack) {
+      this._unregNativeBack();
+      this._unregNativeBack = null;
+    }
     // #endif
   },
   methods: {
     ...reviewOps,
+    ...manualOps,
+    ...batchOps,
     inlineSkipNote,
     scanPageLabel,
     scanPagesNote,
@@ -1338,181 +1393,6 @@ export default {
     },
     // #endif
     toggleLetter,
-    entryOpenSheet() {
-      if (!this.entry.question && !this.entry.correct) this.entry = emptyManualEntry();
-      this.entryErr = '';
-      this.entryOpen = true;
-      trackEvent('manual_entry_open');
-    },
-    async entrySubmit() {
-      if (this.entrySaving) return;
-      this.entryErr = manualEntryError(this.entry);
-      if (this.entryErr) return;
-      this.entrySaving = true;
-      try {
-        const d = await request('/api/mistakes', { method: 'POST', data: manualEntryBody(this.entry, anonUid()) });
-        const tip = manualSavedToast(d && d.id, this.items);
-        this.entry = emptyManualEntry();
-        this.entryOpen = false;
-        uni.showToast({ title: tip, icon: 'none' });
-        trackEvent('manual_entry_save');
-        await this.load();
-      } catch (e) {
-        this.entryErr = (e && e.message) || '保存失败，请重试';
-      } finally {
-        this.entrySaving = false;
-      }
-    },
-    manualOpenSheet() {
-      this.recentPapers = uni.getStorageSync('recentPapers') || [];
-      this.manualPaper = null;
-      this.manualPicks = {};
-      this.manualCode = '';
-      this.manualOpen = true;
-    },
-    async manualLookup(code) {
-      code = String(code || '').trim().toUpperCase();
-      if (!code) return uni.showToast({ title: '请输入卷码', icon: 'none' });
-      if (this.manualLoading) return;
-      this.manualLoading = true;
-      try {
-        this.manualPaper = await request('/api/paper/' + encodeURIComponent(code) + '?uid=' + encodeURIComponent(anonUid()));
-        this.manualPicks = {};
-      } catch (e) {
-        uni.showToast({ title: e.message, icon: 'none', duration: 3000 });
-      }
-      this.manualLoading = false;
-    },
-    manualPick(no, L) {
-      const cur = { ...this.manualPicks };
-      if (cur[no] === L) delete cur[no];
-      else cur[no] = L;
-      this.manualPicks = cur;
-    },
-    closeScan() {
-      if (!this.scanOpen) return;
-      this.scanOpen = false;
-      this.load();
-    },
-    // 「✗」行 → 关结果 sheet → 列表重拉后定位并展开同 question_id 的错题卡（走既有卡片详情，不新造路由）
-    scanRowJump(r) {
-      if (!scanRowJumpable(this.scanResult, r)) return;
-      this._pendingScanQid = r.question_id;
-      trackEvent('book_scan_jump', this.scanResult.code || '', String(r.question_id));
-      this.closeScan();
-    },
-    async applyPendingScanJump() {
-      const qid = this._pendingScanQid;
-      if (!qid) return;
-      this._pendingScanQid = 0;
-      const m = findScanMistake(this.items, qid);
-      if (!m) {
-        uni.showToast({ title: '错题本里未找到这道题', icon: 'none' });
-        return;
-      }
-      this.tab = m.mastered ? 'done' : 'todo';
-      this.kw = '';
-      if (!this.shownItems.includes(m)) {
-        this.filterMod = '';
-        this.kpFilter = '';
-        this.qtFilter = '';
-        this.kp3Filter = '';
-        this.srcFilter = '';
-        this.pidFilter = 0;
-        this.rzFilter = '';
-      }
-      await this.$nextTick();
-      this.pageN = pageNFor(this.shownItems.indexOf(m), this.pageN);
-      this.kbId = m.id;
-      if (!m.open) this.toggleCard(m);
-      await this.$nextTick();
-      // #ifdef H5
-      const el = typeof document !== 'undefined' && document.getElementById('mc-' + m.id);
-      if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      // #endif
-      // #ifndef H5
-      uni.pageScrollTo({ selector: '#mc-' + m.id, duration: 200 });
-      // #endif
-    },
-    async manualSubmit() {
-      if (this.manualSubmitting || !this.manualPickedCount) return;
-      this.manualSubmitting = true;
-      try {
-        const d = await request('/api/paper_answers', {
-          method: 'POST',
-          data: { uid: anonUid(), code: this.manualPaper.code, picks: this.manualPicks },
-        });
-        this.manualOpen = false;
-        this.scanResult = d;
-        this.scanOpen = true;
-      } catch (e) {
-        toastErrFrom(e, '判分失败，请检查卷码后重试');
-      }
-      this.manualSubmitting = false;
-    },
-    scanSheetPick() {
-      if (this.scanning) return;
-      uni.chooseImage({
-        count: 1,
-        success: async (res) => {
-          this.scanning = true;
-          try {
-            const d = await scanSheet({ filePath: res.tempFilePaths[0], uid: anonUid() });
-            this.scanAcc = recordScanPage(this.scanAcc, d);
-            this.scanResult = d;
-            this.scanOpen = true;
-          } catch (e) {
-            toastErrFrom(e, '识别失败，请换一张清晰照片重试');
-          }
-          this.scanning = false;
-        },
-      });
-    },
-    openExportSel() {
-      if (!this.selCount) return;
-      this.exportSel = true;
-      this.exportConfirm = true;
-    },
-    closeExport() {
-      this.exportConfirm = false;
-      this.exportSel = false;
-    },
-    async exportMistakes(opts) {
-      if (this.exporting) return;
-      this.exporting = true;
-      try {
-        const list = this.exportList.slice(0, 100);
-        if (!list.length) throw new Error(this.exportSel ? '没有选中的错题' : '当前筛选没有错题');
-        const { with_notes: withNotes, ...pdfOpts } = opts || {};
-        const note = (m) => (withNotes ? exportNote(m) : {});
-        const ids = list.filter((m) => m.question_id).map((m) => m.question_id);
-        const mistakes = exportNotesMap(list, withNotes);
-        const items = list
-          .filter((m) => !m.question_id && (m.question_text || '').trim())
-          .map((m) => ({
-            module: NAMES[m.module] || m.module || '',
-            question: m.question_text,
-            answer: extractLetter(m.correct_answer) || '',
-            analysis: m.explanation || '',
-            ...note(m),
-          }));
-        const d = new Date();
-        const title = '错题重练卷 ' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
-        await exportPdf({
-          title,
-          question_ids: ids,
-          items,
-          ...(mistakes ? { mistakes } : {}),
-          ...pdfOpts,
-        });
-        this.exportConfirm = false;
-        this.exportSel = false;
-        toastOk('PDF 已开始下载');
-      } catch (e) {
-        toastErrFrom(e, '导出失败，请稍后重试');
-      }
-      this.exporting = false;
-    },
     md,
     cleanExpl: sanitizeTuDisplay,
     runConfirmSheet() {
@@ -2008,31 +1888,6 @@ export default {
       uni.setStorageSync('simSeed', { q: text, qt: m.question_type || '', mod: m.module || '', modName: this.modName(m.module) || '' });
       uni.switchTab({ url: '/pages/ask/ask' });
     },
-    openReport(m) {
-      if (!m.question_id) return;
-      this.reportTarget = m;
-      this.reportType = '';
-      this.reportDetail = '';
-      this.reportOpen = true;
-    },
-    async submitReport() {
-      const m = this.reportTarget;
-      if (!m || !this.reportType || this.reportBusy) return;
-      this.reportBusy = true;
-      try {
-        await request('/api/question_report', {
-          method: 'POST',
-          data: { question_id: m.question_id, uid: anonUid(), type: this.reportType, detail: this.reportDetail.slice(0, 500) },
-        });
-        m._reported = true;
-        this.reportOpen = false;
-        uni.showToast({ title: '感谢反馈，我们会尽快核查', icon: 'none' });
-      } catch (e) {
-        toastErrFrom(e, '提交失败，请稍后重试');
-      } finally {
-        this.reportBusy = false;
-      }
-    },
     itemSheet(m) {
       const acts = [];
       if (m.tag3) acts.push({ t: '练同考点 5 道新题', f: () => this.reinforceFromMistake(m) });
@@ -2070,87 +1925,6 @@ export default {
         uni.hideLoading();
         toastErrFrom(e, '分享失败，请稍后重试');
       }
-    },
-    toggleBatch() {
-      this.batchMode = !this.batchMode;
-      this.selIds = {};
-    },
-    toggleSel(m) {
-      if (this.selIds[m.id]) delete this.selIds[m.id];
-      else this.selIds[m.id] = true;
-      this.selIds = { ...this.selIds };
-    },
-    selAll() {
-      if (this.selCount === this.shownPage.length) {
-        this.selIds = {};
-      } else {
-        const s = {};
-        this.shownPage.forEach((m) => { s[m.id] = true; });
-        this.selIds = s;
-      }
-    },
-    async batchMaster(on) {
-      if (!this.selCount || this.batchBusy) return;
-      this.batchBusy = true;
-      try {
-        await Promise.all(Object.keys(this.selIds).map((id) =>
-          request('/api/mistakes/' + id, { method: 'PATCH', data: { uid: anonUid(), mastered: on ? 1 : 0 } })
-        ));
-        toastOk((on ? '已掌握 ' : '已恢复复习 ') + this.selCount + ' 题');
-        this.selIds = {};
-        this.load();
-      } catch (e) {
-        toastErrFrom(e, '部分操作失败，请稍后重试');
-        this.load();
-      } finally {
-        this.batchBusy = false;
-      }
-    },
-    batchDel() {
-      if (!this.selCount || this.batchBusy) return;
-      const n = this.selCount;
-      const ids = Object.keys(this.selIds);
-      this.confirmSheet = {
-        title: '删除选中的 ' + n + ' 道错题？',
-        desc: '删除后不可恢复，也不再进入复习队列',
-        confirmText: '删除这 ' + n + ' 题',
-        cancelText: '再想想',
-        danger: true,
-        onConfirm: async () => {
-          this.batchBusy = true;
-          try {
-            await Promise.all(ids.map((id) =>
-              request('/api/mistakes/' + id + '?uid=' + encodeURIComponent(anonUid()), { method: 'DELETE' })
-            ));
-            toastOk('已删除 ' + n + ' 题');
-          } catch (e) {
-            toastErrFrom(e, '部分删除失败，请稍后重试');
-          } finally {
-            this.selIds = {};
-            this.batchBusy = false;
-            this.load();
-          }
-        },
-      };
-    },
-    del(m) {
-      this.confirmSheet = {
-        title: '删除这道错题？',
-        content: m.mastered ? '删除后不可恢复' : '删除后不可恢复，也不再进入复习队列；只是暂时不想复习可选「标为已掌握」',
-        confirmText: '删除',
-        cancelText: '先保留',
-        danger: true,
-        onConfirm: async () => {
-          try {
-            await request('/api/mistakes/' + m.id + '?uid=' + encodeURIComponent(anonUid()), { method: 'DELETE' });
-            toastOk('已删除');
-          } catch (e) {
-            uni.showToast({ title: '删除失败：' + (e.message || '请稍后重试'), icon: 'none' });
-            return;
-          }
-          this.load();
-        },
-      };
     },
   },
 };

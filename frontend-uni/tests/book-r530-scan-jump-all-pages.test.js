@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { scanRowJumpable, findScanMistake, pageNFor } from '../src/exam/paper-scan-jump.js';
 import { recordScanPage, scanAllPagesSummary, scanPagesNote } from '../src/exam/paper-scan-pages.js';
 
-const BOOK = readFileSync(new URL('../src/pages/book/book.vue', import.meta.url), 'utf8')+readFileSync(new URL('../src/pages/book/review-ops.js', import.meta.url), 'utf8');
+const BOOK = readFileSync(new URL('../src/pages/book/book.vue', import.meta.url), 'utf8') + readFileSync(new URL('../src/pages/book/review-ops.js', import.meta.url), 'utf8') + readFileSync(new URL('../src/pages/book/manual-ops.js', import.meta.url), 'utf8');
 
 const saved = { saved: true, code: 'ABCD1234' };
 const wrong = { no: 2, question_id: 112, status: 'ok', correct: false, picked: 'A', answer: 'C' };
@@ -74,8 +74,13 @@ describe('多页卷整卷合计', () => {
 
 describe('错题本接入', () => {
   it('结果行：仅可跳行挂 click 监听（a11y-focus 只给有监听的元素补 tabindex/role）+ jump/role=button + 「看错题 ›」，点击走 scanRowJump → closeScan；说明行传 scanAcc', () => {
-    expect(BOOK).toContain("import { scanRowJumpable, scanRowKey, findScanMistake, pageNFor } from '../../exam/paper-scan-jump.js';");
-    expect(BOOK).toContain("import { scanPageLabel, scanPagesNote, scanDupNote, paperSubmittedNote, recordScanPage } from '../../exam/paper-scan-pages.js';");
+    expect(BOOK).toContain('scanRowJumpable');
+    expect(BOOK).toContain('scanRowKey');
+    expect(BOOK).toContain('findScanMistake');
+    expect(BOOK).toContain('pageNFor');
+    expect(BOOK).toContain('recordScanPage');
+    expect(BOOK).toContain("from '../../exam/paper-scan-jump.js'");
+    expect(BOOK).toContain("from '../../exam/paper-scan-pages.js'");
     expect(BOOK).toContain(
       '<view v-for="r in scanResult.items" :key="scanRowKey(scanResult, r)" class="scan-row" :class="{ jump: scanRowJumpable(scanResult, r) }" :role="scanRowJumpable(scanResult, r) ? \'button\' : null" v-on="scanRowJumpable(scanResult, r) ? { click: () => scanRowJump(r) } : {}">',
     );

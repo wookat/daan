@@ -75,7 +75,7 @@ def test_select_candidates_prioritizes_hot_mistakes(tmp_path):
         """CREATE TABLE questions (
             id INTEGER PRIMARY KEY, module TEXT, submodule TEXT, question TEXT,
             options TEXT, answer TEXT, explanation TEXT, hs_explanation TEXT,
-            image TEXT, extra_imgs TEXT,
+            image TEXT, extra_imgs TEXT, is_real INTEGER DEFAULT 0,
             has_hs INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0, attempt_count INTEGER DEFAULT 0,
             updated_at REAL
         )"""

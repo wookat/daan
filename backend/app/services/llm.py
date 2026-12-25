@@ -5,6 +5,7 @@ import logging
 import os
 import time
 import weakref
+from collections import deque
 from collections.abc import AsyncIterator
 from typing import Literal, overload
 
@@ -81,14 +82,17 @@ def _main_only() -> bool:
 TIMEOUT = httpx.Timeout(float(os.environ.get("LLM_TIMEOUT") or "180"), connect=15.0)
 # 主通道在存在可用备用端点（fallback/rescue）时的快速故障切换阈值（秒）：
 # 避免中转站偶发挂起时用户白等 60–180s；仅主通道且有后备时生效，LLM_MAIN_ONLY=1 或无后备时仍走 TIMEOUT。
-PRIMARY_CHAT_TIMEOUT = float(os.environ.get("LLM_PRIMARY_CHAT_TIMEOUT") or "18")
-PRIMARY_STREAM_TIMEOUT = float(os.environ.get("LLM_PRIMARY_STREAM_TIMEOUT") or "15")
+PRIMARY_CHAT_TIMEOUT = float(os.environ.get("LLM_PRIMARY_CHAT_TIMEOUT") or "12")
+PRIMARY_STREAM_TIMEOUT = float(os.environ.get("LLM_PRIMARY_STREAM_TIMEOUT") or "9")
 
-# 主通道熔断器：主模型连续超时/5xx/配额失败达阈值后直接短路到高速备用通道，
-# 避免每个用户都白等 15–18s 超时；冷却期结束后自动放行一次探测恢复。
+# 主通道熔断器：连续失败或近期滑动窗口错误率过高（如 60% 间歇超时）时直接短路到高速备用通道，
+# 避免每个用户都白等 9–12s 超时；冷却期结束后自动放行一次探测恢复。
 BREAKER_FAIL_THRESHOLD = int(os.environ.get("LLM_BREAKER_FAIL_THRESHOLD") or "2")
 BREAKER_COOLDOWN_S = float(os.environ.get("LLM_BREAKER_COOLDOWN_S") or "300")
-_BREAKER_STATE: dict[str, list[float]] = {}  # key -> [consec_fails, open_until_monotonic]
+BREAKER_WINDOW_SIZE = int(os.environ.get("LLM_BREAKER_WINDOW_SIZE") or "8")
+BREAKER_MIN_SAMPLES = int(os.environ.get("LLM_BREAKER_MIN_SAMPLES") or "4")
+BREAKER_ERR_RATE = float(os.environ.get("LLM_BREAKER_ERR_RATE") or "0.5")
+_BREAKER_STATE: dict[str, dict] = {}
 
 
 def _breaker_key(base: str, model: str) -> str:
@@ -99,21 +103,46 @@ def _breaker_is_open(base: str, model: str) -> bool:
     st = _BREAKER_STATE.get(_breaker_key(base, model))
     if not st:
         return False
-    return time.monotonic() < st[1]
+    return time.monotonic() < st["open_until"]
 
 
 def _breaker_record_ok(base: str, model: str) -> None:
-    _BREAKER_STATE.pop(_breaker_key(base, model), None)
+    key = _breaker_key(base, model)
+    st = _BREAKER_STATE.get(key)
+    if not st:
+        _BREAKER_STATE[key] = {"consec": 0, "open_until": 0.0, "window": deque([True], maxlen=BREAKER_WINDOW_SIZE)}
+        return
+    # 冷却结束后的半开探测成功 → 彻底恢复健康态
+    if st["open_until"] > 0 and time.monotonic() >= st["open_until"]:
+        _BREAKER_STATE.pop(key, None)
+        return
+    st["consec"] = 0
+    st["window"].append(True)
 
 
 def _breaker_record_fail(base: str, model: str) -> None:
     key = _breaker_key(base, model)
     st = _BREAKER_STATE.get(key)
-    fails = (st[0] + 1) if st else 1
-    open_until = (time.monotonic() + BREAKER_COOLDOWN_S) if fails >= BREAKER_FAIL_THRESHOLD else 0.0
-    _BREAKER_STATE[key] = [fails, open_until]
-    if fails == BREAKER_FAIL_THRESHOLD:
-        log.warning("[llm] breaker OPEN for %s (%d consecutive failures, skip for %.0fs)", model, int(fails), BREAKER_COOLDOWN_S)
+    if not st:
+        st = {"consec": 0, "open_until": 0.0, "window": deque(maxlen=BREAKER_WINDOW_SIZE)}
+        _BREAKER_STATE[key] = st
+    st["consec"] += 1
+    st["window"].append(False)
+    n = len(st["window"])
+    fails_in_win = sum(1 for ok in st["window"] if not ok)
+    err_rate = fails_in_win / n if n else 0.0
+    tripped_consec = st["consec"] >= BREAKER_FAIL_THRESHOLD
+    tripped_rate = n >= BREAKER_MIN_SAMPLES and err_rate >= BREAKER_ERR_RATE
+    if tripped_consec or tripped_rate:
+        st["open_until"] = time.monotonic() + BREAKER_COOLDOWN_S
+        reason = (
+            f"{st['consec']} consecutive failures"
+            if tripped_consec
+            else f"error rate {fails_in_win}/{n} ({err_rate:.0%})"
+        )
+        st["consec"] = 0
+        st["window"].clear()
+        log.warning("[llm] breaker OPEN for %s (%s, skip for %.0fs)", model, reason, BREAKER_COOLDOWN_S)
 
 
 def reset_breaker() -> None:

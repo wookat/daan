@@ -529,3 +529,20 @@ def test_chat_long_reasoning_exhaustion_retries_once_without_thinking(monkeypatc
     assert asyncio.run(llm.chat([{"role": "user", "content": "q"}], think=True)) == "非思考恢复成功"
     assert len(payloads) == 2
     assert payloads[1]["thinking"] == {"type": "disabled"}
+
+
+def test_llm_breaker_trips_on_alternating_50pct_error_rate():
+    llm.reset_breaker()
+    base, model = "http://flaky.test", "grok-flaky"
+    # fail, ok, fail, ok -> 2/4 = 50% 在单次 ok 时不触发，再次 fail 达 3/5 = 60% 立刻熔断
+    llm._breaker_record_fail(base, model)
+    assert not llm._breaker_is_open(base, model)
+    llm._breaker_record_ok(base, model)
+    assert not llm._breaker_is_open(base, model)
+    llm._breaker_record_fail(base, model)
+    assert not llm._breaker_is_open(base, model)
+    llm._breaker_record_ok(base, model)
+    assert not llm._breaker_is_open(base, model)
+    llm._breaker_record_fail(base, model)
+    assert llm._breaker_is_open(base, model)
+    llm.reset_breaker()

@@ -364,6 +364,7 @@
 <script>
 // #ifdef H5
 import { defineAsyncComponent } from 'vue';
+import { registerNativeBackHandler } from '../../services/native.js';
 // #endif
 import { request, snapPeek, anonUid, exportPdf, trackEvent, fetchCheckinBadges, fetchCheckinSummary, flushDailySubmit, isStaleUidErr, staleAt } from '../../api/api.js';
 import { toastOk, toastInfo, toastErrFrom } from '../../utils/toast.js';
@@ -576,13 +577,32 @@ export default {
   onHide() {
     if (this._countsTimer) { clearTimeout(this._countsTimer); this._countsTimer = null; }
     if (this._prefetchTimer) { clearTimeout(this._prefetchTimer); this._prefetchTimer = null; }
+    // #ifdef H5
+    if (this._unregNativeBack) { this._unregNativeBack(); this._unregNativeBack = null; }
+    // #endif
   },
   onUnload() {
     if (this._countsTimer) { clearTimeout(this._countsTimer); this._countsTimer = null; }
     if (this._prefetchTimer) { clearTimeout(this._prefetchTimer); this._prefetchTimer = null; }
     if (this._onAuth) uni.$off('authChanged', this._onAuth);
+    // #ifdef H5
+    if (this._unregNativeBack) { this._unregNativeBack(); this._unregNativeBack = null; }
+    // #endif
   },
   onShow() {
+    // #ifdef H5
+    if (!this._unregNativeBack) {
+      this._unregNativeBack = registerNativeBackHandler(() => {
+        if (this.dropSheet) { this.dropSheet = null; return true; }
+        if (this.exportConfirm) { this.exportConfirm = false; return true; }
+        if (this.setupOpen) { this.setupOpen = false; return true; }
+        if (this.customOpen) { this.customOpen = false; return true; }
+        if (this.subOpen) { this.subOpen = false; return true; }
+        if (this.annOpen) { this.annOpen = false; return true; }
+        return false;
+      });
+    }
+    // #endif
     this.pstats = uni.getStorageSync('pstats') || { byModule: {}, days: {} };
     this.daily = uni.getStorageSync('dailyPlan') || { days: {} };
     this.groupSize = uni.getStorageSync('groupSize') || 10;

@@ -22,7 +22,7 @@ describe('inlineSkipNote', () => {
 describe('错题本接入', () => {
   it('结果 sheet：总结行下按回包 inline_n 出说明，逐题行仍只渲染机读 items', () => {
     expect(BOOK).toContain("import { inlineSkipNote } from '../../exam/paper-inline-note.js';");
-    expect(BOOK).toContain('  methods: {\n    ...reviewOps,\n    inlineSkipNote,');
+    expect(BOOK).toMatch(/ {2}methods: \{\n {4}\.\.\.reviewOps,\n(?: {4}\.\.\.\w+Ops,\n)* {4}inlineSkipNote,/);
     expect(BOOK).toContain(
       "已作答 {{ scanResult.answered }}/{{ scanResult.total }} · 答对 <text class=\"scan-good num\">{{ scanResult.correct }}</text> 题{{ scanResult.saved ? ' · 已记入做题记录' : '' }}</text>\n" +
         '          <text v-if="scanDupNote(scanResult)" class="scan-note scan-dup">{{ scanDupNote(scanResult) }}</text>\n' +

@@ -7,7 +7,7 @@ import { exportNote, exportNotesMap } from '../src/book/book-export.js';
 import { nextReviewText } from '../src/review/review-summary.js';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
-const BOOK = read('../src/pages/book/book.vue')+read('../src/pages/book/review-ops.js');
+const BOOK = read('../src/pages/book/book.vue') + read('../src/pages/book/review-ops.js') + read('../src/pages/book/batch-ops.js');
 const CONFIRM = read('../src/components/export-confirm/export-confirm.vue');
 
 function evalComputed(name, ctx) {
