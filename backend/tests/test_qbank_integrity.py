@@ -5,10 +5,13 @@ from app.services.qbank_integrity import (
     detect_canonical_module,
     inspect_image_dimensions,
     inspect_question,
+    is_missing_parent_material,
+    is_missing_pct_in_options,
     is_missing_pct_in_stem,
     is_missing_required_figure,
     is_multi_chart_suspect,
     is_same_module_splice_mismatch,
+    is_synthetic_leibi_expl_mismatch,
     is_tiny_formula_stem_hole,
     is_ziliao_missing_material,
     normalize_logic_fill_blanks,
@@ -720,6 +723,194 @@ def test_missing_required_figure_tuxing_reclassify_and_multiline_glued_strip():
             "yanyu",
             "逻辑填空",
         )
+        is None
+    )
+
+
+def test_r31_r32_option_pct_chart_displacement_and_dangxuan_conflicts(tmp_path):
+    # 1) R14 选项缺失百分数
+    assert (
+        is_missing_pct_in_options(
+            "ziliao",
+            {
+                "A": "由综合类排口排放的总磷占所有排口排放总磷的以下",
+                "B": "生活类排口多于工业类排口",
+                "C": "排口总数超过100个",
+                "D": "平均排放量高于去年",
+            },
+        )
+        is True
+    )
+    assert (
+        is_missing_pct_in_options(
+            "ziliao",
+            {"A": "占总磷的75%以下", "B": "增长超过10%", "C": "下降不到5个百分点", "D": "约占一半"},
+        )
+        is False
+    )
+
+    # 2) R15 扩展：缺图结构图标题 + 仅含选项图（#6601229） + 仅含小题趋势图（#6582038）
+    assert (
+        is_ziliao_missing_material(
+            "ziliao",
+            "(材料 2)某总公司下属3个分公司职工意愿调查结构图\n根据该总公司所属3个分公司职工意愿调查结构的情况，下列说法正确的是：",
+            None,
+            "定位饼图可得三个分公司的比例分布。",
+        )
+        == "ziliao_missing_table_or_chart"
+    )
+    opt_pie = tmp_path / "opt-pie.png"
+    opt_pie.write_bytes(_fake_png(671, 348))
+    assert (
+        is_ziliao_missing_material(
+            "ziliao",
+            "以下哪项最能准确描述2016年生活服务电商市场中，三个不同细分市场交易规模同比增量的比例关系？",
+            "/qimg/opt-pie.png",
+            "定位表格可得三个细分市场增量。",
+            qimg_dir=str(tmp_path),
+            options={"A": "A", "B": "B", "C": "C", "D": "D"},
+        )
+        == "ziliao_option_chart_only"
+    )
+    trend_small = tmp_path / "trend-small.png"
+    trend_small.write_bytes(_fake_png(290, 169))
+    assert (
+        is_ziliao_missing_material(
+            "ziliao",
+            "2023年上半年全国规模以上工业发电量41680亿千瓦时，同比增长3.8%。以下折线图反映了2023年3—6月哪一指标变化趋势？",
+            "/qimg/trend-small.png",
+            "定位统计图可得3-6月日均发电量趋势。",
+            qimg_dir=str(tmp_path),
+        )
+        == "ziliao_question_chart_only"
+    )
+    # 完整大图（高 >=500）不误判为仅选项图/仅趋势图
+    full_composite = tmp_path / "full-comp.png"
+    full_composite.write_bytes(_fake_png(700, 620))
+    assert (
+        is_ziliao_missing_material(
+            "ziliao",
+            "以下哪项最能准确描述2016年三个不同细分市场比例关系？",
+            "/qimg/full-comp.png",
+            "定位表格可得。",
+            qimg_dir=str(tmp_path),
+            options={"A": "A", "B": "B", "C": "C", "D": "D"},
+        )
+        is None
+    )
+
+    # 3) R31 孤立母材料缺失：言语篇章阅读 & 判断推理一拖五（排除独立对话真假推理）
+    assert (
+        is_missing_parent_material("yanyu", "细节理解", "对作者在第2段表达的观点理解不正确的是：", "定位第2段。")
+        == "yanyu_orphan_passage"
+    )
+    assert (
+        is_missing_parent_material(
+            "panduan",
+            "分析推理",
+            "（2020国考·地市级）下列各部门办公楼按照从前到后的顺序排列，哪项符合上述要求？",
+            "第一步：分析题干条件。（1）行政部在前；（2）财务部在后。",
+        )
+        == "panduan_orphan_material"
+    )
+    # 独立真假话对话题、独立前提翻译题与多逗号独立位置题不得误判
+    assert (
+        is_missing_parent_material(
+            "panduan",
+            "逻辑判断",
+            "小张：不是我。小李：是小王。小王：不是我。只有一个人说的是真话，是谁做的？",
+            "第一步：分析题干条件。（1）小张非；（2）小王。",
+        )
+        is None
+    )
+    assert (
+        is_missing_parent_material(
+            "panduan",
+            "逻辑判断",
+            "实践证明，当法律法规存在薄弱环节，数字生活就无法安定有序。坚持把法治作为基础性手段，数字红利才能充分释放。由此可以推出：",
+            "第一步：分析题干条件。（1）薄弱→无法安定；（2）充分释放→法治。",
+        )
+        is None
+    )
+    assert (
+        is_missing_parent_material(
+            "panduan",
+            "分析推理",
+            "老鼠在猫的左边，狗在老鼠右边，老鼠正上方有只黄鹂，狗的正上方有只喜鹊，下列位置关系正确的是：",
+            "第一步：分析题干条件。（1）鼠在猫左；（2）狗在鼠右。",
+        )
+        is None
+    )
+
+    # 4) R32 合成类比推理题解析与选项脱节
+    assert (
+        is_synthetic_leibi_expl_mismatch(
+            "panduan",
+            "类比推理",
+            "板蓝根叶含质:割叶沤制打靛:染靛蓝土布用料。请选出与题干逻辑关系最为相似的一项。",
+            {
+                "A": "茶树叶含汁:采叶揉捻发酵:泡红茶饮品用料",
+                "B": "大豆粒含油:脱壳压榨精炼:炒蔬菜烹饪用料",
+                "C": "棉花絮含纤:采摘弹松纺纱:织纯棉布匹用料",
+                "D": "竹子秆含浆:砍伐蒸煮打浆:造宣纸书写用料",
+            },
+            "题干呈现工艺流程关系。棉花、大豆、木材均属于常见原料但未体现该特征。",
+        )
+        is False
+    )
+    assert (
+        is_synthetic_leibi_expl_mismatch(
+            "panduan",
+            "类比推理",
+            "板蓝根叶含质:割叶沤制打靛:染靛蓝土布用料。请选出与题干逻辑关系最为相似的一项。",
+            {
+                "A": "茶树叶含汁:采叶揉捻发酵:泡红茶饮品用料",
+                "B": "大豆粒含油:脱壳压榨精炼:炒蔬菜烹饪用料",
+                "C": "甘蔗茎含糖:压榨熬煮结晶:制红糖甜品用料",
+                "D": "蚕茧丝含蛋白:煮茧抽丝织绸:裁丝绸衣料用材",
+            },
+            "题干呈现特定逻辑关系。汽车、飞机、轮船均为交通工具，与题干不符。",
+        )
+        is True
+    )
+
+    # 5) R17 扩展：句首 X项...当选冲突 + 单选答案实为多选冲突，且不误伤 #274925 / #412398 / #329774
+    assert (
+        strict_answer_conflict({
+            "answer": "A",
+            "explanation": "B项表述正确，排除；C项文段并未明确指出非洲没有老龄化，选项表述错误，当选；D项表述正确，排除。",
+        })
+        == "C"
+    )
+    assert (
+        strict_answer_conflict({
+            "answer": "A",
+            "explanation": "A项当选；B项当选；D项当选。故正确答案为 ABD。",
+        })
+        == "ABD"
+    )
+    # 对比句“力度强于A项，当选”不得误判
+    assert (
+        strict_answer_conflict({
+            "answer": "D",
+            "explanation": "D项拆桥削弱，力度强于A项他因削弱，当选。",
+        })
+        is None
+    )
+    # 含“A项：B项：D项：无法切出，当选”不得跨项误捕获 A
+    assert (
+        strict_answer_conflict({
+            "answer": "D",
+            "explanation": "A项：B项：D项：无法切出，当选。",
+        })
+        is None
+    )
+    # 原解析同时写了 B项当选 与 D项当选（已认可标准答案 D）不得误判
+    assert (
+        strict_answer_conflict({
+            "answer": "D",
+            "explanation": "B项：与题干一致，当选；D项：位置1和9相同；位置2和6相同，与题干一致，当选。",
+        })
         is None
     )
 

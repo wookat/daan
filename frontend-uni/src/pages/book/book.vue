@@ -5,7 +5,10 @@
     <!-- 复习模式 -->
     <kg-card v-if="reviewing" class="review">
       <view class="rhead">
-        <kg-tag tone="warn">{{ cur._extra ? '加练同类' : '复习' }} {{ rIdx + 1 }}/{{ rItems.length }}</kg-tag>
+        <view class="rhead-tags">
+          <kg-tag tone="warn">{{ cur._extra ? '加练同类' : '复习' }} {{ rIdx + 1 }}/{{ rItems.length }}</kg-tag>
+          <kg-tag v-if="curMulti" tone="brand">多选题</kg-tag>
+        </view>
         <view class="rhead-acts">
           <kg-button variant="text" size="sm" @click="pauseReview">暂退保留</kg-button>
           <kg-button variant="text" size="sm" @click="exitReview">退出复习</kg-button>
@@ -2377,6 +2380,7 @@ export default {
 /* 复习模式 */
 .review { display: flex; flex-direction: column; gap: var(--sp-8); }
 .rhead { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); }
+.rhead-tags { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .rhead-acts { display: flex; align-items: center; gap: var(--sp-4); }
 .rev-stage { display: flex; flex-direction: column; gap: var(--sp-4); }
 .rev-after { animation: kg-fade-in var(--dur-fast) var(--ease-decel) both; }

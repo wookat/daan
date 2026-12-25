@@ -13,6 +13,28 @@ function validItems(items) {
   );
 }
 
+/** 仅保留跨设备恢复所需的紧凑元数据（去重除错题大段文本与解析），大幅降低 POST /api/review/cur 体积与写锁时长。 */
+export function buildCompactRemoteSnap(snap) {
+  if (!snap || typeof snap !== 'object' || !Array.isArray(snap.items) || !snap.items.length) return null;
+  const compactItems = snap.items.map((x) => {
+    if (!x || typeof x !== 'object') return x;
+    if (x.id && !x._extra) {
+      const lite = { id: x.id, _ref: 1 };
+      if (x.question_id) lite.question_id = x.question_id;
+      if (x.error_reason) lite.error_reason = x.error_reason;
+      if (x._streak != null) lite._streak = x._streak;
+      if (x._appended) lite._appended = x._appended;
+      if (x._picked) lite._picked = x._picked;
+      return lite;
+    }
+    const { html, open, ...rest } = x;
+    void html;
+    void open;
+    return rest;
+  });
+  return { ...snap, items: compactItems };
+}
+
 /** 复习内存态 → 可持久化快照；无有效条目/超大返回 null。 */
 export function buildReviewSnap(state, uid, now) {
   if (!state || typeof state !== 'object' || !uid) return null;

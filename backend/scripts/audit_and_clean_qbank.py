@@ -59,10 +59,13 @@ from app.services.qbank_integrity import (  # noqa: E402
     classify_changshi_defect,
     detect_canonical_module,
     inspect_image_dimensions,
+    is_missing_parent_material,
+    is_missing_pct_in_options,
     is_missing_pct_in_stem,
     is_missing_required_figure,
     is_multi_chart_suspect,
     is_same_module_splice_mismatch,
+    is_synthetic_leibi_expl_mismatch,
     is_thin_formula_strip,
     is_tiny_formula_stem_hole,
     is_tiny_image,
@@ -178,6 +181,20 @@ MANUAL_FIXES: dict[int, dict[str, Any]] = {
         ),
         "note": "已补全题干末尾截断句并核验立体拼合答案D无误",
     },
+    333604: {
+        "question": (
+            "全面依法治国，必须从我国________出发，突出中国特色、实践精神、时代特色，"
+            "既不能罔顾国情、超越阶段，也不能因循守旧、________。"
+        ),
+        "note": "已清理“超越 阶段”多余空格并补全逻辑填空两处画横线（________）",
+    },
+    297077: {
+        "question": (
+            "钢化玻璃属于安全玻璃，通常使用化学或物理的方法，提高玻璃的承载能力，"
+            "增加玻璃自身抗压性、寒暑性、冲击性等。下列关于钢化玻璃，描述不正确的是："
+        ),
+        "note": "已将题干设问由“描述正确的是”修正为“描述不正确的是”，与选非题解析及答案C一致",
+    },
 }
 
 VERIFIED_OK_REPORTS: dict[int, tuple[str, str]] = {
@@ -204,6 +221,26 @@ VERIFIED_OK_REPORTS: dict[int, tuple[str, str]] = {
     6570760: (
         "dismissed",
         "已核验：题干各图交点数依次为1、2、3、4、5，应选交点数为6的C项，解析与答案C无误",
+    ),
+    265247: (
+        "dismissed",
+        "已核验（2010国考真题）：两月均分用水10吨最省钱共100元，余8元买1吨共21吨；若单月不用水则另一月全落入8元/吨档仅17.25吨，答案A无误",
+    ),
+    237003: (
+        "dismissed",
+        "已核验：马文·明斯基为现代人工智能之父，答案A与解析无误",
+    ),
+    295888: (
+        "dismissed",
+        "已核验：甜柠檬效应指将无法改变的不利结果合理化以自我安慰，C项符合定义，答案C与解析无误",
+    ),
+    6578365: (
+        "dismissed",
+        "已核验：本题为纯文字资料分析，文字材料第四段已完整给出美、东盟、欧、韩进出口额及增速数据，无需配图，答案D无误",
+    ),
+    6603056: (
+        "fixed",
+        "已核验（2016上海B类真题）：本题为材料多选题，答案ABD无误；已在刷题、模考与错题复习页醒目标注「多选题」标签",
     ),
 }
 
@@ -535,21 +572,23 @@ def run_cleanup(
             buckets["disabled_stem_answer_dump"].append({"id": qid, "module": mod, "q": q_text[:90]})
             continue
 
-        # 1.2) R14：题干关键百分数/增长率缺失
-        if mod in ("ziliao", "shuliang") and is_missing_pct_in_stem(q_text):
+        # 1.2) R14：题干或选项关键百分数/增长率缺失
+        if mod in ("ziliao", "shuliang") and (is_missing_pct_in_stem(q_text) or is_missing_pct_in_options(mod, opts)):
             plan[qid] = {
                 "bucket": "disabled_missing_pct",
                 "updates": {"disabled": 1},
                 "report_status": "fixed",
-                "report_note": "题干/材料在原导入时丢失关键增长率或百分比数据导致无法计算，已下架该题",
+                "report_note": "题干、材料或选项在原导入时丢失关键增长率或百分比数据导致无法计算，已下架该题",
             }
             buckets["disabled_missing_pct"].append(
                 {"id": qid, "module": mod, "batch": r["import_batch"], "q": q_text[:90]}
             )
             continue
 
-        # 1.3) R15：资料分析/数量缺图缺材料 + 声明配图文件缺失（细长公式条不算统计图表）
-        miss_reason = is_ziliao_missing_material(mod, q_text, img, e_text, qimg_dir=qimg_dir, extra_imgs=extra_imgs)
+        # 1.3) R15：资料分析/数量缺图缺材料 + 声明配图文件缺失（含细长公式条、单选项图/趋势图挤掉统计表）
+        miss_reason = is_ziliao_missing_material(
+            mod, q_text, img, e_text, qimg_dir=qimg_dir, extra_imgs=extra_imgs, options=opts
+        )
         if miss_reason or missing_image_files(img, opt_imgs, qimg_dir, extra_imgs=extra_imgs):
             plan[qid] = {
                 "bucket": "disabled_missing_material",
@@ -559,6 +598,33 @@ def run_cleanup(
             }
             buckets["disabled_missing_material"].append(
                 {"id": qid, "module": mod, "batch": r["import_batch"], "kind": miss_reason or "missing_file", "q": q_text[:90]}
+            )
+            continue
+
+        # 1.3b) R31：孤立母材料缺失（言语篇章阅读 / 判断推理一拖五）
+        parent_miss = is_missing_parent_material(mod, sub, q_text, e_text)
+        if parent_miss:
+            plan[qid] = {
+                "bucket": "disabled_missing_parent_material",
+                "updates": {"disabled": 2},
+                "report_status": "fixed",
+                "report_note": "该题属于篇章阅读或一拖五题组但缺失公共材料正文，已隔离下架",
+            }
+            buckets["disabled_missing_parent_material"].append(
+                {"id": qid, "module": f"{mod}/{sub}", "kind": parent_miss, "q": q_text[:90]}
+            )
+            continue
+
+        # 1.3c) R32：合成类比推理题解析与选项脱节
+        if is_synthetic_leibi_expl_mismatch(mod, sub, q_text, opts, e_text):
+            plan[qid] = {
+                "bucket": "disabled_leibi_expl_mismatch",
+                "updates": {"disabled": 2},
+                "report_status": "fixed",
+                "report_note": "该类比推理题的选项与解析对应关系脱节（原库改写未同步解析），已隔离下架",
+            }
+            buckets["disabled_leibi_expl_mismatch"].append(
+                {"id": qid, "module": f"{mod}/{sub}", "q": q_text[:90], "e": e_text[:90]}
             )
             continue
 
@@ -1006,6 +1072,8 @@ def run_cleanup(
         "total_planned_mutations": len(plan),
         "disabled_missing_pct": len(buckets["disabled_missing_pct"]),
         "disabled_missing_material": len(buckets["disabled_missing_material"]),
+        "disabled_missing_parent_material": len(buckets["disabled_missing_parent_material"]),
+        "disabled_leibi_expl_mismatch": len(buckets["disabled_leibi_expl_mismatch"]),
         "disabled_missing_figure": len(buckets["disabled_missing_figure"]),
         "disabled_multi_chart_missing": len(buckets["disabled_multi_chart_missing"]),
         "disabled_tiny_formula_stem_hole": len(buckets["disabled_tiny_formula_stem_hole"]),

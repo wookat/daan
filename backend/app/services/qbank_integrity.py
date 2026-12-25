@@ -83,14 +83,37 @@ def is_missing_pct_in_stem(question: str | None) -> bool:
     return False
 
 
+_MISSING_PCT_OPTION_RE = re.compile(
+    r"(?:的|了|约|超过|低于|高于|大于|小于|达|占|增长|下降|上升|提高|降低)\s*"
+    r"(?:以上|以下|以内|不到|左右|个百分点)(?:$|[，。；、）)])"
+)
+
+
+def is_missing_pct_in_options(module: str | None, options: Any) -> bool:
+    """检测资料分析/数量关系选项中丢失百分数或关键数值的痕迹（如“占总磷的以下”“增长了不到”）。"""
+    if (module or "").strip() not in ("ziliao", "shuliang"):
+        return False
+    opts = _parse_options_dict(options)
+    if not opts:
+        return False
+    return any(bool(_MISSING_PCT_OPTION_RE.search(v)) for v in opts.values())
+
+
 # ---------------------------------------------------------------------------
 # 2. R15：资料分析 / 数量缺图缺表缺材料检测 & 配图文件存在校验
 # ---------------------------------------------------------------------------
 
 _EXPL_NEEDS_TABLE_OR_CHART = re.compile(
-    r"(?:定位|查看)(?:材料)?(?:统计[图表]|(?:柱状|折线|饼状|条形|扇形|趋势)?图[123一二三]?|表格(?:材料)?[123一二三]?|第[一二三]张表格|表[123一二三](?:第|[，,：:\s]|可得|可知|与))"
-    r"|由(?:材料)?(?:统计[图表]|(?:柱状|折线|饼状|条形|扇形|趋势)图|图[123一二三]|表格(?:材料)?|表[123一二三])"
+    r"(?:定位|查看)(?:材料)?(?:统计[图表]|(?:柱状|折线|饼状?|条形|扇形|趋势)图|图形|图[123一二三]|表格(?:材料)?[123一二三]?|第[一二三]张表格|表[123一二三](?:第|[，,：:\s]|可得|可知|与))"
+    r"|由(?:材料)?(?:统计[图表]|(?:柱状|折线|饼状?|条形|扇形|趋势)图|图形|图[123一二三]|表格(?:材料)?|表[123一二三])"
     r"|表\s*[12一二]\s*为"
+)
+_STEM_CHART_TITLE_ONLY_RE = re.compile(
+    r"(?:结构图|趋势图|统计图|分布图|柱状图|折线图|饼状?图|统计表)\s*\n"
+)
+_ZILIAO_OPT_CHART_VAL_RE = re.compile(r"^(?:见?图?[A-D]|[A-D])$")
+_ZILIAO_QUESTION_TREND_RE = re.compile(
+    r"(?:以下|下列)(?:折线|柱状|饼状?|条形|趋势)图(?:最能|能准确)?反映|下图(?:最能|能准确)?反映"
 )
 _STEM_REFS_TABLE_OR_CHART = re.compile(
     r"(?:表[一二三123]中|表格中|上表中|下表中|统计表中|统计图中|柱状图中|折线图中|从上图|从下图|根据下图|根据上图)"
@@ -200,19 +223,48 @@ def is_ziliao_missing_material(
     *,
     qimg_dir: str | None = None,
     extra_imgs: Any = None,
+    options: Any = None,
 ) -> str | None:
     """检测资料分析（及错分进数量的资料题）是否缺失必需图表或文字材料。
 
-    当提供 qimg_dir 且唯一配图只是高度 ≤55px 的行内公式细长条时，绝不将其误认为统计图表。
+    - 当提供 qimg_dir 且唯一配图只是高度 ≤55px 的行内公式细长条时，绝不将其误认为统计图表。
+    - 当资料分析仅存 1 张图，但该图仅为 A/B/C/D 选项图或小题趋势示意图导致原统计图表缺失时，亦拦截。
     """
-    has_img = bool(parse_images_list(image, extra_imgs))
+    imgs = parse_images_list(image, extra_imgs)
+    has_img = bool(imgs)
     if has_img and qimg_dir and is_thin_formula_strip(image, qimg_dir, extra_imgs=extra_imgs):
         has_img = False
-    if has_img:
-        return None
     q = (question or "").strip()
     e = (explanation or "").strip()
     mod = (module or "").strip()
+
+    if has_img:
+        if mod == "ziliao" and len(imgs) == 1 and not _has_inline_text_table(q) and not _CHANGSHI_EXPL_RE.search(e):
+            img_h: int | None = None
+            if qimg_dir and imgs[0].startswith("/qimg/"):
+                fn = imgs[0].split("/qimg/", 1)[1].lstrip("/")
+                dims = inspect_image_dimensions(os.path.join(qimg_dir, fn))
+                if dims:
+                    img_h = dims[1]
+            n_metrics = len(_NON_YEAR_NUM_RE.findall(q))
+            # 1) 唯一图片仅为 A/B/C/D 选项图（如 4 个饼图选项），且题干无数据材料
+            opts = _parse_options_dict(options)
+            if (
+                len(opts) == 4
+                and all(_ZILIAO_OPT_CHART_VAL_RE.match(v.strip()) for v in opts.values())
+                and n_metrics < 2
+                and len(q) < 150
+                and (img_h is None or img_h < 500)
+            ):
+                return "ziliao_option_chart_only"
+            # 2) 唯一图片仅为小题趋势示意图（高 <350px），原统计图/统计表丢失
+            if (
+                _ZILIAO_QUESTION_TREND_RE.search(q)
+                and _EXPL_NEEDS_TABLE_OR_CHART.search(e)
+                and (img_h is None or img_h < 350)
+            ):
+                return "ziliao_question_chart_only"
+        return None
 
     if mod == "shuliang":
         is_mat_lead = q.startswith(("(材料", "（材料"))
@@ -239,6 +291,9 @@ def is_ziliao_missing_material(
         return "ziliao_missing_text_material"
 
     n_metrics = len(_NON_YEAR_NUM_RE.findall(q))
+
+    if n_metrics < 2 and _STEM_CHART_TITLE_ONLY_RE.search(q) and not _has_inline_text_table(q):
+        return "ziliao_missing_table_or_chart"
 
     if len(q) < 120 and n_metrics < 2 and _EXPL_NEEDS_TEXT_MATERIAL.search(e):
         return "ziliao_missing_text_material"
@@ -491,6 +546,14 @@ _FIGURE_STEM_RE = re.compile(r"(?:下图|如图|左图|右图|见图|上面图�
 _STRICT_FINAL_ANS_RE = re.compile(
     r"(?:故(?:本题)?正确答案为|因此[，,]?\s*(?:本题)?选择|故(?:本题)?选|所以(?:本题)?选择|因此[，,]?\s*本题答案为|本题(?:正确)?答案为)\s*[：:]?\s*[（(]?\s*([A-Da-d])\s*[）)]?(?:\s*(?:项|选项))?(?![A-Za-z])"
 )
+_STRICT_MULTI_FINAL_ANS_RE = re.compile(
+    r"(?:故(?:本题)?正确答案为|本题(?:正确)?答案为|因此[，,]?\s*(?:本题)?(?:正确)?答案为)\s*[：:]?\s*([A-D]{2,4})(?![A-Za-z])"
+)
+_STRICT_OPT_DANGXUAN_RE = re.compile(
+    r"(?:^|[。；！？\n])\s*([A-D])\s*项"
+    r"(?!\s*[和及、])"
+    r"(?:(?![A-D]\s*项)[^。！？\n]){0,220}?[，,；]当选(?=[。；！？\n\s【]|$)"
+)
 _DISPUTED_EXPL_RE = re.compile(
     r"(?:解析二|思路二|方法二|解法二|争议题|粉笔倾向|粉笔建议|两种规律|二种解法|存在歧义|在[^\n，。]{1,8}卷中此题|按此思路答案|本题不严谨|若理解为)"
 )
@@ -500,8 +563,10 @@ def strict_answer_conflict(row: dict) -> str | None:
     """高置信度标准答案冲突检测（专用于自动隔离，零误杀选非题与争议题）。
 
     仅检查原始 explanation（不看 hs_explanation 中的反例/提醒句），
-    仅认明确终局结论句（`故正确答案为 X` / `因此，选择 X 选项` 等，不把选非题的 `故 D 项正确` 当终局答案），
-    且排除双解法/争议真题备注。
+    支持三类高置信冲突：
+    1) 单选答案却在解析终局明确给出多选答案（如 ans=A 但解析写 `故正确答案为 ABD`）；
+    2) 解析终局结论句（`故正确答案为 X` / `因此，选择 X 选项` 等）与标准答案不一致；
+    3) 无终局结论句时，唯一明确以 `X项...，当选` 收束的选项与标准答案不一致且标准答案未被认可。
     """
     ans = (row.get("answer") or "").strip().upper()
     if len(ans) != 1 or ans not in "ABCD":
@@ -509,13 +574,134 @@ def strict_answer_conflict(row: dict) -> str | None:
     expl = (row.get("explanation") or "").strip()
     if not expl or _DISPUTED_EXPL_RE.search(expl):
         return None
+
+    m_multi = _STRICT_MULTI_FINAL_ANS_RE.search(expl)
+    if m_multi:
+        return m_multi.group(1).upper()
+
     matches = [m.group(1).upper() for m in _STRICT_FINAL_ANS_RE.finditer(expl)]
-    if not matches:
+    if matches:
+        if ans in matches:
+            return None
+        return matches[-1]
+
+    dx = {m.group(1).upper() for m in _STRICT_OPT_DANGXUAN_RE.finditer(expl)}
+    if len(dx) == 1:
+        pick = next(iter(dx))
+        if pick != ans:
+            if re.search(rf"(?:正确答案为|答案为|故选|应选|选择)\s*[（(]?\s*{ans}(?![A-Za-z])", expl):
+                return None
+            if re.search(rf"(?:^|[。；！？\n])\s*{ans}\s*项(?:(?![A-D]\s*项)[^。！？\n]){{0,240}}?当选", expl):
+                return None
+            return pick
+    return None
+
+
+# ---------------------------------------------------------------------------
+# 2c. R31：孤立母材料缺失（言语篇章阅读 / 判断推理一拖五） & R32：合成类比解析选项脱节
+# ---------------------------------------------------------------------------
+
+_YANYU_ORPHAN_REF_RE = re.compile(
+    r"(?:上文|文中|第\s*[1-9一二三四五]\s*段|这篇文章|本篇文章|短文|以上文字|原文中独立的一段)"
+)
+_PANDUAN_SELF_CONTAINED_RE = re.compile(
+    r"(?:（\s*1\s*）|\(\s*1\s*\)|①|已知|说的是真话|说的是假话|只有一[个人]|只有两[个人]?|只有一个|由此可以推出|据此可以推出)"
+)
+_PANDUAN_EXPL_MULTI_COND_RE = re.compile(
+    r"(?:第一步[：:，,]\s*(?:分析|整理)题干条件)"
+    r"|(?:第一步[：:，,][\s\S]{0,60}(?:条件\s*[（(][1-4][）)]|（1）[^。]{2,60}（2）|\(1\)[^。]{2,60}\(2\)))"
+)
+
+
+def is_missing_parent_material(
+    module: str | None,
+    submodule: str | None,
+    question: str | None,
+    explanation: str | None,
+) -> str | None:
+    """R31：检测言语篇章阅读与判断推理一拖五缺失公共母材料的孤立子题。"""
+    mod = (module or "").strip()
+    sub = (submodule or "").strip()
+    q = (question or "").strip()
+    e = (explanation or "").strip()
+    if not q:
         return None
-    # 若解析中已经给出过与标准答案一致的终局结论，则不误判
-    if ans in matches:
-        return None
-    return matches[-1]
+
+    if mod == "yanyu" and len(q) < 75 and _YANYU_ORPHAN_REF_RE.search(q):
+        return "yanyu_orphan_passage"
+
+    if mod == "panduan" and sub in ("逻辑判断", "分析推理", "") and len(q) < 100:
+        q_body = q[:-1] if q.endswith(("：", ":")) else q
+        q_trim = q.rstrip("。？！?：: ")
+        # 排除含独立前提句（句号分句）、多逗号陈述条件（如“老鼠在猫的左边，狗在老鼠右边...”）、人物对话或自带条件的完整独立题
+        if "。" in q_trim:
+            return None
+        if q.count("，") + q.count(",") >= 4 and not any(k in q for k in ("如果", "上述", "以上")):
+            return None
+        if (
+            not _PANDUAN_SELF_CONTAINED_RE.search(q)
+            and "：" not in q_body
+            and ":" not in q_body
+            and _PANDUAN_EXPL_MULTI_COND_RE.search(e)
+        ):
+            return "panduan_orphan_material"
+
+    return None
+
+
+_LEIBI_DISTRACTOR_TRIPLE_RE = re.compile(
+    r"[。；，,\s]([\u4e00-\u9fff]{1,8})、([\u4e00-\u9fff]{1,8})、([\u4e00-\u9fff]{1,8})均"
+)
+_LEIBI_META_TERMS = frozenset({
+    "主谓", "动宾", "偏正", "并列", "种属", "组成", "交叉", "全同", "对应",
+    "近义", "反义", "因果", "条件", "时间", "空间", "材料", "功能", "属性",
+    "必然", "或然", "形容词", "名词", "动词", "成语", "主语", "谓语", "宾语",
+    "贬义", "褒义", "中性", "具体", "抽象", "实体", "概念",
+})
+
+
+def _term_hits_text(term: str, text: str) -> bool:
+    if not term or not text:
+        return False
+    if term in text:
+        return True
+    if len(term) >= 2:
+        for i in range(len(term) - 1):
+            if term[i : i + 2] in text:
+                return True
+    return False
+
+
+def is_synthetic_leibi_expl_mismatch(
+    module: str | None,
+    submodule: str | None,
+    question: str | None,
+    options: Any,
+    explanation: str | None,
+) -> bool:
+    """R32：检测合成类比推理题改写选项后未同步更新解析（解析点名的三项干扰词在题干与选项中均不存在）。"""
+    if (module or "").strip() != "panduan":
+        return False
+    sub = (submodule or "").strip()
+    q = (question or "").strip()
+    if sub != "类比推理" and "与题干逻辑关系最为相似" not in q:
+        return False
+    if "与题干逻辑关系最为相似" not in q:
+        return False
+    e = (explanation or "").strip()
+    if not e:
+        return False
+    m = _LEIBI_DISTRACTOR_TRIPLE_RE.search(e)
+    if not m:
+        return False
+    terms = [m.group(1), m.group(2), m.group(3)]
+    if any(t in _LEIBI_META_TERMS for t in terms):
+        return False
+    opts = _parse_options_dict(options)
+    if len(opts) < 3:
+        return False
+    haystack = q + " " + " ".join(opts.values())
+    return not any(_term_hits_text(t, haystack) for t in terms)
 
 
 def unescape_html_entities(text: str | None) -> str:
@@ -1469,12 +1655,14 @@ def inspect_question(item: dict, *, qimg_dir: str | None = None) -> dict[str, li
     if strict_answer_conflict(item):
         hard.append("R17_answer_conflict")
 
-    # R14 题干丢失关键百分数/增长率
-    if mod in ("ziliao", "shuliang") and is_missing_pct_in_stem(q_text):
+    # R14 题干或选项丢失关键百分数/增长率
+    if mod in ("ziliao", "shuliang") and (is_missing_pct_in_stem(q_text) or is_missing_pct_in_options(mod, opts)):
         hard.append("R14_missing_pct")
 
     # R15 缺统计图表/文字材料，或全模块必配图/表缺失，或声明配图文件不存在
-    if is_ziliao_missing_material(mod, q_text, img, e_text, qimg_dir=qimg_dir, extra_imgs=extra_imgs):
+    if is_ziliao_missing_material(
+        mod, q_text, img, e_text, qimg_dir=qimg_dir, extra_imgs=extra_imgs, options=opts
+    ):
         hard.append("R15_missing_material")
     if is_missing_required_figure(
         mod, sub, q_text, opts, img, option_imgs=opt_imgs, extra_imgs=extra_imgs, qimg_dir=qimg_dir
@@ -1482,6 +1670,14 @@ def inspect_question(item: dict, *, qimg_dir: str | None = None) -> dict[str, li
         hard.append("R15_missing_figure")
     if missing_image_files(img, opt_imgs, qimg_dir, extra_imgs=extra_imgs):
         hard.append("R15_missing_image_file")
+
+    # R31 孤立母材料缺失（言语篇章阅读 / 判断推理一拖五）
+    if is_missing_parent_material(mod, sub, q_text, e_text):
+        hard.append("R31_missing_parent_material")
+
+    # R32 合成类比推理题解析与选项脱节
+    if is_synthetic_leibi_expl_mismatch(mod, sub, q_text, opts, e_text):
+        hard.append("R32_leibi_expl_mismatch")
 
     # R25 微缩行内公式小图被误作题干主图导致挖空/挤掉统计图
     if is_tiny_formula_stem_hole(mod, q_text, img, qimg_dir, extra_imgs=extra_imgs):

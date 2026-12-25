@@ -6,7 +6,7 @@ import { fontSizes } from '../../services/font-size.js';
 import { askPrefill } from '../../ask/ask-prefill.js';
 import { askQid, findAskSid } from '../../ask/ask-link.js';
 import { similarItemFromQuestion, mistakeRecFromExtra, reviewReasonMid, reviewAskAnswer, similarSubmodule, hasSimilarPool } from '../../review/review-similar.js';
-import { buildReviewSnap, parseReviewSnap, reviewElapsedSecs } from '../../review/review-snap.js';
+import { buildReviewSnap, buildCompactRemoteSnap, parseReviewSnap, reviewElapsedSecs } from '../../review/review-snap.js';
 import { nextReviewText, reviewSummary, similarRoom, reviewDueLeft } from '../../review/review-summary.js';
 import { reviewOptions, reviewOptionsFull, extractLetter } from '../../review/review-opts.js';
 import { restoreReviewState, resolveReviewStep } from '../../review/review-nav.js';
@@ -75,7 +75,8 @@ export const reviewOps = {
       if (this._snapPostTimer) clearTimeout(this._snapPostTimer);
       this._snapPostTimer = setTimeout(() => {
         this._snapPostTimer = null;
-        request('/api/review/cur', { method: 'POST', data: { uid: anonUid(), snap } }).catch(() => {});
+        const remote = buildCompactRemoteSnap(snap) || snap;
+        request('/api/review/cur', { method: 'POST', data: { uid: anonUid(), snap: remote } }).catch(() => {});
       }, 1500);
     },
 
@@ -378,7 +379,8 @@ export const reviewOps = {
         clearTimeout(this._snapPostTimer);
         this._snapPostTimer = null;
         const snap = parseReviewSnap(uni.getStorageSync('reviewSnap'), anonUid(), Date.now() / 1000);
-        if (snap) request('/api/review/cur', { method: 'POST', data: { uid: anonUid(), snap } }).catch(() => {});
+        const remote = snap ? buildCompactRemoteSnap(snap) || snap : null;
+        if (remote) request('/api/review/cur', { method: 'POST', data: { uid: anonUid(), snap: remote } }).catch(() => {});
       }
       this.reviewing = false;
       this.resumeInfo = parseReviewSnap(uni.getStorageSync('reviewSnap'), anonUid(), Date.now() / 1000);

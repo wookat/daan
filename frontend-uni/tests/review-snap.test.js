@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildReviewSnap, parseReviewSnap } from '../src/review/review-snap.js';
+import { buildReviewSnap, buildCompactRemoteSnap, parseReviewSnap } from '../src/review/review-snap.js';
 
 const NOW = 1_700_000_000;
 const item = (over = {}) => ({
@@ -78,5 +78,24 @@ describe('parseReviewSnap', () => {
     expect(parseReviewSnap({ v: 1, uid: 'u1', ts: NOW, rIdx: 5, items: [item()] }, 'u1', NOW)).toBeNull();
     expect(parseReviewSnap({ v: 1, uid: 'u1', ts: NOW, rIdx: 0, items: ['x'] }, 'u1', NOW)).toBeNull();
     expect(parseReviewSnap({ v: 1, uid: 'u1', ts: NOW, rIdx: 0, items: [] }, 'u1', NOW)).toBeNull();
+  });
+
+  it('buildCompactRemoteSnap 将普通错题压成 _ref 引用，保留加练题全文并显著缩小体积', () => {
+    const bigSnap = buildReviewSnap(
+      state({
+        rItems: [
+          item({ id: 101, error_reason: '粗心大意', _streak: 1, explanation: '很长的解析'.repeat(200) }),
+          item({ id: 102, _extra: true, _mid: 33, explanation: '加练题保留全文' }),
+        ],
+        rIdx: 0,
+      }),
+      'u1',
+      NOW
+    );
+    const compact = buildCompactRemoteSnap(bigSnap);
+    expect(compact.items[0]).toEqual({ id: 101, _ref: 1, question_id: 10, error_reason: '粗心大意', _streak: 1 });
+    expect(compact.items[1]._extra).toBe(true);
+    expect(compact.items[1].question_text).toBe('题干 A.x B.y');
+    expect(JSON.stringify(compact).length).toBeLessThan(JSON.stringify(bigSnap).length / 2);
   });
 });

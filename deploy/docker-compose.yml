@@ -6,12 +6,11 @@ services:
     restart: unless-stopped
     # CPU 调度权重（默认 1024）：老机多产品共用时抬权重，现新机独享后无实际竞争，保留无害
     cpu_shares: 4096
-    # memswap_limit == mem_limit → cgroup memory.swap.max=0：进程页固定在 RAM，不再被整体换出
-    # 后每个请求回页 25s+；mem_reservation → memory.low，宿主回收时优先保住工作集。
-    # 匿名内存真超上限时 OOM kill（OOMKilled=true）并由 restart 秒级拉起，替代 5 分钟假死判定。
-    mem_limit: 768m
-    memswap_limit: 768m
-    mem_reservation: 384m
+    # 独享新机（3.6GiB RAM）：768m 上限会被 SQLite 多线程页缓存 + 常规负载周期性触发 cgroup OOM 杀重启，
+    # 提升到 1536m 保留充足余量，同时保留 memswap_limit == mem_limit 防止 swap 颠簸。
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    mem_reservation: 512m
     ports:
       - "127.0.0.1:8300:8000"
     environment:

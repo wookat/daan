@@ -584,7 +584,13 @@ def _valid_review_snap(snap, uid: str) -> bool:
     if not isinstance(items, list) or not 0 < len(items) <= REVIEW_CUR_MAX_ITEMS:
         return False
     for x in items:
-        if not isinstance(x, dict) or not isinstance(x.get("question_text"), str) or not x["question_text"]:
+        if not isinstance(x, dict):
+            return False
+        if x.get("_ref") == 1:
+            mid = x.get("id")
+            if isinstance(mid, bool) or not isinstance(mid, int) or mid <= 0:
+                return False
+        elif not isinstance(x.get("question_text"), str) or not x["question_text"]:
             return False
     r = snap.get("rIdx")
     return not isinstance(r, bool) and isinstance(r, int) and 0 <= r < len(items)

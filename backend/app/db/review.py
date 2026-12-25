@@ -724,18 +724,68 @@ def clear_review_cur(uid: str) -> None:
     conn.close()
 
 
+def _hydrate_review_snap(conn, uid: str, snap: dict) -> dict | None:
+    """将紧凑型云端快照（item 含 `_ref: 1` + `id`）按当前错题表回填完整字段，兼容旧版全量快照。"""
+    items = snap.get("items")
+    if not isinstance(items, list) or not items:
+        return None
+    ref_mids = [
+        int(x["id"])
+        for x in items
+        if isinstance(x, dict) and x.get("_ref") == 1 and isinstance(x.get("id"), int) and x["id"] > 0
+    ]
+    if not ref_mids:
+        return snap
+    _ensure_mistake_uid(conn)
+    cl, uargs = db._uid_clause(uid)
+    by_mid: dict[int, dict] = {}
+    for start in range(0, len(ref_mids), 900):
+        chunk = ref_mids[start : start + 900]
+        rows = conn.execute(
+            "SELECT m.*, q.options AS q_options, q.question AS q_question, "
+            "q.hs_explanation AS q_hs, q.submodule AS q_submodule, "
+            "q.image AS q_image, q.extra_imgs AS q_extra_imgs, q.option_imgs AS q_option_imgs, "
+            "q.disabled AS q_disabled FROM mistakes m "
+            "LEFT JOIN questions q ON q.id=m.question_id "
+            f"WHERE m.id IN ({','.join('?' * len(chunk))}){cl.replace('uid', 'm.uid')}",
+            (*chunk, *uargs),
+        ).fetchall()
+        for r in rows:
+            item = dict(r)
+            _hydrate_mistake(item)
+            by_mid[int(item["id"])] = item
+    out_items: list[dict] = []
+    for x in items:
+        if isinstance(x, dict) and x.get("_ref") == 1:
+            base = by_mid.get(int(x["id"]))
+            if not base:
+                return None
+            merged = dict(base)
+            for k in ("error_reason", "_streak", "_appended", "_picked"):
+                if k in x:
+                    merged[k] = x[k]
+            out_items.append(merged)
+        else:
+            out_items.append(x)
+    return {**snap, "items": out_items}
+
+
 def get_review_cur(uid: str) -> dict | None:
     conn = db.get_conn()
     _ensure_review_cur(conn)
     row = conn.execute("SELECT snap, updated_at FROM review_cur WHERE uid=?", (uid,)).fetchone()
-    conn.close()
     if not row:
+        conn.close()
         return None
     d = dict(row)
     try:
-        d["snap"] = json.loads(d["snap"] or "null")
+        parsed = json.loads(d["snap"] or "null")
     except ValueError:
-        d["snap"] = None
+        parsed = None
+    if isinstance(parsed, dict):
+        parsed = _hydrate_review_snap(conn, uid, parsed)
+    conn.close()
+    d["snap"] = parsed
     return d
 
 

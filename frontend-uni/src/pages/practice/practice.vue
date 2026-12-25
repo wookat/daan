@@ -524,6 +524,7 @@ import { practiceNavTitle, practicePageOnTop } from '../../practice/practice-tit
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
 import { createSwipeTracker } from '../../utils/swipe-nav.js';
 import { removeSessionItem, restoreSessionItem } from '../../practice/exclude-item.js';
+import { isNudgeCoolingDown } from '../../practice/nudge-policy.js';
 
 
 function loadPStats() {
@@ -763,6 +764,7 @@ export default {
         isReal: !!q.is_real,
         dueMix: !!q.due_mid,
         groupSeq: q.group_seq || 0,
+        multiple: this.isMulti,
       };
     },
     optList() {
@@ -883,7 +885,10 @@ export default {
     }
     // #endif
     this.pstats = loadPStats();
-    this.loginNudgeOff = !!getAuthUser() || !!uni.getStorageSync('loginNudgeDismissed');
+    this.loginNudgeOff =
+      !!getAuthUser() ||
+      !!uni.getStorageSync('loginNudgeDismissed') ||
+      isNudgeCoolingDown(uni.getStorageSync('loginNudgeShownAt'));
     this.favs = uni.getStorageSync('favQuestions') || [];
     this.syncFavs();
     this.realMode = uni.getStorageSync('realMode') ? true : false;
@@ -1612,6 +1617,7 @@ export default {
     // #ifdef H5
     async initPushNudge() {
       if (this.pushNudge || uni.getStorageSync('pushNudgeOff')) return;
+      if (isNudgeCoolingDown(uni.getStorageSync('pushNudgeShownAt'))) return;
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
       if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return;
       try {
@@ -1621,6 +1627,7 @@ export default {
         const reg = await navigator.serviceWorker.ready;
         if (await reg.pushManager.getSubscription()) return;
         this.pushNudge = true;
+        uni.setStorageSync('pushNudgeShownAt', Date.now());
         trackEvent('push_nudge_show');
       } catch (e) {
         /* 推送不可用不打扰 */
@@ -2492,7 +2499,12 @@ export default {
       this.pushNudge = false;
       this.pushNudgeDone = false;
       this.dueReview = 0;
+      this.loginNudgeOff =
+        !!getAuthUser() ||
+        !!uni.getStorageSync('loginNudgeDismissed') ||
+        isNudgeCoolingDown(uni.getStorageSync('loginNudgeShownAt'));
       if (this.loginNudgeN && !silent) trackEvent('login_nudge_show');
+      if (this.loginNudgeN && !silent) uni.setStorageSync('loginNudgeShownAt', Date.now());
       const items = this.items;
       uni.removeStorageSync('pendingSession');
       this.clearServerProgress();

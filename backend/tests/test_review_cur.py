@@ -102,3 +102,45 @@ def test_cur_not_captured_by_mid_route(client):
     r = client.post("/api/review/cur", json={"uid": "test-rcur-route", "snap": None})
     assert r.status_code == 200
     _cleanup()
+
+
+def test_compact_ref_snap_roundtrip_hydrates_from_mistakes(client):
+    uid = "test-rcur-compact"
+    _cleanup()
+    mid = db.save_mistake({
+        "uid": uid,
+        "module": "yanyu",
+        "question_type": "细节理解",
+        "question_text": "紧凑快照回填测试题干\nA. 甲 B. 乙",
+        "user_answer": "B",
+        "correct_answer": "A",
+        "explanation": "测试解析正文",
+    })
+    compact = {
+        "v": 1,
+        "uid": uid,
+        "ts": 12345,
+        "rIdx": 0,
+        "items": [{"id": mid, "_ref": 1, "_streak": 2, "error_reason": "粗心大意"}],
+        "picked": "A",
+        "answered": True,
+        "wasCorrect": True,
+        "nextDays": 3,
+    }
+    r = client.post("/api/review/cur", json={"uid": uid, "snap": compact})
+    assert r.status_code == 200
+    d = client.get(f"/api/review/cur?uid={uid}").json()["snap"]
+    assert d["rIdx"] == 0 and len(d["items"]) == 1
+    it = d["items"][0]
+    assert it["id"] == mid
+    assert "紧凑快照回填测试题干" in it["question_text"]
+    assert it["explanation"] == "测试解析正文"
+    assert it["_streak"] == 2 and it["error_reason"] == "粗心大意"
+    # Invalid _ref id still rejected
+    bad_ref = {"uid": uid, "snap": {**compact, "items": [{"id": 0, "_ref": 1}]}}
+    assert client.post("/api/review/cur", json=bad_ref).status_code == 400
+    conn = db.get_conn()
+    conn.execute("DELETE FROM mistakes WHERE id=?", (mid,))
+    conn.commit()
+    conn.close()
+    _cleanup()

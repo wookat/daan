@@ -151,6 +151,7 @@ def test_sso_jwks_connection_error_returns_502_not_401(client, monkeypatch):
 
 
 def test_chat_primary_timeout_fast_failover_to_rescue(monkeypatch):
+    llm.reset_breaker()
     monkeypatch.setattr(llm, "TEXT_BASE_URL", "http://slow.test")
     monkeypatch.setattr(llm, "TEXT_API_KEY", "k")
     monkeypatch.setattr(llm, "RESCUE_BASE_URL", "http://fast.test")
@@ -192,6 +193,7 @@ def test_chat_primary_timeout_fast_failover_to_rescue(monkeypatch):
 
 
 def test_chat_stream_stalled_primary_fails_over_to_rescue(monkeypatch):
+    llm.reset_breaker()
     monkeypatch.setattr(llm, "TEXT_BASE_URL", "http://slow.test")
     monkeypatch.setattr(llm, "TEXT_API_KEY", "k")
     monkeypatch.setattr(llm, "FALLBACK_MODEL", "")
@@ -324,3 +326,77 @@ def test_followup_stream_sse_disables_thinking(client, monkeypatch):
             saw_done = True
     assert "".join(deltas) == "第一步：截位直除即可"
     assert saw_done
+
+
+def test_llm_circuit_breaker_skips_slow_primary_after_consecutive_failures(monkeypatch):
+    llm.reset_breaker()
+    monkeypatch.setattr(llm, "TEXT_BASE_URL", "http://slow-breaker.test")
+    monkeypatch.setattr(llm, "TEXT_API_KEY", "k")
+    monkeypatch.setattr(llm, "TEXT_MODEL", "grok-slow")
+    monkeypatch.setattr(llm, "FALLBACK_MODEL", "")
+    monkeypatch.setattr(llm, "RESCUE_BASE_URL", "http://fast-breaker.test")
+    monkeypatch.setattr(llm, "RESCUE_API_KEY", "k")
+    monkeypatch.setattr(llm, "RESCUE_MODEL", "deepseek-flash")
+    monkeypatch.setattr(llm, "PRIMARY_CHAT_TIMEOUT", 0.03)
+    monkeypatch.setattr(llm, "BREAKER_FAIL_THRESHOLD", 2)
+    monkeypatch.setattr(llm, "BREAKER_COOLDOWN_S", 60.0)
+
+    calls: list[str] = []
+
+    class _OkResp:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}]}
+
+    class _Client:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, *a, **k):
+            calls.append(url.split("/v1")[0])
+            if url.startswith("http://slow-breaker.test"):
+                await asyncio.sleep(0.5)
+            return _OkResp()
+
+    monkeypatch.setattr(llm.httpx, "AsyncClient", _Client)
+    assert asyncio.run(llm.chat([{"role": "user", "content": "1"}], think=False)) == "ok"
+    assert asyncio.run(llm.chat([{"role": "user", "content": "2"}], think=False)) == "ok"
+    assert calls == [
+        "http://slow-breaker.test", "http://fast-breaker.test",
+        "http://slow-breaker.test", "http://fast-breaker.test",
+    ]
+    calls.clear()
+    assert asyncio.run(llm.chat([{"role": "user", "content": "3"}], think=False)) == "ok"
+    assert calls == ["http://fast-breaker.test"]
+    llm.reset_breaker()
+
+
+def test_guard_account_uid_swallows_client_disconnect():
+    from starlette.requests import ClientDisconnect
+    from starlette.responses import JSONResponse
+    from app import main as app_main
+
+    class _FakeReq:
+        method = "POST"
+        query_params = {}
+        headers = {"content-type": "application/json"}
+        scope = {}
+
+        async def body(self):
+            raise ClientDisconnect()
+
+    async def _next(_req):
+        return JSONResponse({"ok": True})
+
+    resp = asyncio.run(app_main.guard_account_uid(_FakeReq(), _next))
+    assert resp.status_code == 499

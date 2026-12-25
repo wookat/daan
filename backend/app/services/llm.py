@@ -84,6 +84,42 @@ TIMEOUT = httpx.Timeout(float(os.environ.get("LLM_TIMEOUT") or "180"), connect=1
 PRIMARY_CHAT_TIMEOUT = float(os.environ.get("LLM_PRIMARY_CHAT_TIMEOUT") or "18")
 PRIMARY_STREAM_TIMEOUT = float(os.environ.get("LLM_PRIMARY_STREAM_TIMEOUT") or "15")
 
+# 主通道熔断器：主模型连续超时/5xx/配额失败达阈值后直接短路到高速备用通道，
+# 避免每个用户都白等 15–18s 超时；冷却期结束后自动放行一次探测恢复。
+BREAKER_FAIL_THRESHOLD = int(os.environ.get("LLM_BREAKER_FAIL_THRESHOLD") or "2")
+BREAKER_COOLDOWN_S = float(os.environ.get("LLM_BREAKER_COOLDOWN_S") or "300")
+_BREAKER_STATE: dict[str, list[float]] = {}  # key -> [consec_fails, open_until_monotonic]
+
+
+def _breaker_key(base: str, model: str) -> str:
+    return f"{base}|{model}"
+
+
+def _breaker_is_open(base: str, model: str) -> bool:
+    st = _BREAKER_STATE.get(_breaker_key(base, model))
+    if not st:
+        return False
+    return time.monotonic() < st[1]
+
+
+def _breaker_record_ok(base: str, model: str) -> None:
+    _BREAKER_STATE.pop(_breaker_key(base, model), None)
+
+
+def _breaker_record_fail(base: str, model: str) -> None:
+    key = _breaker_key(base, model)
+    st = _BREAKER_STATE.get(key)
+    fails = (st[0] + 1) if st else 1
+    open_until = (time.monotonic() + BREAKER_COOLDOWN_S) if fails >= BREAKER_FAIL_THRESHOLD else 0.0
+    _BREAKER_STATE[key] = [fails, open_until]
+    if fails == BREAKER_FAIL_THRESHOLD:
+        log.warning("[llm] breaker OPEN for %s (%d consecutive failures, skip for %.0fs)", model, int(fails), BREAKER_COOLDOWN_S)
+
+
+def reset_breaker() -> None:
+    """清空熔断状态（单测或人工重置使用）。"""
+    _BREAKER_STATE.clear()
+
 
 def _has_image(messages: list) -> bool:
     for m in messages:
@@ -148,6 +184,9 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
     if (not base or not key) and _rescue_ok(messages):
         base, key, model = RESCUE_BASE_URL, RESCUE_API_KEY, RESCUE_MODEL
         channel, used_model = "rescue", RESCUE_MODEL
+    elif not _main_only() and _rescue_ok(messages) and _breaker_is_open(base, model):
+        base, key, model = RESCUE_BASE_URL, RESCUE_API_KEY, RESCUE_MODEL
+        channel, used_model = "rescue", RESCUE_MODEL
     _require_configured(base, key)
     t0 = time.perf_counter()
     ok = False
@@ -171,6 +210,7 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
                         await asyncio.sleep(wait)
                         continue
                     if has_rescue:
+                        _breaker_record_fail(base, model)
                         log.warning("[llm] main %s %s, fallback to rescue %s", model, type(e).__name__, RESCUE_MODEL)
                         channel, used_model = "rescue", RESCUE_MODEL
                         resp = await client.post(
@@ -204,6 +244,7 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
                         json=_body(FALLBACK_MODEL, messages, temperature, max_tokens, think),
                     )
                 if (resp.status_code in _QUOTA_CODES or resp.status_code >= 500) and _rescue_ok(messages):
+                    _breaker_record_fail(base, model)
                     channel, used_model = "rescue", RESCUE_MODEL
                     log.warning("[llm] main %s status=%s, fallback to rescue %s", model, resp.status_code, RESCUE_MODEL)
                     resp = await client.post(
@@ -219,6 +260,7 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
                     # 还有 rescue 时换端点重试一次，避免直接 502 打到用户
                     if not (_rescue_ok(messages) and channel != "rescue"):
                         raise
+                    _breaker_record_fail(base, model)
                     log.warning("[llm] %s empty reply, fallback to rescue %s", model, RESCUE_MODEL)
                     channel, used_model = "rescue", RESCUE_MODEL
                     resp = await client.post(
@@ -228,6 +270,8 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
                     )
                     resp.raise_for_status()
                     text = _content(resp.json())
+                if channel in ("main", "text"):
+                    _breaker_record_ok(base, model)
                 ok = True
                 return text
         raise RuntimeError("LLM 请求重试耗尽")
@@ -259,8 +303,9 @@ async def chat_stream(messages: list, temperature: float = 0.2, max_tokens: int 
     img = _has_image(messages)
     tries = []
     if base and key:
-        tries.append(("main" if img else "text", base, key, model))
-        if FALLBACK_MODEL and FALLBACK_MODEL != model:
+        if not (_rescue_ok(messages) and _breaker_is_open(base, model)):
+            tries.append(("main" if img else "text", base, key, model))
+        if FALLBACK_MODEL and FALLBACK_MODEL != model and not (_rescue_ok(messages) and _breaker_is_open(base, FALLBACK_MODEL)):
             tries.append(("fallback", base, key, FALLBACK_MODEL))
     if _rescue_ok(messages):
         tries.append(("rescue", RESCUE_BASE_URL, RESCUE_API_KEY, RESCUE_MODEL))
@@ -286,6 +331,7 @@ async def chat_stream(messages: list, temperature: float = 0.2, max_tokens: int 
                 )
                 try:
                     if (resp.status_code >= 500 or resp.status_code in _QUOTA_CODES) and has_next:
+                        _breaker_record_fail(b, m)
                         continue
                     resp.raise_for_status()
                     thinking_chars = content_chars = 0
@@ -333,13 +379,17 @@ async def chat_stream(messages: list, temperature: float = 0.2, max_tokens: int 
                             m, finish, content_chars, thinking_chars, max_tokens,
                         )
                     if not content_chars and has_next:
+                        _breaker_record_fail(b, m)
                         continue
                     attempt_ok = bool(content_chars)
+                    if attempt_ok and ch in ("main", "text", "fallback"):
+                        _breaker_record_ok(b, m)
                     return
                 finally:
                     await stream_cm.__aexit__(None, None, None)
             except (httpx.HTTPError, asyncio.TimeoutError) as e:
                 if has_next:
+                    _breaker_record_fail(b, m)
                     log.warning("[llm] stream %s %s, fallback to next channel", m, type(e).__name__)
                     continue
                 raise

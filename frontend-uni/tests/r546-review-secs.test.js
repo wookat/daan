@@ -39,6 +39,6 @@ describe('R546 book.vue 复习计时接线', () => {
     const rec = method('record');
     expect(rec).toMatch(/request\('\/api\/review\/' \+ this\.cur\.id, \{\s*method: 'POST',\s*data: \{ correct, uid: anonUid\(\), picked: this\.picked \|\| undefined, secs: this\.reviewSecs\(\) \},/);
     expect(method('reviewSecs')).toContain('reviewElapsedSecs(this._qStart, Date.now())');
-    expect(script).toContain("import { buildReviewSnap, parseReviewSnap, reviewElapsedSecs } from '../../review/review-snap.js';");
+    expect(script).toMatch(/import \{[^}]*\bbuildReviewSnap\b[^}]*\bparseReviewSnap\b[^}]*\breviewElapsedSecs\b[^}]*\} from '\.\.\/\.\.\/review\/review-snap\.js';/);
   });
 });

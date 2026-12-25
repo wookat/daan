@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import ClientDisconnect
 
 from app.api import admin as admin_api
 from app.api import ai as ai_api
@@ -246,7 +247,10 @@ async def guard_account_uid(request, call_next):
         request.method in ("POST", "PATCH", "PUT", "DELETE")
         and not ct.startswith(("multipart/form-data", "application/x-www-form-urlencoded"))
     ):
-        body = await request.body()
+        try:
+            body = await request.body()
+        except ClientDisconnect:
+            return Response(status_code=499)
         try:
             parsed = json.loads(body or b"{}")
             body_uid = parsed.get("uid") if isinstance(parsed, dict) else None

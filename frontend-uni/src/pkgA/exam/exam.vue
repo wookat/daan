@@ -264,6 +264,7 @@ export default {
         stem: m ? m.stem : String(q.question || ''),
         material: m ? m.material : '',
         images: questionImages(q).map(imgUrl),
+        multiple: !!q.multi,
       };
     },
     optList() {

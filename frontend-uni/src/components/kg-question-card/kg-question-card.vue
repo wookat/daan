@@ -2,12 +2,16 @@
   <kg-card variant="flat" class="kg-q">
     <view v-if="showMeta" class="kg-q__meta">
       <kg-tag v-if="q.module" tone="module" :module="q.module">{{ modLabel }}</kg-tag>
+      <kg-tag v-if="q.multiple" tone="brand">多选题</kg-tag>
       <text v-if="q.tag3" class="kg-q__kp" role="button" @click="$emit('tag', q.tag3)">{{ q.tag3 }}</text>
       <text v-if="stars && !q.difficultyLabel" class="kg-q__stars" aria-label="难度">{{ stars }}</text>
       <kg-tag v-if="q.difficultyLabel" :tone="diffTone">难度·{{ q.difficultyLabel }}</kg-tag>
       <text v-if="accText" class="kg-q__acc num">{{ accText }}</text>
       <kg-tag v-if="q.isReal" tone="warn">真题</kg-tag>
       <kg-tag v-if="q.dueMix" tone="info">曾错题 · 到期复习</kg-tag>
+    </view>
+    <view v-else-if="q.multiple" class="kg-q__meta">
+      <kg-tag tone="brand">多选题</kg-tag>
     </view>
     <view v-if="q.material" class="kg-q__mat" :class="{ 'is-open': matOpen }">
       <view class="kg-q__mat-hd" role="button" :aria-expanded="matOpen ? 'true' : 'false'" @click="matOpen = !matOpen">
