@@ -32,6 +32,41 @@ def test_validate_repaired_explanation_enforces_strict_gates():
     wrong_ans = good.replace("故正确答案为B。", "故正确答案为C。")
     assert repair_mod.validate_repaired_explanation(row, wrong_ans) is None
 
+    # 剥离爬取残留的【正确率…】和末尾「考点xxx」
+    noisy = f"【正确率 61%｜考点：计算】\n{good}\n考点和差倍比问题"
+    cleaned = repair_mod.validate_repaired_explanation(row, noisy)
+    assert cleaned is not None
+    assert "【正确率" not in cleaned
+    assert not cleaned.endswith("考点和差倍比问题")
+
+    # 拒绝无数字空泛公式复读
+    loop_txt = (
+        "定位表格可得：甲为现期量 / (1 + 增长率)，乙为现期量 / (1 + 增长率)，"
+        "丙为现期量 / (1 + 增长率)。故正确答案为B。"
+    )
+    assert repair_mod.validate_repaired_explanation(row, loop_txt) is None
+
+
+def test_build_repair_messages_attaches_local_qimg(tmp_path):
+    qimg_dir = tmp_path / "qimg"
+    qimg_dir.mkdir()
+    (qimg_dir / "t1.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
+    row = {
+        "id": 9,
+        "module": "ziliao",
+        "submodule": "基期",
+        "question": "问2016年差值",
+        "options": '{"A":"10","B":"20"}',
+        "answer": "B",
+        "explanation": "公式[图]结果20",
+        "image": "/qimg/t1.png",
+        "extra_imgs": None,
+    }
+    msgs = repair_mod.build_repair_messages(row, qimg_dir=str(qimg_dir))
+    assert isinstance(msgs[1]["content"], list)
+    assert msgs[1]["content"][1]["type"] == "image_url"
+    assert msgs[1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
+
 
 def test_select_candidates_prioritizes_hot_mistakes(tmp_path):
     db_path = tmp_path / "mini.db"
@@ -40,6 +75,7 @@ def test_select_candidates_prioritizes_hot_mistakes(tmp_path):
         """CREATE TABLE questions (
             id INTEGER PRIMARY KEY, module TEXT, submodule TEXT, question TEXT,
             options TEXT, answer TEXT, explanation TEXT, hs_explanation TEXT,
+            image TEXT, extra_imgs TEXT,
             has_hs INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0, attempt_count INTEGER DEFAULT 0,
             updated_at REAL
         )"""
