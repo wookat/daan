@@ -288,6 +288,21 @@
       </template>
     </kg-sheet>
 
+    <!-- #ifdef H5 -->
+    <lazy-export-confirm
+      v-if="exportConfirm || exportMounted"
+      :visible="exportConfirm"
+      :scope="(realMode ? '真题精选卷' : '练习卷') + '（混合模块）'"
+      :count="groupSize || 20"
+      :busy="exporting"
+      above-tabbar
+      @close="exportConfirm = false"
+      @confirm="exportPaper"
+    />
+    <!-- 制定学习计划 wizard：按需异步分包加载，首屏不拉 40KB+ wd-datetime-picker -->
+    <lazy-plan-setup-sheet v-if="setupOpen || setupMounted" v-model="setupOpen" :profile="profile" @saved="onPlanSaved" />
+    <!-- #endif -->
+    <!-- #ifndef H5 -->
     <export-confirm
       :visible="exportConfirm"
       :scope="(realMode ? '真题精选卷' : '练习卷') + '（混合模块）'"
@@ -297,9 +312,8 @@
       @close="exportConfirm = false"
       @confirm="exportPaper"
     />
-
-    <!-- 制定学习计划 wizard：抽成 PlanSetupSheet 组件，saved 后刷新计划卡 -->
     <plan-setup-sheet v-model="setupOpen" :profile="profile" @saved="onPlanSaved" />
+    <!-- #endif -->
 
     <!-- 选二级题型 sheet -->
     <kg-sheet :model-value="subOpen" :title="modName(subSelect) + ' · 选择题型'" @update:model-value="(v) => { subOpen = v; }">
@@ -348,6 +362,9 @@
 </template>
 
 <script>
+// #ifdef H5
+import { defineAsyncComponent } from 'vue';
+// #endif
 import { request, snapPeek, anonUid, exportPdf, trackEvent, fetchCheckinBadges, fetchCheckinSummary, flushDailySubmit, isStaleUidErr, staleAt } from '../../api/api.js';
 import { toastOk, toastInfo, toastErrFrom } from '../../utils/toast.js';
 import { snapshotProgressNote, netOnlineNow } from '../../practice/snapshot-notice.js';
@@ -368,6 +385,12 @@ const EXTRA_NAMES = { shenlun: '申论' };
 const modLabel = (m) => (MODULE_KEYS.includes(m) ? moduleLabel(m) : EXTRA_NAMES[m] || '');
 
 export default {
+  // #ifdef H5
+  components: {
+    LazyPlanSetupSheet: defineAsyncComponent(() => import('../../components/plan-setup-sheet/plan-setup-sheet.vue')),
+    LazyExportConfirm: defineAsyncComponent(() => import('../../components/export-confirm/export-confirm.vue')),
+  },
+  // #endif
   data() {
     return {
       counts: [],
@@ -376,6 +399,7 @@ export default {
       customOpen: false,
       exporting: false,
       exportConfirm: false,
+      exportMounted: false,
       plan: null,
       planFetched: false,
       profile: undefined,
@@ -386,6 +410,7 @@ export default {
       guideHide: uni.getStorageSync('planGuideHide') ? true : false,
       landingHide: uni.getStorageSync('landingHide') ? true : false,
       setupOpen: false,
+      setupMounted: false,
       subProg: {},
       submodules: [],
       pstats: { byModule: {}, days: {} },
@@ -414,6 +439,10 @@ export default {
       dsDone: null,
       dropSheet: null,
     };
+  },
+  watch: {
+    setupOpen(v) { if (v) this.setupMounted = true; },
+    exportConfirm(v) { if (v) this.exportMounted = true; },
   },
   computed: {
     modCounts() {

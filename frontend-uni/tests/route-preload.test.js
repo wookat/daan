@@ -39,6 +39,15 @@ describe('route-preload: 解析路由分包依赖', () => {
     expect(ENTRY_ROUTES).toContain('pages/home/home');
     expect(ENTRY_ROUTES).toContain('pages/practice/practice');
   });
+
+  it('页面 chunk 被 Rollup 合并改名（如 home.*.js + .then(e=>e.h)）时，通过 __uniRoutes loader 回查依赖', () => {
+    const sharedChunkIndexJs = `function __vite__mapDeps(i){if(!__vite__mapDeps.viteFileDeps){__vite__mapDeps.viteFileDeps=["assets/home.DFLK5KhY.js","assets/home-D7yf2TqN.css","assets/book.Kc9t.js"]}return i.map(x=>__vite__mapDeps.viteFileDeps[x])}
+const Ob=()=>t(()=>import("./home.DFLK5KhY.js").then(e=>e.h),__vite__mapDeps([0,1])).then(e=>iv(e.default||e)),$b=()=>t(()=>import("./book.Kc9t.js").then(e=>e.b),__vite__mapDeps([2])).then(e=>iv(e.default||e));
+window.__uniRoutes=[{path:"/",alias:"/pages/home/home",component:{setup(){return()=>{}}},loader:Ob,meta:{isEntry:!0}},{path:"/pages/book/book",component:{setup(){return()=>{}}},loader:$b,meta:{}}];`;
+    const deps = parseRouteDeps(sharedChunkIndexJs, ['pages/home/home', 'pages/book/book']);
+    expect(deps['pages/home/home']).toEqual([`${A}home.DFLK5KhY.js`, `${A}home-D7yf2TqN.css`]);
+    expect(deps['pages/book/book']).toEqual([`${A}book.Kc9t.js`]);
+  });
 });
 
 describe('route-preload: 内联脚本与注入', () => {

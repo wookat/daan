@@ -14,22 +14,48 @@ export const MARK = 'data-kg-route-preload';
 export const H5_BASE = process.env.KG_H5_BASE || '/app/';
 const H5_BASE_RE = H5_BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** 从 index-*.js 解析 __vite__mapDeps 文件表与各路由分包的依赖索引，返回 { 'pages/a/b': ['/assets/x.js', ...] }。 */
 export function parseRouteDeps(indexJs, routes = ENTRY_ROUTES) {
   const m = indexJs.match(/__vite__mapDeps\.viteFileDeps\s*=\s*(\[[^\]]*\])/);
   if (!m) throw new Error('route-preload: 未找到 __vite__mapDeps.viteFileDeps，Vite 产物结构可能已变化');
   const files = JSON.parse(m[1]);
+  const mapIdx = (route, idxStr) => {
+    const idx = idxStr ? idxStr.split(',').map(Number) : [];
+    return idx.map((i) => {
+      if (!files[i]) throw new Error(`route-preload: 依赖索引 ${i} 越界（${route}）`);
+      return H5_BASE + files[i];
+    });
+  };
   const out = {};
-  const re = /import\("\.\/(pages(?:-[\w-]+?)+)\.[\w-]+\.js"\),__vite__mapDeps\(\[([\d,]*)\]\)/g;
+  const re = /import\("\.\/(pages(?:-[\w-]+?)+)\.[\w-]+\.js"\)(?:\.then\([^)]*\))?,__vite__mapDeps\(\[([\d,]*)\]\)/g;
   let hit;
   while ((hit = re.exec(indexJs))) {
     const route = hit[1].replace(/-/g, '/');
     if (!routes.includes(route)) continue;
-    const idx = hit[2] ? hit[2].split(',').map(Number) : [];
-    out[route] = idx.map((i) => {
-      if (!files[i]) throw new Error(`route-preload: 依赖索引 ${i} 越界（${route}）`);
-      return H5_BASE + files[i];
-    });
+    out[route] = mapIdx(route, hit[2]);
+  }
+  // 当页面 chunk 被自身动态拆出的子组件反引（如 home 与异步 plan-setup-sheet 共用工具函数）时，
+  // Rollup 会把页面合并为共享块（如 home.XXXX.js + .then(e=>e.h)），不再叫 pages-home-home.*.js；
+  // 此时按 window.__uniRoutes 里对应的 loader 标识符回查其 __vite__mapDeps。
+  const unresolved = routes.filter((r) => !out[r]);
+  if (unresolved.length && indexJs.includes('__uniRoutes')) {
+    const routesIdx = indexJs.indexOf('__uniRoutes');
+    const routesSlice = indexJs.slice(routesIdx);
+    for (const route of unresolved) {
+      const rm = routesSlice.match(
+        new RegExp(`(?:path|alias):"/${escapeRe(route)}"[\\s\\S]{0,400}?\\bloader:([$A-Za-z0-9_]+)`)
+      );
+      if (!rm) continue;
+      const loader = rm[1];
+      const lm = indexJs.match(
+        new RegExp(
+          `(?:^|[;,(\\s])${escapeRe(loader)}\\s*=\\s*\\(\\)\\s*=>\\s*[$A-Za-z0-9_]+\\(\\(\\)\\s*=>\\s*import\\("\\./[^"]+"\\)(?:\\.then\\([^)]*\\))?,__vite__mapDeps\\(\\[([\\d,]*)\\]\\)\\)`
+        )
+      );
+      if (lm) out[route] = mapIdx(route, lm[1]);
+    }
   }
   return out;
 }

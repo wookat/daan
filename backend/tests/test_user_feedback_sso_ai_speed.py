@@ -400,3 +400,132 @@ def test_guard_account_uid_swallows_client_disconnect():
 
     resp = asyncio.run(app_main.guard_account_uid(_FakeReq(), _next))
     assert resp.status_code == 499
+
+
+def test_chat_stream_exhausted_reasoning_retries_once_without_thinking(monkeypatch):
+    llm.reset_breaker()
+    monkeypatch.setattr(llm, "TEXT_BASE_URL", "")
+    monkeypatch.setattr(llm, "TEXT_API_KEY", "")
+    monkeypatch.setattr(llm, "FALLBACK_MODEL", "")
+    monkeypatch.setattr(llm, "RESCUE_BASE_URL", "http://rescue-think.test")
+    monkeypatch.setattr(llm, "RESCUE_API_KEY", "k")
+    monkeypatch.setattr(llm, "RESCUE_MODEL", "deepseek-flash")
+
+    payloads: list[dict] = []
+
+    class _ExhaustedStream:
+        status_code = 200
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            return None
+
+        async def aiter_lines(self):
+            yield 'data: {"choices":[{"delta":{"reasoning_content":"长思考过程..."},"finish_reason":null}]}'
+            yield 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}'
+            yield "data: [DONE]"
+
+    class _NoThinkStream:
+        status_code = 200
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            return None
+
+        async def aiter_lines(self):
+            yield 'data: {"choices":[{"delta":{"content":"完整非思考解析"},"finish_reason":"stop"}]}'
+            yield "data: [DONE]"
+
+    class _Client:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        def stream(self, method, url, headers=None, json=None):
+            payloads.append(dict(json or {}))
+            if (json or {}).get("thinking", {}).get("type") == "disabled":
+                return _NoThinkStream()
+            return _ExhaustedStream()
+
+    monkeypatch.setattr(llm.httpx, "AsyncClient", _Client)
+
+    async def run():
+        out = []
+        async for chunk in llm.chat_stream([{"role": "user", "content": "q"}], with_thinking=True, think=True):
+            if isinstance(chunk, str):
+                out.append(chunk)
+        return "".join(out)
+
+    assert asyncio.run(run()) == "完整非思考解析"
+    assert len(payloads) == 2
+    assert "thinking" not in payloads[0]
+    assert payloads[1]["thinking"] == {"type": "disabled"}
+
+
+def test_chat_long_reasoning_exhaustion_retries_once_without_thinking(monkeypatch):
+    llm.reset_breaker()
+    monkeypatch.setattr(llm, "TEXT_BASE_URL", "")
+    monkeypatch.setattr(llm, "TEXT_API_KEY", "")
+    monkeypatch.setattr(llm, "FALLBACK_MODEL", "")
+    monkeypatch.setattr(llm, "RESCUE_BASE_URL", "http://rescue-chat.test")
+    monkeypatch.setattr(llm, "RESCUE_API_KEY", "k")
+    monkeypatch.setattr(llm, "RESCUE_MODEL", "deepseek-flash")
+
+    payloads: list[dict] = []
+
+    class _Resp:
+        status_code = 200
+
+        def __init__(self, data):
+            self._data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._data
+
+    class _Client:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, headers=None, json=None):
+            payloads.append(dict(json or {}))
+            if (json or {}).get("thinking", {}).get("type") == "disabled":
+                return _Resp({"choices": [{"finish_reason": "stop", "message": {"content": "非思考恢复成功"}}]})
+            return _Resp(
+                {
+                    "choices": [
+                        {
+                            "finish_reason": "length",
+                            "message": {"content": "", "reasoning_content": "思" * 600},
+                        }
+                    ]
+                }
+            )
+
+    monkeypatch.setattr(llm.httpx, "AsyncClient", _Client)
+    assert asyncio.run(llm.chat([{"role": "user", "content": "q"}], think=True)) == "非思考恢复成功"
+    assert len(payloads) == 2
+    assert payloads[1]["thinking"] == {"type": "disabled"}

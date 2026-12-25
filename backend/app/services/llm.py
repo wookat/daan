@@ -137,6 +137,21 @@ class TruncatedReply(EmptyReply):
     """HTTP 200、content 非空但 finish_reason=length：推理模型 reasoning 吃掉大半预算后正文被截断。"""
 
 
+def _is_reasoning_exhausted(data: dict) -> bool:
+    """判断 HTTP 200 空正文是否源于推理模型把全部 max_tokens 耗尽在长思考（≥500 字）上。"""
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not choices or not isinstance(choices, list):
+        return False
+    choice = choices[0] or {}
+    if choice.get("finish_reason") != "length":
+        return False
+    msg = choice.get("message") or {}
+    if (msg.get("content") or "").strip():
+        return False
+    reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
+    return len(str(reasoning)) >= 500
+
+
 def _content(data: dict, reject_truncated: bool = False) -> str:
     choices = data.get("choices") if isinstance(data, dict) else None
     if not choices or not isinstance(choices, list):
@@ -233,7 +248,7 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
                     text = _content(resp.json())
                     ok = True
                     return text
-                if resp.status_code >= 500 and attempt < 2:
+                if resp.status_code >= 500 and attempt < 2 and not has_rescue:
                     await asyncio.sleep(2 * (attempt + 1))
                     continue
                 if resp.status_code >= 500 and FALLBACK_MODEL and model != FALLBACK_MODEL:
@@ -253,23 +268,50 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
                         json=_body(RESCUE_MODEL, messages, temperature, max_tokens, think),
                     )
                 resp.raise_for_status()
+                payload = resp.json()
                 try:
-                    text = _content(resp.json())
+                    text = _content(payload)
                 except EmptyReply:
                     # 主通道空回复（推理耗尽 max_tokens 等）按失败处理：
-                    # 还有 rescue 时换端点重试一次，避免直接 502 打到用户
-                    if not (_rescue_ok(messages) and channel != "rescue"):
+                    # 还有 rescue 时换端点重试一次；若已在最终通道且确属长思考耗尽预算，则关闭思考重试一次
+                    if _rescue_ok(messages) and channel != "rescue":
+                        _breaker_record_fail(base, model)
+                        log.warning("[llm] %s empty reply, fallback to rescue %s", model, RESCUE_MODEL)
+                        channel, used_model = "rescue", RESCUE_MODEL
+                        resp = await client.post(
+                            f"{RESCUE_BASE_URL}/v1/chat/completions",
+                            headers={"Authorization": f"Bearer {RESCUE_API_KEY}"},
+                            json=_body(RESCUE_MODEL, messages, temperature, max_tokens, think),
+                        )
+                        resp.raise_for_status()
+                        payload = resp.json()
+                        try:
+                            text = _content(payload)
+                        except EmptyReply:
+                            if think and _is_reasoning_exhausted(payload):
+                                log.warning("[llm] rescue %s exhausted reasoning, retrying with think=False", RESCUE_MODEL)
+                                resp = await client.post(
+                                    f"{RESCUE_BASE_URL}/v1/chat/completions",
+                                    headers={"Authorization": f"Bearer {RESCUE_API_KEY}"},
+                                    json=_body(RESCUE_MODEL, messages, temperature, max_tokens, False),
+                                )
+                                resp.raise_for_status()
+                                text = _content(resp.json())
+                            else:
+                                raise
+                    elif think and _is_reasoning_exhausted(payload):
+                        log.warning("[llm] %s exhausted reasoning, retrying with think=False", used_model)
+                        retry_base = RESCUE_BASE_URL if channel == "rescue" else base
+                        retry_key = RESCUE_API_KEY if channel == "rescue" else key
+                        resp = await client.post(
+                            f"{retry_base}/v1/chat/completions",
+                            headers={"Authorization": f"Bearer {retry_key}"},
+                            json=_body(used_model, messages, temperature, max_tokens, False),
+                        )
+                        resp.raise_for_status()
+                        text = _content(resp.json())
+                    else:
                         raise
-                    _breaker_record_fail(base, model)
-                    log.warning("[llm] %s empty reply, fallback to rescue %s", model, RESCUE_MODEL)
-                    channel, used_model = "rescue", RESCUE_MODEL
-                    resp = await client.post(
-                        f"{RESCUE_BASE_URL}/v1/chat/completions",
-                        headers={"Authorization": f"Bearer {RESCUE_API_KEY}"},
-                        json=_body(RESCUE_MODEL, messages, temperature, max_tokens, think),
-                    )
-                    resp.raise_for_status()
-                    text = _content(resp.json())
                 if channel in ("main", "text"):
                     _breaker_record_ok(base, model)
                 ok = True
@@ -316,77 +358,93 @@ async def chat_stream(messages: list, temperature: float = 0.2, max_tokens: int 
             t0 = time.perf_counter()
             attempt_ok = False
             has_next = i < len(tries) - 1
-            first_deadline = (time.monotonic() + PRIMARY_STREAM_TIMEOUT) if has_next else None
+            now_mono = time.monotonic()
+            first_deadline = (now_mono + PRIMARY_STREAM_TIMEOUT) if has_next else None
+            content_deadline = (now_mono + PRIMARY_STREAM_TIMEOUT * 2) if has_next else None
             try:
-                stream_cm = client.stream(
-                    "POST",
-                    f"{b}/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {k}"},
-                    json={**_body(m, messages, temperature, max_tokens, think), "stream": True},
-                )
-                resp = await (
-                    asyncio.wait_for(stream_cm.__aenter__(), timeout=PRIMARY_STREAM_TIMEOUT)
-                    if has_next
-                    else stream_cm.__aenter__()
-                )
-                try:
-                    if (resp.status_code >= 500 or resp.status_code in _QUOTA_CODES) and has_next:
-                        _breaker_record_fail(b, m)
-                        continue
-                    resp.raise_for_status()
-                    thinking_chars = content_chars = 0
-                    finish = None
-                    line_iter = resp.aiter_lines().__aiter__()
-                    while True:
-                        if first_deadline is not None and content_chars == 0 and thinking_chars == 0:
-                            rem = first_deadline - time.monotonic()
-                            if rem <= 0:
-                                raise asyncio.TimeoutError("primary stream first-token timeout")
-                            try:
-                                line = await asyncio.wait_for(line_iter.__anext__(), timeout=rem)
-                            except StopAsyncIteration:
-                                break
-                        else:
-                            try:
-                                line = await line_iter.__anext__()
-                            except StopAsyncIteration:
-                                break
-                        if not line.startswith("data:"):
-                            continue
-                        payload = line[5:].strip()
-                        if payload == "[DONE]":
+                cur_think = think
+                retried_no_think = False
+                while True:
+                    stream_cm = client.stream(
+                        "POST",
+                        f"{b}/v1/chat/completions",
+                        headers={"Authorization": f"Bearer {k}"},
+                        json={**_body(m, messages, temperature, max_tokens, cur_think), "stream": True},
+                    )
+                    resp = await (
+                        asyncio.wait_for(stream_cm.__aenter__(), timeout=PRIMARY_STREAM_TIMEOUT)
+                        if has_next
+                        else stream_cm.__aenter__()
+                    )
+                    try:
+                        if (resp.status_code >= 500 or resp.status_code in _QUOTA_CODES) and has_next:
+                            _breaker_record_fail(b, m)
                             break
-                        try:
-                            choice = json.loads(payload)["choices"][0]
-                            d = choice["delta"]
-                        except (json.JSONDecodeError, KeyError, IndexError, TypeError):
+                        resp.raise_for_status()
+                        thinking_chars = content_chars = 0
+                        finish = None
+                        line_iter = resp.aiter_lines().__aiter__()
+                        while True:
+                            if first_deadline is not None and content_chars == 0:
+                                deadline = first_deadline if thinking_chars == 0 else content_deadline
+                                rem = (deadline or first_deadline) - time.monotonic()
+                                if rem <= 0:
+                                    raise asyncio.TimeoutError("primary stream first-content timeout")
+                                try:
+                                    line = await asyncio.wait_for(line_iter.__anext__(), timeout=rem)
+                                except StopAsyncIteration:
+                                    break
+                            else:
+                                try:
+                                    line = await line_iter.__anext__()
+                                except StopAsyncIteration:
+                                    break
+                            if not line.startswith("data:"):
+                                continue
+                            payload = line[5:].strip()
+                            if payload == "[DONE]":
+                                break
+                            try:
+                                choice = json.loads(payload)["choices"][0]
+                                d = choice["delta"]
+                            except (json.JSONDecodeError, KeyError, IndexError, TypeError):
+                                continue
+                            if not isinstance(d, dict):
+                                continue
+                            finish = choice.get("finish_reason") or finish
+                            delta = d.get("content")
+                            if delta:
+                                content_chars += len(delta)
+                                yield delta
+                            elif with_thinking:
+                                reasoning = d.get("reasoning_content") or d.get("reasoning")
+                                if reasoning:
+                                    thinking_chars += len(reasoning)
+                                    yield Thinking(thinking_chars)
+                        if finish == "length" or not content_chars:
+                            log.warning(
+                                "[llm] stream %s finish=%s content=%d reasoning_chars=%d max_tokens=%d",
+                                m, finish, content_chars, thinking_chars, max_tokens,
+                            )
+                        if not content_chars and has_next:
+                            _breaker_record_fail(b, m)
+                            break
+                        # 最终通道（如 rescue/deepseek-flash）思考耗尽预算导致正文为空：关闭思考自动重试一次
+                        if not content_chars and not has_next and cur_think and not retried_no_think and (thinking_chars > 0 or finish == "length"):
+                            log.warning(
+                                "[llm] stream %s exhausted reasoning (%d chars), retrying once with think=False",
+                                m, thinking_chars,
+                            )
+                            cur_think = False
+                            retried_no_think = True
                             continue
-                        if not isinstance(d, dict):
-                            continue
-                        finish = choice.get("finish_reason") or finish
-                        delta = d.get("content")
-                        if delta:
-                            content_chars += len(delta)
-                            yield delta
-                        elif with_thinking:
-                            reasoning = d.get("reasoning_content") or d.get("reasoning")
-                            if reasoning:
-                                thinking_chars += len(reasoning)
-                                yield Thinking(thinking_chars)
-                    if finish == "length" or not content_chars:
-                        log.warning(
-                            "[llm] stream %s finish=%s content=%d reasoning_chars=%d max_tokens=%d",
-                            m, finish, content_chars, thinking_chars, max_tokens,
-                        )
-                    if not content_chars and has_next:
-                        _breaker_record_fail(b, m)
-                        continue
-                    attempt_ok = bool(content_chars)
-                    if attempt_ok and ch in ("main", "text", "fallback"):
-                        _breaker_record_ok(b, m)
-                    return
-                finally:
-                    await stream_cm.__aexit__(None, None, None)
+                        attempt_ok = bool(content_chars)
+                        if attempt_ok and ch in ("main", "text", "fallback"):
+                            _breaker_record_ok(b, m)
+                        return
+                    finally:
+                        await stream_cm.__aexit__(None, None, None)
+                continue
             except (httpx.HTTPError, asyncio.TimeoutError) as e:
                 if has_next:
                     _breaker_record_fail(b, m)

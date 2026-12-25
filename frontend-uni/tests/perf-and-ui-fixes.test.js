@@ -198,4 +198,17 @@ describe('Frontend 6 UX & Layout Fixes', () => {
     const headers = read('../../deploy/cf-pages/_headers');
     expect(headers).toMatch(/\/lp-assets\/\*\r?\n\s+Cache-Control:\s*public, max-age=86400/);
   });
+
+  it('H5 cold-start bundle split: home lazily loads plan-setup-sheet & export-confirm via non-easycom aliases; practice defers modal mount', () => {
+    const home = read('../src/pages/home/home.vue');
+    expect(home).toContain('<lazy-plan-setup-sheet');
+    expect(home).toContain('<lazy-export-confirm');
+    expect(home).toContain("import('../../components/plan-setup-sheet/plan-setup-sheet.vue')");
+    expect(home).toContain("import('../../components/export-confirm/export-confirm.vue')");
+    expect(home).toContain('defineAsyncComponent');
+
+    const practice = read('../src/pages/practice/practice.vue');
+    expect(practice).toContain('scratchEverOpen');
+    expect(practice).toContain('kbdEverOpen');
+  });
 });

@@ -474,13 +474,13 @@
 
     <!-- #ifdef H5 -->
     <q-scratchpad
-      v-if="session && cur"
+      v-if="session && cur && (scratchOpen || scratchEverOpen)"
       ref="scratchpad"
       v-model="scratchOpen"
       :question-key="scratchKey"
       @stroke-change="onScratchChange"
     />
-    <kg-shortcut-sheet v-model="kbdOpen" :shortcuts="shortcutMap" @change="onShortcutChange" />
+    <kg-shortcut-sheet v-if="kbdOpen || kbdEverOpen" v-model="kbdOpen" :shortcuts="shortcutMap" @change="onShortcutChange" />
     <!-- #endif -->
     <kg-undo-bar />
   </view>
@@ -610,8 +610,10 @@ export default {
       finishSheet: '',
       exclHintDone: !!uni.getStorageSync('exclHintDone'),
       scratchOpen: false,
+      scratchEverOpen: false,
       draftMap: {},
       kbdOpen: false,
+      kbdEverOpen: false,
       shortcutMap: loadShortcuts(),
     };
   },
@@ -1048,6 +1050,12 @@ export default {
     },
     resumeOpen(v) {
       if (!v && resumeDismissAction(this._resumeAct) === 'cont') this.resumePick(true);
+    },
+    scratchOpen(v) {
+      if (v) this.scratchEverOpen = true;
+    },
+    kbdOpen(v) {
+      if (v) this.kbdEverOpen = true;
     },
     cur(v) {
       if (!v) {
