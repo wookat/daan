@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
@@ -339,6 +339,36 @@ def api_health():
 def api_access_info():
     """客户端进入 AI 功能前查询是否需要访问码（不泄露访问码本身）。"""
     return {"required": bool(ACCESS_CODE)}
+
+
+def _android_release_info() -> dict:
+    return {
+        "version": os.environ.get("KG_ANDROID_VERSION", "1.1.0"),
+        "version_code": int(os.environ.get("KG_ANDROID_VERSION_CODE", "10100") or 10100),
+        "min_version_code": int(os.environ.get("KG_ANDROID_MIN_VERSION_CODE", "1") or 1),
+        "download_url": os.environ.get(
+            "KG_ANDROID_DOWNLOAD_URL",
+            "https://daan-dl.zalize.com/daan-android-v1.1.0.apk",
+        ),
+        "fallback_url": "https://github.com/wookat/daan/releases/latest",
+        "notes": os.environ.get(
+            "KG_ANDROID_RELEASE_NOTES",
+            "包含透明草稿本、每日/每周排行榜、左右滑翻题、自定义快捷键、多选题标签与最新全站题库修复。",
+        ),
+    }
+
+
+@app.get("/api/app/version")
+def api_app_version():
+    """Android App 版本元数据（供原生壳检查更新与官网下载入口读取）。"""
+    return {"android": _android_release_info()}
+
+
+@app.get("/download/android")
+def download_android_apk():
+    """永久下载短链，302 跳转至当前最新签名 Android APK（R2 边缘直出）。"""
+    url = _android_release_info()["download_url"]
+    return RedirectResponse(url=url, status_code=302, headers={"Cache-Control": "no-cache"})
 
 
 db.init_db()

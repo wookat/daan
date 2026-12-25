@@ -71,14 +71,15 @@
           {{ mode === 'login' ? '登录' : '注册并合并本机记录' }}
         </kg-button>
         <!-- #ifdef H5 -->
-        <kg-button variant="secondary" size="lg" block :disabled="busy" class="sso" @click="ssoLogin(false)">统一账号一键登录</kg-button>
-        <text class="note">已在 account.zalize.com 注册？请直接点「统一账号一键登录」，本机记录自动合并</text>
+        <kg-button v-if="!isNative" variant="secondary" size="lg" block :disabled="busy" class="sso" @click="ssoLogin(false)">统一账号一键登录</kg-button>
+        <text v-if="!isNative" class="note">已在 account.zalize.com 注册？请直接点「统一账号一键登录」，本机记录自动合并</text>
+        <text v-else class="note">已在 account.zalize.com 注册？直接输入相同邮箱和密码登录，即可云端同步全端记录</text>
         <!-- #endif -->
         <view v-if="err" :key="errKey" class="errbox kg-nudge-box">
           <text class="err" role="alert">{{ err }}</text>
           <kg-button v-if="errSwitchLogin" variant="text" size="sm" @click="switchToLogin">直接用此邮箱登录 ›</kg-button>
           <!-- #ifdef H5 -->
-          <kg-button v-if="errSwitchSso" variant="text" size="sm" @click="ssoLogin(false)">立即使用统一账号一键登录 ›</kg-button>
+          <kg-button v-if="errSwitchSso && !isNative" variant="text" size="sm" @click="ssoLogin(false)">立即使用统一账号一键登录 ›</kg-button>
           <!-- #endif -->
         </view>
       </kg-card>
@@ -91,6 +92,7 @@ import { authLogin, authRegister, authSso, getToken, mergeAnon, setAuth, trackEv
 // #ifdef H5
 import { fetchCentralSsoToken, fetchCentralSsoTokenDetailed } from '../../api/client.js';
 // #endif
+import { isNativeApp } from '../../services/native.js';
 import { segResizeMixin } from '../../utils/seg-resize.js';
 import { toastOk, humanErrorText } from '../../utils/toast.js';
 const MERGE_FAIL_TIP = '已登录，但本机记录合并失败；退出后重新登录会再次合并';
@@ -118,6 +120,9 @@ export default {
     };
   },
   computed: {
+    isNative() {
+      return isNativeApp();
+    },
     modeOpts() {
       return MODE_OPTS.map((o) => o.label);
     },

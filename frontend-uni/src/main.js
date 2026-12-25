@@ -12,6 +12,7 @@ import { initRoutePrecache } from "./services/precache.js";
 import { applyTheme } from "./services/theme.js";
 import { createErrorReporter, describeRejection, installVueErrorHandler, isMaskedCrossOriginError } from "./services/monitor-client.js";
 import { BASE_URL } from "./api/client.js";
+import { checkNativeAppUpdate } from "./services/app-update.js";
 initKeyboardFocus(); // 必须先于 app 挂载：拦截 Vue runtime 的 click addEventListener
 initA11yLive();
 initRoutePrecache();
@@ -144,8 +145,9 @@ if (typeof window !== 'undefined') {
 			}, 5000);
 		} catch (e) { /* 取证失败不影响主流程 */ }
 		// 陈旧壳自愈：SW 导航兜底（8s 超时回退缓存壳）会让慢链路用户持续跑旧 bundle；
-		// 拉一次最新 HTML 比对主 chunk hash，不一致则 reload 一次（会话内防重入）
+		// 拉一次最新 HTML 比对主 chunk hash，不一致则 reload 一次（会话内防重入）；原生壳内改为检查新版 APK
 		const staleShellHeal = () => {
+			if (isNativeCap) return;
 			try {
 				if (document.visibilityState !== 'visible') return;
 				if (sessionStorage.getItem('kg_sh_reload')) return;
@@ -165,6 +167,7 @@ if (typeof window !== 'undefined') {
 			} catch (e) { /* 自愈失败保持原状 */ }
 		};
 		setTimeout(staleShellHeal, 15000);
+		if (isNativeCap) setTimeout(() => { checkNativeAppUpdate(); }, 4500);
 		// 前台复现补检：长挂旧标签页此前没有任何自愈触发点（定时器只在 load 后跑一次、
 		// kg-sw-updated 只在 sw.js 换版时到）；回前台时 60s 节流补一次 hash 比对
 		let healLast = 0;
