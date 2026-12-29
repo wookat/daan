@@ -130,6 +130,9 @@ import {
   renderStroke,
   renderAllStrokes,
   pressureWidth,
+  loadPersistedScratch,
+  savePersistedScratch,
+  clearPersistedScratch,
 } from '../../utils/scratchpad.js';
 
 const COLOR_OPTS = [
@@ -143,6 +146,7 @@ export default {
   props: {
     modelValue: { type: Boolean, default: false },
     questionKey: { type: [String, Number], default: 'default' },
+    storageKey: { type: String, default: 'kgScratchpad' },
   },
   emits: ['update:modelValue', 'stroke-change'],
   data() {
@@ -158,6 +162,9 @@ export default {
   },
   created() {
     this._store = createScratchStore(80, 80);
+    const saved = loadPersistedScratch(this.storageKey);
+    if (saved) this._store.importStrokes(saved);
+    this._persistTimer = null;
     this._drawing = false;
     this._activePointerId = null;
     this._curStroke = null;
@@ -212,6 +219,7 @@ export default {
   beforeUnmount() {
     // #ifdef H5
     this.finishPointer();
+    this.flushPersist();
     this.unmountCanvas();
     this.unbindWindowEvents();
     // #endif
@@ -390,11 +398,25 @@ export default {
       this._activePointerId = null;
       if (this._curStroke && this._curStroke.points.length) {
         this._store.pushStroke(this.questionKey, this._curStroke);
+        this.schedulePersist();
       }
       this._curStroke = null;
       this.redraw();
     },
     // #endif
+    schedulePersist() {
+      if (this._persistTimer) clearTimeout(this._persistTimer);
+      this._persistTimer = setTimeout(() => {
+        this._persistTimer = null;
+        savePersistedScratch(this.storageKey, this._store.exportStrokes(20));
+      }, 400);
+    },
+    flushPersist() {
+      if (!this._persistTimer) return;
+      clearTimeout(this._persistTimer);
+      this._persistTimer = null;
+      savePersistedScratch(this.storageKey, this._store.exportStrokes(20));
+    },
     syncStats() {
       const strokes = this._store.getStrokes(this.questionKey);
       this.strokeCount = strokes.length;
@@ -429,6 +451,7 @@ export default {
     undo() {
       if (!this.canUndoNow) return;
       this._store.undo(this.questionKey);
+      this.schedulePersist();
       // #ifdef H5
       this.redraw();
       // #endif
@@ -436,6 +459,7 @@ export default {
     clear() {
       if (this.strokeCount === 0) return;
       this._store.clear(this.questionKey);
+      this.schedulePersist();
       // #ifdef H5
       this.redraw();
       // #endif
@@ -447,7 +471,12 @@ export default {
       return this._store.hasStrokes(key);
     },
     resetAll() {
+      if (this._persistTimer) {
+        clearTimeout(this._persistTimer);
+        this._persistTimer = null;
+      }
       this._store.resetAll();
+      clearPersistedScratch(this.storageKey);
       // #ifdef H5
       this.redraw();
       // #endif

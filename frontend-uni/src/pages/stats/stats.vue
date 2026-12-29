@@ -342,8 +342,24 @@
             <text class="sl-lab">次 AI 批改</text>
             <text v-if="slStats.last_at" class="sl-last">最近 {{ slLast }}</text>
           </view>
+          <view v-if="slStats.avg_pct != null || slStats.rewrite_gain != null" class="sl-kpis">
+            <view v-if="slStats.avg_pct != null" class="sl-kpi">
+              <text class="sl-kpi-k">平均得分率</text>
+              <text class="sl-kpi-v num">{{ slStats.avg_pct }}%</text>
+            </view>
+            <view v-if="slStats.rewrite_gain != null" class="sl-kpi">
+              <text class="sl-kpi-k">二改平均涨分</text>
+              <text class="sl-kpi-v num" :class="slStats.rewrite_gain > 0 ? 'is-gain' : 'is-flat'">{{ slStats.rewrite_gain > 0 ? '+' + slStats.rewrite_gain : slStats.rewrite_gain }} 分</text>
+            </view>
+          </view>
           <view class="sl-types">
-            <kg-tag v-for="t in slStats.by_type" :key="t.qtype" tone="brand">{{ t.qtype }} ×{{ t.n }}</kg-tag>
+            <kg-tag v-for="t in slStats.by_type" :key="t.qtype" tone="brand">
+              {{ t.qtype }} ×{{ t.n }}<template v-if="t.avg_score != null"> · 均分 {{ t.avg_score }}</template><template v-if="t.avg_pct != null"> · {{ t.avg_pct }}%</template>
+            </kg-tag>
+          </view>
+          <view v-if="slStats.trend && slStats.trend.length >= 2" class="sl-trend">
+            <text class="sl-trend-t">近 {{ Math.min(slStats.trend.length, 12) }} 次申论得分率趋势</text>
+            <kg-echart :option="slTrendOption" :height="170" />
           </view>
           <template v-if="slStats.issues && slStats.issues.length">
             <view class="sl-ih" role="button" @click="slIssuesOpen = !slIssuesOpen">
@@ -373,6 +389,7 @@ import { setBookBadge } from '../../utils/tabbar-badge.js';
 import { visColors } from '../../utils/vis-colors.js';
 import { motionDuration } from '../../a11y/a11y-motion.js';
 import { formatStudyDuration, leaderboardPreviewSummary } from '../../stats/leaderboard.js';
+import { loadUidPStats } from '../../services/offline.js';
 
 // 统一柱状图底座：带坐标虚线、悬停提示与数值标签
 function barOption(c, data, { yMax = 100, labels = null, markY = null, markLabel = '', unit = '', showLabel = false } = {}) {
@@ -459,7 +476,7 @@ export default {
   },
   computed: {
     hasData() {
-      return this.totalDone >= UNLOCK_N || this.hmTotal >= UNLOCK_N;
+      return this.totalDone >= UNLOCK_N || this.hmTotal >= UNLOCK_N || !!(this.slStats && this.slStats.total > 0);
     },
     unlockLeft() {
       return Math.max(UNLOCK_N - this.totalDone, 1);
@@ -502,6 +519,57 @@ export default {
       const d = new Date(this.slStats.last_at * 1000);
       const p = (n) => (n < 10 ? '0' + n : n);
       return p(d.getMonth() + 1) + '-' + p(d.getDate());
+    },
+    slTrendOption() {
+      void this.themeTick;
+      const list = (this.slStats && Array.isArray(this.slStats.trend) ? this.slStats.trend : []).slice(-12);
+      if (list.length < 2) return {};
+      const c = visColors();
+      return {
+        animationDuration: motionDuration(360),
+        tooltip: {
+          trigger: 'axis',
+          confine: true,
+          backgroundColor: c.card,
+          borderColor: c.line,
+          borderWidth: 1,
+          textStyle: { color: c.ink, fontSize: 12 },
+          formatter: (params) => {
+            const p = Array.isArray(params) ? params[0] : params;
+            const it = list[p && p.dataIndex];
+            if (!it) return '';
+            const sc = it.score != null && it.max_score ? ` ${it.score}/${it.max_score}分` : '';
+            return `${it.qtype || '申论'}${sc}（${it.pct}%）`;
+          },
+        },
+        grid: { left: 32, right: 12, top: 20, bottom: 22 },
+        xAxis: {
+          type: 'category',
+          data: list.map((_, i) => `第${i + 1}次`),
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { color: c.ink3, fontSize: 11 },
+        },
+        yAxis: {
+          type: 'value',
+          min: 0,
+          max: 100,
+          splitNumber: 2,
+          axisLabel: { color: c.ink3, fontSize: 11, formatter: '{value}%' },
+          axisLine: { show: false },
+          axisTick: { show: false },
+          splitLine: { show: true, lineStyle: { color: c.line, type: 'dashed' } },
+        },
+        series: [{
+          type: 'line',
+          smooth: true,
+          symbolSize: 6,
+          data: list.map((t) => Number(t.pct) || 0),
+          lineStyle: { color: c.brand, width: 2 },
+          itemStyle: { color: c.brand },
+          areaStyle: { color: c.brand, opacity: 0.14 },
+        }],
+      };
     },
     examTrendD() {
       return examTrend(this.examAttempts, this.examTarget);
@@ -834,7 +902,7 @@ export default {
     refreshAccountData() {
       this.beginSnapshotRound();
       this.authUser = getAuthUser();
-      this.pstats = uni.getStorageSync('pstats') || { byModule: {}, days: {} };
+      this.pstats = loadUidPStats(anonUid());
       this.history = this.loadHist();
       this.loadLeaderboardPreview();
       this.loadBundle().then((ok) => {
@@ -1278,7 +1346,15 @@ export default {
 .sl-num { font-size: var(--fs-h1); font-weight: 600; color: var(--brand-text); }
 .sl-lab { font-size: var(--fs-sub); color: var(--ink-3); }
 .sl-last { font-size: var(--fs-caption); color: var(--ink-3); margin-left: auto; }
+.sl-kpis { display: flex; gap: var(--sp-12); margin-bottom: var(--sp-12); }
+.sl-kpi { flex: 1; background: var(--fill); border-radius: var(--r-sm); padding: var(--sp-8) var(--sp-12); }
+.sl-kpi-k { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
+.sl-kpi-v { display: block; font-size: var(--fs-h3); font-weight: 600; color: var(--ink); margin-top: 2px; }
+.sl-kpi-v.is-gain { color: var(--ok-strong); }
+.sl-kpi-v.is-flat { color: var(--ink-3); }
 .sl-types { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.sl-trend { margin-top: var(--sp-12); padding-top: var(--sp-8); border-top: 1px solid var(--line); }
+.sl-trend-t { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-bottom: var(--sp-4); }
 .sl-ih { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-sub); color: var(--ink-2); margin-top: var(--sp-8); min-height: var(--hit-min); }
 .chev { transition: transform var(--dur-instant) var(--ease-standard); }
 .chev.is-open { transform: rotate(180deg); }

@@ -100,13 +100,48 @@ def api_taxonomy():
     return tree
 
 @router.get("/api/shizheng/daily")
-def api_shizheng_daily(date: str | None = None, limit: int = 10):
-    """按日期取当日一组时政题（同一天所有人相同，用日期作随机种子从底池抽）。"""
+def api_shizheng_daily(date: str | None = None, limit: int = 10, month: str | None = None):
+    """按日期取当日一组时政题（未来日期钳制为今日，支持 month=YYYY-MM 筛选，确定性哈希+同专题去重）。"""
+    today = db.cn_day()
     day = (date or "").strip()
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or ""):
-        day = db.cn_day()
-    items = db.shizheng_daily(day, min(max(limit, 1), 20))
-    return {"date": day, "items": items, "total": db.shizheng_count()}
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or "") or day > today:
+        day = today
+    m = (month or "").strip()
+    if m and not re.fullmatch(r"\d{4}-\d{2}", m):
+        raise HTTPException(400, "month 参数格式应为 YYYY-MM")
+    items = db.shizheng_daily(day, min(max(limit, 1), 20), month=m or None)
+    return {"date": day, "month": m or None, "items": items, "total": db.shizheng_count(month=m or None)}
+
+
+@router.post("/api/shizheng/submit")
+def api_shizheng_submit(body: dict):
+    uid = str(body.get("uid") or "").strip()[:64]
+    if not uid:
+        raise HTTPException(400, "缺少 uid")
+    today = db.cn_day()
+    day = str(body.get("date") or body.get("day") or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or day > today:
+        day = today
+    try:
+        right = max(0, min(int(body.get("right") or 0), 50))
+        total = max(0, min(int(body.get("total") or 0), 50))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "参数不合法") from None
+    return db.shizheng_daily_submit(
+        uid, day, right, total, picks=body.get("picks"), secs=body.get("secs")
+    )
+
+
+@router.get("/api/shizheng/status")
+def api_shizheng_status(uid: str = "", date: str | None = None):
+    u = (uid or "").strip()[:64]
+    if not u:
+        raise HTTPException(400, "缺少 uid")
+    today = db.cn_day()
+    day = (date or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or day > today:
+        day = today
+    return db.shizheng_daily_status(u, day)
 
 
 @router.get("/api/daily_set")
@@ -237,6 +272,13 @@ def api_questions(
         )
         items = interleave_due(items, due, n)
     return {"items": items, "counts": db.question_counts()}
+
+@router.get("/api/questions/{qid}/variants")
+def api_question_variants(qid: int, limit: int = 5, uid: str = ""):
+    """获取同模板变式题（举一反三），优先从 variant 池返回同 variant_group_id 题目；传 uid 排除已答对与已排除题。"""
+    u = (uid or "").strip()[:64] or None
+    return {"qid": qid, "items": db.variant_questions(qid, clamp_limit(limit, 20), uid=u)}
+
 
 @router.get("/api/submodule_progress")
 def api_submodule_progress(uid: str, module: str | None = None):

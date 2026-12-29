@@ -23,6 +23,14 @@
         <text class="kg-q__mat-b q-text">{{ q.material }}</text>
       </kg-collapse>
     </view>
+    <kg-banner
+      v-if="isDeprecatedLaw"
+      class="kg-q__law"
+      tone="warn"
+      icon="triangle-alert"
+      text="提示：本题涉及《民法典》施行前旧法条文，现行口径请以《民法典》为准，仅供历年真题对照"
+      :closable="false"
+    />
     <view class="kg-q__stem q-text" :style="{ fontSize: stemSize }">
       <text v-if="total" class="kg-q__idx num">{{ index + 1 }}.</text>
       <slot name="stem"><text>{{ displayStem }}</text></slot>
@@ -50,10 +58,15 @@ export default {
     total: { type: Number, default: 0 },
     fontLevel: { type: Number, default: 1 },
     showMeta: { type: Boolean, default: true },
+    lawStatus: { type: String, default: '' },
   },
   emits: ['tag'],
   data() { return { matOpen: true }; },
   computed: {
+    isDeprecatedLaw() {
+      const s = this.lawStatus || (this.q && (this.q.lawStatus || this.q.law_status)) || '';
+      return s === 'deprecated';
+    },
     modLabel() { return moduleLabel(this.q.module); },
     stars() {
       const d = this.q.difficulty;
@@ -112,6 +125,7 @@ export default {
 }
 /* #endif */
 .kg-q__mat-b { display: block; margin-top: var(--sp-8); font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-question); }
+.kg-q__law { margin-bottom: var(--sp-12); }
 .kg-q__stem { color: var(--ink); line-height: var(--lh-question); }
 .kg-q__idx { color: var(--ink-3); margin-right: var(--sp-4); }
 .kg-q__imgs { margin-top: var(--sp-12); display: flex; flex-direction: column; gap: var(--sp-8); }

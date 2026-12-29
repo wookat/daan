@@ -17,12 +17,41 @@ export default {
     const h = window.location.hash || ''
     const m = h.match(/^#\/pages\/(exam|shenlun|user)\//)
     if (m) window.location.replace(window.location.pathname + h.replace('#/pages/', '#/pkgA/'))
+    const router = this.$router
+    const redirectUnknownHash = () => {
+      try {
+        const rawHash = window.location.hash || ''
+        if (!rawHash || rawHash === '#' || rawHash === '#/') return
+        const path = rawHash.replace(/^#/, '').split('?')[0]
+        if (!path || path === '/') return
+        const routeSet = new Set()
+        if (router && typeof router.getRoutes === 'function') {
+          for (const r of router.getRoutes()) {
+            if (r && r.path) routeSet.add(r.path)
+            if (r && r.alias) {
+              if (Array.isArray(r.alias)) r.alias.forEach((a) => routeSet.add(a))
+              else routeSet.add(r.alias)
+            }
+          }
+        }
+        if (Array.isArray(window.__uniRoutes)) {
+          for (const r of window.__uniRoutes) {
+            if (r && r.path) routeSet.add(r.path)
+            if (r && r.alias) routeSet.add(r.alias)
+          }
+        }
+        if (routeSet.size && !routeSet.has(path)) {
+          uni.switchTab({ url: '/pages/home/home', fail: () => uni.reLaunch({ url: '/pages/home/home' }) })
+        }
+      } catch (e) { /* 兜底失败保持原状 */ }
+    }
+    setTimeout(redirectUnknownHash, 0)
+    window.addEventListener('hashchange', redirectUnknownHash)
     initReminderLoop()
     installSheetHistory(this.$router)
     // 统一账号自动衔接：已在 account.zalize.com 登录时进入答岸直接同步登录态，不阻断首屏渲染
     trySilentCentralSso()
     const TAB_ORDER = ['/pages/home/home', '/pages/book/book', '/pages/ask/ask', '/pages/stats/stats', '/pages/profile/profile']
-    const router = this.$router
     const syncDesktopRail = (bar, rawPath) => {
       if (!bar) return
       if (!bar.querySelector('.kg-rail-brand')) {
@@ -173,6 +202,9 @@ export default {
     flushOfflineQueue()
   },
   onHide: function () {},
+  onPageNotFound: function () {
+    uni.switchTab({ url: '/pages/home/home', fail: () => uni.reLaunch({ url: '/pages/home/home' }) })
+  },
 }
 </script>
 

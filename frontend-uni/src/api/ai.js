@@ -6,7 +6,7 @@ import { netFailMessage, classifyHttpError } from './api-policy';
 // #ifdef H5
 // H5 流式讲解：onMeta(meta) 一次，onDelta(fullText) 增量；返回完整讲解文本。
 // files: File[] 多图（同名 image 字段重复上传）；file: File 旧签名兼容。
-export async function streamExplain({ file, files, text, userAnswer, questionId, onMeta, onDelta, onThinking }) {
+export async function streamExplain({ file, files, text, userAnswer, questionId, onMeta, onDelta, onThinking, signal }) {
   const imgs = (files && files.length ? files : file ? [file] : []).slice(0, 4);
   const doIt = async () => {
     const fd = new FormData();
@@ -18,6 +18,7 @@ export async function streamExplain({ file, files, text, userAnswer, questionId,
       method: 'POST',
       headers: { 'X-Access-Code': getAccessCode(), ...authHeader() },
       body: fd,
+      signal,
     });
     if (!resp.ok) {
       let detail = `HTTP ${resp.status}`;
@@ -29,17 +30,19 @@ export async function streamExplain({ file, files, text, userAnswer, questionId,
     const state = { buf: '', full: '', meta: null };
     for (;;) {
       const { done, value } = await readNet(reader);
+      const chunk = done ? dec.decode() : dec.decode(value, { stream: true });
+      if (chunk) feedSse(chunk, state, onMeta, onDelta, onThinking);
       if (done) break;
-      feedSse(dec.decode(value, { stream: true }), state, onMeta, onDelta, onThinking);
     }
     if (!state.meta) throw new Error('生成失败：无响应');
+    if (!state.full.trim()) throw new Error('生成失败：无响应');
     return { ...state.meta, explanation: state.full };
   };
   return withAuthRetry(doIt);
 }
 
 // H5 流式追问：首字即时上屏，避免 30-45s 干等「思考中…」
-export async function streamFollowup({ questionText, explanation, history, query, onDelta, onThinking }) {
+export async function streamFollowup({ questionText, explanation, history, query, onDelta, onThinking, signal }) {
   const doIt = async () => {
     const resp = await fetchNet(BASE_URL + '/api/followup/stream', {
       method: 'POST',
@@ -51,6 +54,7 @@ export async function streamFollowup({ questionText, explanation, history, query
         history: history || [],
         query,
       }),
+      signal,
     });
     if (!resp.ok) {
       let detail = `HTTP ${resp.status}`;
@@ -80,7 +84,7 @@ export async function streamFollowup({ questionText, explanation, history, query
 export function streamExplain({ filePath, filePaths, text, userAnswer, questionId, onMeta, onDelta, onThinking }) {
   const paths = (filePaths && filePaths.length ? filePaths : filePath ? [filePath] : []);
   if (paths.length || !text) {
-    return uploadExplain({ filePaths: paths, text: text || null, userAnswer }).then((d) => {
+    return uploadExplain({ filePaths: paths, text: text || null, userAnswer, questionId }).then((d) => {
       onMeta && onMeta(d);
       onDelta && onDelta(d.explanation || '');
       return d;
@@ -96,7 +100,7 @@ export function streamExplain({ filePath, filePaths, text, userAnswer, questionI
     new Promise((resolve, reject) => {
       const state = { buf: '', full: '', meta: null };
       const finish = () => {
-        if (!state.meta) reject(new Error('生成失败：无响应'));
+        if (!state.meta || !state.full.trim()) reject(new Error('生成失败：无响应'));
         else resolve({ ...state.meta, explanation: state.full });
       };
       // #ifdef MP
@@ -236,14 +240,16 @@ export function filePathToB64(filePath) {
   });
 }
 
-export function uploadExplain({ filePath, filePaths, imagesB64, text, userAnswer }) {
+export function uploadExplain({ filePath, filePaths, imagesB64, text, userAnswer, questionId, question_id }) {
   const paths = (filePaths && filePaths.length ? filePaths : filePath ? [filePath] : []).slice(0, 4);
+  const qid = Number(questionId || question_id) || 0;
   const doIt = () =>
     new Promise((resolve, reject) => {
       (async () => {
         const formData = {};
         if (text) formData.text = text;
         if (userAnswer) formData.user_answer = userAnswer;
+        if (qid > 0) formData.question_id = String(qid);
         if (paths.length) {
           // 多图：首图走文件字段（uni.uploadFile 单文件），其余转 base64 进 images_b64
           const extras = [];

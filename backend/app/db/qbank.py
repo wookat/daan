@@ -7,7 +7,70 @@ import time
 import app.db as db
 from app.services import difficulty
 
-__all__ = ["_draw", "_ensure_excluded_questions", "_pick_invalidate", "_pick_pools", "_pick_rebuild", "_pick_scan", "clear_excluded_questions", "exclude_question", "excluded_question_count", "excluded_question_ids", "export_questions", "get_explain_cache", "grouped_ziliao_questions", "list_excluded_questions", "question_counts", "questions_by_ids", "random_questions", "rate_explain", "rate_question_hs", "real_filters", "save_explain_cache", "set_question_hs_explanation", "submodule_counts", "unexclude_question"]
+__all__ = ["_draw", "_ensure_excluded_questions", "_non_main_tier_qids", "_pick_invalidate", "_pick_pools", "_pick_rebuild", "_pick_scan", "clear_excluded_questions", "exclude_question", "excluded_question_count", "excluded_question_ids", "export_questions", "get_explain_cache", "grouped_ziliao_questions", "list_excluded_questions", "question_counts", "questions_by_ids", "random_questions", "rate_explain", "rate_question_hs", "real_filters", "resolve_canonical_qid", "resolve_canonical_qids", "save_explain_cache", "set_question_hs_explanation", "submodule_counts", "unexclude_question", "variant_questions"]
+
+
+def resolve_canonical_qid(conn, qid: int | None) -> int | None:
+    """若 qid 指向 disabled=1 且存在活跃 canonical_id 的软折叠题，返回规范 canonical_id（防环最多 5 跳）；否则原样返回。"""
+    if not qid or isinstance(qid, bool) or not isinstance(qid, int) or qid <= 0:
+        return qid
+    if "canonical_id" not in db.table_cols(conn, "questions"):
+        return qid
+    cur = qid
+    seen: set[int] = set()
+    for _ in range(5):
+        if cur in seen:
+            break
+        seen.add(cur)
+        row = conn.execute(
+            "SELECT disabled, canonical_id FROM questions WHERE id=?", (cur,)
+        ).fetchone()
+        if not row:
+            break
+        if row["disabled"] == 1 and row["canonical_id"] and int(row["canonical_id"]) != cur:
+            nxt = int(row["canonical_id"])
+            trow = conn.execute("SELECT disabled FROM questions WHERE id=?", (nxt,)).fetchone()
+            if trow and trow["disabled"] in (None, 0):
+                return nxt
+            cur = nxt
+            continue
+        break
+    return qid
+
+
+def resolve_canonical_qids(conn, qids: list[int]) -> dict[int, int]:
+    """批量将软折叠题（disabled=1 且 canonical_id 有效且活跃）映射至规范 canonical_id；其余映射为自身。"""
+    uniq = [int(i) for i in dict.fromkeys(qids) if not isinstance(i, bool) and isinstance(i, int) and i > 0]
+    if not uniq:
+        return {}
+    out = {i: i for i in uniq}
+    if "canonical_id" not in db.table_cols(conn, "questions"):
+        return out
+    cand: dict[int, int] = {}
+    for start in range(0, len(uniq), 900):
+        chunk = uniq[start:start + 900]
+        for r in conn.execute(
+            f"SELECT id, disabled, canonical_id FROM questions WHERE id IN ({','.join('?' * len(chunk))})",
+            chunk,
+        ):
+            if r["disabled"] == 1 and r["canonical_id"] and int(r["canonical_id"]) != r["id"]:
+                cand[r["id"]] = int(r["canonical_id"])
+    if cand:
+        cids = list(set(cand.values()))
+        active_cids: set[int] = set()
+        for start in range(0, len(cids), 900):
+            chunk = cids[start:start + 900]
+            active_cids.update(
+                r["id"]
+                for r in conn.execute(
+                    f"SELECT id FROM questions WHERE id IN ({','.join('?' * len(chunk))}) AND (disabled IS NULL OR disabled=0)",
+                    chunk,
+                )
+            )
+        for orig, cid in cand.items():
+            if cid in active_cids:
+                out[orig] = cid
+    return out
 
 
 def _ensure_excluded_questions(conn) -> None:
@@ -152,6 +215,19 @@ def _tu_only_qids(conn) -> frozenset[int]:
     )
 
 
+def _non_main_tier_qids(conn) -> dict[int, str]:
+    """返回非主池活跃题的 pool_tier 映射（variant / warm_up，命中部分索引 idx_q_pool_tier，毫秒级，免回宽行表）。"""
+    if "pool_tier" not in db.table_cols(conn, "questions"):
+        return {}
+    return {
+        r["id"]: r["pool_tier"]
+        for r in conn.execute(
+            "SELECT id, pool_tier FROM questions "
+            "WHERE disabled=0 AND pool_tier IS NOT NULL AND pool_tier!='main'"
+        )
+    }
+
+
 def _pick_scan(conn, module, submodule, tag3, year, region, exclude_subs: tuple[str, ...] = ()) -> dict:
     where = ["disabled=0"]
     args: list = []
@@ -170,8 +246,10 @@ def _pick_scan(conn, module, submodule, tag3, year, region, exclude_subs: tuple[
         where.append(f"(submodule IS NULL OR submodule NOT IN ({ph}))")
         args.extend(exclude_subs)
     tu_ids = _tu_only_qids(conn)
+    non_main = _non_main_tier_qids(conn)
     src = "questions INDEXED BY idx_q_tag3_pick" if tag3 else "questions INDEXED BY idx_q_pick"
-    # tier 2 = 有花生十三干净解析；tier 1 = 干净原解析；tier 0 = 原解析含 [图] 占位符（降权兜底）
+    # tier 2 = 有花生十三干净解析；tier 1 = 干净原解析；tier 0 = 原解析含 [图] 占位符或 warm_up 降权兜底；
+    # variant 池专供「举一反三」，不进默认主刷题流
     pools: dict = {
         (1, 2): [], (1, 1): [], (1, 0): [],
         (0, 2): [], (0, 1): [], (0, 0): [],
@@ -180,6 +258,12 @@ def _pick_scan(conn, module, submodule, tag3, year, region, exclude_subs: tuple[
         f"SELECT id, is_real, COALESCE(has_hs,0) hs FROM {src} WHERE {' AND '.join(where)}", args
     ):
         qid = r["id"]
+        pt = non_main.get(qid)
+        if pt == "variant":
+            continue
+        if pt == "warm_up":
+            pools[(0, 0)].append(qid)
+            continue
         tier = 2 if r["hs"] else (0 if qid in tu_ids else 1)
         pools[(1 if r["is_real"] else 0, tier)].append(qid)
     return pools
@@ -292,6 +376,8 @@ def random_questions(
         where.append("exam_region=?")
         args.append(region)
     where.append("disabled=0")
+    if adaptive and "pool_tier" in db.table_cols(conn, "questions"):
+        where.append("COALESCE(pool_tier,'main')!='variant'")
     clause = ("WHERE " + " AND ".join(where)) if where else ""
     # 默认随机抽题只取 id，强制走 covering 索引避免回表读大行（冷启动 10s+ → 亚秒）；
     # tag3 筛选时 idx_q_pick 不含 tag3，走 tag3 covering 索引避免回表读大行；
@@ -387,6 +473,59 @@ def random_questions(
     return [by_id[i] for i in ids if i in by_id]
 
 
+def variant_questions(qid: int, limit: int = 5, uid: str | None = None) -> list[dict]:
+    """按 variant_group_id 检索同模板「举一反三」变式题（支持软折叠题自动跳转 canonical_id）；
+    传 uid 时排除本人已答对或已手动排除的题，并补齐难度分档。"""
+    conn = db.get_conn()
+    cols = db.table_cols(conn, "questions")
+    if "variant_group_id" not in cols:
+        conn.close()
+        return []
+    row = conn.execute(
+        "SELECT id, canonical_id, variant_group_id FROM questions WHERE id=?", (qid,)
+    ).fetchone()
+    if not row:
+        conn.close()
+        return []
+    target_id = row["canonical_id"] if ("canonical_id" in cols and row["canonical_id"]) else row["id"]
+    vgid = row["variant_group_id"]
+    if not vgid and target_id != row["id"]:
+        trow = conn.execute("SELECT variant_group_id FROM questions WHERE id=?", (target_id,)).fetchone()
+        vgid = trow["variant_group_id"] if trow else None
+    if not vgid:
+        conn.close()
+        return []
+    skip_ids: set[int] = {int(target_id), int(qid)}
+    if uid:
+        db._ensure_answer_log(conn)
+        skip_ids.update(excluded_question_ids(conn, uid))
+        skip_ids.update(
+            r["question_id"]
+            for r in conn.execute(
+                "SELECT DISTINCT question_id FROM answer_log WHERE uid=? AND correct=1 AND question_id IS NOT NULL",
+                (uid,),
+            )
+        )
+    skip_list = sorted(skip_ids)
+    ph = ",".join("?" * len(skip_list))
+    rows = conn.execute(
+        f"SELECT * FROM questions WHERE variant_group_id=? AND id NOT IN ({ph}) AND disabled=0 "
+        "ORDER BY has_hs DESC, quality_score DESC, id LIMIT ?",
+        (vgid, *skip_list, max(1, min(int(limit), 20))),
+    ).fetchall()
+    conn.close()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["options"] = json.loads(d.get("options") or "{}")
+        d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
+        db.attach_question_images(d)
+        d["difficulty"] = difficulty.band(d.get("correct_ratio"), d.get("attempt_count"))
+        d["difficulty_label"] = difficulty.label(d["difficulty"])
+        out.append(d)
+    return out
+
+
 def questions_by_ids(ids: list[int]) -> list[dict]:
     if not ids:
         return []
@@ -429,13 +568,14 @@ def grouped_ziliao_questions(limit: int = 10, uid: str | None = None) -> list[di
             )
         }
     tu_ids = _tu_only_qids(conn)
+    pt_cond = " AND COALESCE(pool_tier,'main')!='variant'" if "pool_tier" in db.table_cols(conn, "questions") else ""
     hashes = [r["material_hash"] for r in db._ziliao_material_hashes(conn, 32)]
     clean_groups: list[list] = []
     fallback_groups: list[list] = []
     for h in hashes:
         rows = conn.execute(
-            "SELECT * FROM questions WHERE module='ziliao' AND material_hash=? "
-            "AND disabled=0 ORDER BY id LIMIT 5",
+            f"SELECT * FROM questions WHERE module='ziliao' AND material_hash=? "
+            f"AND disabled=0{pt_cond} ORDER BY id LIMIT 5",
             (h,),
         ).fetchall()
         if excl_qids:
@@ -532,6 +672,11 @@ def get_explain_cache(key: str) -> dict | None:
     conn = db.get_conn()
     row = conn.execute("SELECT * FROM explain_cache WHERE key=?", (key,)).fetchone()
     if row:
+        down = row["down"] or 0
+        up = row["up"] or 0
+        if down >= 3 and down > up:
+            conn.close()
+            return None
         conn.execute("UPDATE explain_cache SET hits=hits+1 WHERE key=?", (key,))
         conn.commit()
     conn.close()
@@ -540,10 +685,18 @@ def get_explain_cache(key: str) -> dict | None:
 
 def save_explain_cache(key: str, meta: dict, explanation: str):
     conn = db.get_conn()
+    prev = conn.execute("SELECT hits, up, down FROM explain_cache WHERE key=?", (key,)).fetchone()
+    if prev:
+        p_up, p_down = prev["up"] or 0, prev["down"] or 0
+        if p_down >= 3 and p_down > p_up:
+            hits, up, down = 0, 0, 0
+        else:
+            hits, up, down = prev["hits"] or 0, p_up, p_down
+    else:
+        hits, up, down = 0, 0, 0
     conn.execute(
         "INSERT OR REPLACE INTO explain_cache (key, created_at, module, question_type, question_text, user_answer, explanation, qid, hits, up, down) "
-        "VALUES (?,?,?,?,?,?,?,?, COALESCE((SELECT hits FROM explain_cache WHERE key=?),0), "
-        "COALESCE((SELECT up FROM explain_cache WHERE key=?),0), COALESCE((SELECT down FROM explain_cache WHERE key=?),0))",
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (
             key,
             time.time(),
@@ -553,9 +706,9 @@ def save_explain_cache(key: str, meta: dict, explanation: str):
             meta.get("user_answer"),
             explanation,
             meta.get("qid") if isinstance(meta.get("qid"), int) else None,
-            key,
-            key,
-            key,
+            hits,
+            up,
+            down,
         ),
     )
     conn.commit()

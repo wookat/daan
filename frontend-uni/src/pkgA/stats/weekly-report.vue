@@ -118,6 +118,33 @@
             </template>
           </kg-card>
 
+          <!-- 7.5 申论进展 -->
+          <kg-card v-if="r.shenlun && r.shenlun.count > 0" class="sec">
+            <text class="h">申论进展</text>
+            <view class="sl-grid">
+              <view class="sl-cell">
+                <text class="sl-k">本周批改</text>
+                <text class="sl-v num">{{ r.shenlun.count }} 次</text>
+              </view>
+              <view v-if="r.shenlun.avg_pct != null" class="sl-cell">
+                <text class="sl-k">平均得分率</text>
+                <text class="sl-v num">{{ r.shenlun.avg_pct }}%</text>
+              </view>
+              <view v-if="r.shenlun.rewrite_gain != null" class="sl-cell">
+                <text class="sl-k">二改涨分</text>
+                <text class="sl-v num" :class="r.shenlun.rewrite_gain > 0 ? 'is-gain' : 'is-flat'">{{ r.shenlun.rewrite_gain > 0 ? '+' + r.shenlun.rewrite_gain : r.shenlun.rewrite_gain }} 分</text>
+              </view>
+            </view>
+            <view v-if="shenlunIssues.length" class="sl-issues">
+              <text class="sl-sub">主要失分点</text>
+              <view v-for="(it, idx) in shenlunIssues" :key="idx" class="sl-issue-row">
+                <kg-tag tone="bad">{{ it.kind || '失分' }}</kg-tag>
+                <text class="sl-issue-t">{{ it.text }}</text>
+              </view>
+            </view>
+            <kg-button variant="text" size="md" icon="chevron-right" class="link" @click="goShenlun">去练申论</kg-button>
+          </kg-card>
+
           <!-- 8. 下周计划 -->
           <kg-card v-if="r.plan || r.actions.length" class="sec">
             <text class="h">下周计划</text>
@@ -342,6 +369,9 @@ export default {
     goContest() {
       uni.navigateTo({ url: '/pkgA/exam/contest' });
     },
+    goShenlun() {
+      uni.navigateTo({ url: '/pkgA/shenlun/shenlun' });
+    },
     openAttempt(aid) {
       uni.navigateTo({ url: '/pkgA/exam/report?attempt_id=' + aid });
     },
@@ -351,6 +381,8 @@ export default {
         uni.switchTab({ url: '/pages/book/book' });
       } else if (a.type === 'mock') {
         this.goContest();
+      } else if (a.type === 'shenlun' || String(a.url || '').includes('/pkgA/shenlun')) {
+        this.goShenlun();
       } else {
         const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
         const m = /tag3=([^&]+)/.exec(a.url || '');
@@ -447,6 +479,20 @@ export default {
       const un = (rs.find((x) => x.reason === '未标注') || { n: 0 }).n;
       return `错因标注覆盖 ${Math.round(((total - un) / total) * 100)}%（${total} 道错题中 ${total - un} 道已标注）`;
     },
+    shenlunIssues() {
+      const sl = this.r && this.r.shenlun;
+      if (!sl) return [];
+      const raw = sl.top_issues || sl.issues || sl.weak_points || [];
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .map((it) => {
+          if (typeof it === 'string') return { kind: '失分', text: it.trim() };
+          if (it && typeof it === 'object') return { kind: it.kind || '失分', text: String(it.text || it.label || it.name || '').trim() };
+          return null;
+        })
+        .filter((x) => x && x.text)
+        .slice(0, 5);
+    },
   },
 };
 </script>
@@ -486,6 +532,16 @@ export default {
 .mk-line.sub { font-size: var(--fs-sub); color: var(--ink-2); }
 .mk-n { font-size: var(--fs-h2); font-weight: 600; color: var(--brand-text); }
 .mk-none { display: block; font-size: var(--fs-sub); color: var(--ink-2); margin-bottom: var(--sp-8); }
+.sl-grid { display: flex; gap: var(--sp-8); margin-bottom: var(--sp-12); }
+.sl-cell { flex: 1; background: var(--fill); border-radius: var(--r-sm); padding: var(--sp-8) var(--sp-10); min-width: 0; }
+.sl-k { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
+.sl-v { display: block; font-size: var(--fs-h3); font-weight: 600; color: var(--ink); margin-top: 2px; }
+.sl-v.is-gain { color: var(--ok-strong); }
+.sl-v.is-flat { color: var(--ink-3); }
+.sl-issues { margin-bottom: var(--sp-8); }
+.sl-sub { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-bottom: var(--sp-8); }
+.sl-issue-row { display: flex; align-items: flex-start; gap: var(--sp-8); margin-bottom: var(--sp-8); }
+.sl-issue-t { flex: 1; font-size: var(--fs-sub); color: var(--ink); line-height: var(--lh-sub); }
 .link { align-self: flex-start; }
 .act-row { display: flex; align-items: center; gap: var(--sp-4); min-height: var(--hit-min); border-bottom: 1px solid var(--line); }
 .act-row:last-child { border-bottom: none; }

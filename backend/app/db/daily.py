@@ -1,34 +1,82 @@
 """py 拆分之 daily 域：按职责抽出，跨模块调用经 db.<name>()（保 get_conn monkeypatch）。"""
 import hashlib
 import json
-import random
+import re
 import time
 from datetime import date, timedelta
 
 import app.db as db
 
-__all__ = ["_daily_pool", "_ensure_daily_set", "daily_archive_day", "daily_set_board", "daily_set_ids", "daily_set_questions", "daily_set_stats", "daily_set_submit", "shizheng_count", "shizheng_daily"]
+__all__ = ["_daily_pool", "_ensure_daily_set", "_ensure_shizheng_daily", "daily_archive_day", "daily_set_board", "daily_set_ids", "daily_set_questions", "daily_set_stats", "daily_set_submit", "shizheng_count", "shizheng_daily", "shizheng_daily_status", "shizheng_daily_submit"]
 
 
-def shizheng_daily(day: str, n: int = 10) -> list[dict]:
-    """按日期取每日一组时政题：以日期为随机种子从底池确定性抽取，同一天所有人相同。"""
+def _ym_months(raw: str | None) -> int | None:
+    m = re.match(r"^(\d{4})-(\d{2})", str(raw or "").strip())
+    if not m:
+        return None
+    return int(m.group(1)) * 12 + int(m.group(2))
+
+
+def shizheng_daily(day: str, n: int = 10, month: str | None = None) -> list[dict]:
+    """按日期取每日一组时政题：
+    - 未来日期钳制为今日（东八区）；
+    - 支持可选 month（YYYY-MM）筛选；
+    - 采用 md5(f"{day}:{qid}") 确定性排序 + 近期月份适度加权 + 同 topic_id 每专题最多 1 题去重（不足 n 题二轮补齐）。
+    """
+    today = db.cn_day()
+    day = (day or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or day > today:
+        day = today
+    m_filter = (month or "").strip()
+    if m_filter and not re.fullmatch(r"\d{4}-\d{2}", m_filter):
+        m_filter = ""
+
     conn = db.get_conn()
-    ids = [r["id"] for r in conn.execute("SELECT id FROM shizheng_questions ORDER BY id")]
-    if not ids:
-        conn.close()
-        return []
-    rng = random.Random(day)
-    picked = rng.sample(ids, min(n, len(ids)))
-    rows = conn.execute(
-        f"SELECT * FROM shizheng_questions WHERE id IN ({','.join('?' * len(picked))})", picked
-    ).fetchall()
+    has_topic = "topic_id" in db.table_cols(conn, "shizheng_questions")
+    if m_filter:
+        rows = conn.execute(
+            "SELECT * FROM shizheng_questions WHERE date LIKE ? || '%' ORDER BY id",
+            (m_filter,),
+        ).fetchall()
+    else:
+        rows = conn.execute("SELECT * FROM shizheng_questions ORDER BY id").fetchall()
     conn.close()
-    by_id = {r["id"]: r for r in rows}
+    if not rows:
+        return []
+
+    ym_vals = [_ym_months(r["date"]) for r in rows]
+    max_ym = max((v for v in ym_vals if v is not None), default=None)
+
+    def _rank_key(r) -> tuple[float, int]:
+        qid = r["id"]
+        h = int(hashlib.md5(f"{day}:{qid}".encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+        penalty = 0.0
+        if not m_filter and max_ym is not None:
+            ym = _ym_months(r["date"])
+            months_ago = max(0, max_ym - ym) if ym is not None else 6
+            penalty = min(months_ago, 12) * 0.04
+        return (h + penalty, qid)
+
+    ordered = sorted(rows, key=_rank_key)
+    picked = []
+    overflow = []
+    seen_topics: set[str] = set()
+    for r in ordered:
+        tid = (r["topic_id"] if has_topic else None) or ""
+        tid = str(tid).strip()
+        if tid:
+            if tid in seen_topics:
+                overflow.append(r)
+                continue
+            seen_topics.add(tid)
+        picked.append(r)
+        if len(picked) >= n:
+            break
+    if len(picked) < n and overflow:
+        picked.extend(overflow[: n - len(picked)])
+
     items = []
-    for qid in picked:
-        r = by_id.get(qid)
-        if not r:
-            continue
+    for r in picked:
         try:
             options = json.loads(r["options"] or "{}")
         except json.JSONDecodeError:
@@ -36,6 +84,8 @@ def shizheng_daily(day: str, n: int = 10) -> list[dict]:
         items.append({
             "id": r["id"],
             "date": r["date"],
+            "topic_id": r["topic_id"] if has_topic else None,
+            "topic": r["topic"] if has_topic else None,
             "question": r["question"],
             "options": options,
             "answer": r["answer"],
@@ -47,11 +97,153 @@ def shizheng_daily(day: str, n: int = 10) -> list[dict]:
     return items
 
 
-def shizheng_count() -> int:
+def shizheng_count(month: str | None = None) -> int:
     conn = db.get_conn()
-    n = conn.execute("SELECT COUNT(*) FROM shizheng_questions").fetchone()[0]
+    m_filter = (month or "").strip()
+    if m_filter and re.fullmatch(r"\d{4}-\d{2}", m_filter):
+        n = conn.execute(
+            "SELECT COUNT(*) FROM shizheng_questions WHERE date LIKE ? || '%'",
+            (m_filter,),
+        ).fetchone()[0]
+    else:
+        n = conn.execute("SELECT COUNT(*) FROM shizheng_questions").fetchone()[0]
     conn.close()
     return n
+
+
+def _ensure_shizheng_daily(conn):
+    if db._is_ensured(conn, "shizheng_daily_entries"):
+        return
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS shizheng_daily_entries (
+            day TEXT NOT NULL,
+            uid TEXT NOT NULL,
+            right INTEGER DEFAULT 0,
+            total INTEGER DEFAULT 0,
+            picks_json TEXT,
+            secs_json TEXT,
+            created_at REAL,
+            PRIMARY KEY (day, uid)
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sde_uid_day ON shizheng_daily_entries(uid, day)")
+    db._mark_ensured(conn, "shizheng_daily_entries")
+
+
+def _norm_shizheng_picks(raw) -> dict | list:
+    """支持按 question_id 映射 {[qid]: picked}，同时兼容旧数组格式。"""
+    if isinstance(raw, dict):
+        out: dict[str, str] = {}
+        for k, v in list(raw.items())[:50]:
+            ks = str(k).strip()[:32]
+            if ks:
+                out[ks] = db.normalize_answer(v) or str(v or "").strip().upper()[:8]
+        return out
+    if isinstance(raw, list):
+        return [db.normalize_answer(v) or str(v or "").strip().upper()[:8] for v in raw[:50]]
+    return {}
+
+
+def _norm_shizheng_secs(raw) -> dict | list | float | int:
+    if isinstance(raw, dict):
+        out: dict[str, int] = {}
+        for k, v in list(raw.items())[:50]:
+            try:
+                out[str(k).strip()[:32]] = max(0, min(int(v or 0), 86400))
+            except (TypeError, ValueError):
+                continue
+        return out
+    if isinstance(raw, list):
+        out_l: list[int] = []
+        for v in raw[:50]:
+            try:
+                out_l.append(max(0, min(int(v or 0), 86400)))
+            except (TypeError, ValueError):
+                out_l.append(0)
+        return out_l
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+        return max(0, min(int(raw), 86400))
+    return {}
+
+
+def shizheng_daily_submit(
+    uid: str,
+    day: str,
+    right: int,
+    total: int,
+    picks=None,
+    secs=None,
+) -> dict:
+    today = db.cn_day()
+    day = (day or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or day > today:
+        day = today
+    picks_norm = _norm_shizheng_picks(picks)
+    secs_norm = _norm_shizheng_secs(secs)
+    right_i = max(0, min(int(right or 0), 50))
+    total_i = max(0, min(int(total or 0), 50))
+    if total_i:
+        right_i = min(right_i, total_i)
+    conn = db.get_conn()
+    _ensure_shizheng_daily(conn)
+    conn.execute(
+        """INSERT INTO shizheng_daily_entries (day, uid, right, total, picks_json, secs_json, created_at)
+           VALUES (?,?,?,?,?,?,?)
+           ON CONFLICT(day, uid) DO UPDATE SET
+             right=excluded.right, total=excluded.total,
+             picks_json=excluded.picks_json, secs_json=excluded.secs_json,
+             created_at=excluded.created_at""",
+        (
+            day,
+            uid,
+            right_i,
+            total_i,
+            json.dumps(picks_norm, ensure_ascii=False),
+            json.dumps(secs_norm, ensure_ascii=False),
+            time.time(),
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return {
+        "done": True,
+        "day": day,
+        "right": right_i,
+        "total": total_i,
+        "picks": picks_norm,
+        "secs": secs_norm,
+    }
+
+
+def shizheng_daily_status(uid: str, day: str) -> dict:
+    today = db.cn_day()
+    day = (day or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or day > today:
+        day = today
+    conn = db.get_conn()
+    _ensure_shizheng_daily(conn)
+    row = conn.execute(
+        "SELECT right, total, picks_json, secs_json FROM shizheng_daily_entries WHERE day=? AND uid=?",
+        (day, uid),
+    ).fetchone()
+    conn.close()
+    if not row:
+        return {"done": False, "right": 0, "total": 0, "picks": {}, "secs": {}}
+    try:
+        picks = json.loads(row["picks_json"] or "{}")
+    except (ValueError, TypeError):
+        picks = {}
+    try:
+        secs = json.loads(row["secs_json"] or "{}")
+    except (ValueError, TypeError):
+        secs = {}
+    return {
+        "done": True,
+        "right": row["right"] or 0,
+        "total": row["total"] or 0,
+        "picks": picks,
+        "secs": secs,
+    }
 
 
 def _ensure_daily_set(conn):
@@ -106,12 +298,13 @@ def daily_set_ids(day: str) -> list[int]:
         if day in db._daily_set_cache:
             return db._daily_set_cache[day]
         conn = db.get_conn()
+        pt_cond = " AND COALESCE(pool_tier,'main')!='variant'" if "pool_tier" in db.table_cols(conn, "questions") else ""
         ids: list[int] = []
         for mod in db._DAILY_SET_MODULES:
             pool = [
                 r["id"]
                 for r in conn.execute(
-                    "SELECT id FROM questions INDEXED BY idx_q_pick WHERE module=? AND disabled=0 AND is_real=1",
+                    f"SELECT id FROM questions INDEXED BY idx_q_pick WHERE module=? AND disabled=0 AND is_real=1{pt_cond}",
                     (mod,),
                 )
             ]
@@ -119,7 +312,7 @@ def daily_set_ids(day: str) -> list[int]:
                 pool = [
                     r["id"]
                     for r in conn.execute(
-                        "SELECT id FROM questions INDEXED BY idx_q_pick WHERE module=? AND disabled=0",
+                        f"SELECT id FROM questions INDEXED BY idx_q_pick WHERE module=? AND disabled=0{pt_cond}",
                         (mod,),
                     )
                 ]

@@ -97,7 +97,82 @@ export function createScratchStore(maxQuestions = 80, maxStrokes = 80) {
       }
       return out;
     },
+    exportStrokes(maxPersistQuestions = 20) {
+      const entries = [];
+      for (const [k, v] of map.entries()) {
+        if (v.strokes.length > 0) entries.push([k, v.strokes]);
+      }
+      const kept = entries.slice(-Math.max(1, maxPersistQuestions | 0));
+      const out = {};
+      for (const [k, strokes] of kept) out[k] = strokes;
+      return out;
+    },
+    importStrokes(data) {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return 0;
+      let n = 0;
+      for (const [k, arr] of Object.entries(data)) {
+        if (!Array.isArray(arr) || !arr.length) continue;
+        const valid = arr
+          .filter((s) => s && Array.isArray(s.points) && s.points.length)
+          .slice(-maxStrokes);
+        if (!valid.length) continue;
+        const entry = ensure(k);
+        entry.strokes = valid;
+        entry.clearedSnapshot = null;
+        n++;
+      }
+      return n;
+    },
   };
+}
+
+export function loadPersistedScratch(storageKey = 'kgScratchpad') {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (raw) return JSON.parse(raw);
+    }
+  } catch (e) { /* ignore */ }
+  try {
+    if (typeof uni !== 'undefined' && uni.getStorageSync) {
+      const v = uni.getStorageSync(storageKey);
+      if (v && typeof v === 'object') return v;
+      if (typeof v === 'string' && v) return JSON.parse(v);
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+export function savePersistedScratch(storageKey = 'kgScratchpad', data) {
+  const hasAny = data && typeof data === 'object' && Object.keys(data).length > 0;
+  if (!hasAny) {
+    clearPersistedScratch(storageKey);
+    return;
+  }
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(data));
+      return;
+    }
+  } catch (e) { /* ignore */ }
+  try {
+    if (typeof uni !== 'undefined' && uni.setStorageSync) {
+      uni.setStorageSync(storageKey, data);
+    }
+  } catch (e) { /* ignore */ }
+}
+
+export function clearPersistedScratch(storageKey = 'kgScratchpad') {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.removeItem(storageKey);
+    }
+  } catch (e) { /* ignore */ }
+  try {
+    if (typeof uni !== 'undefined' && uni.removeStorageSync) {
+      uni.removeStorageSync(storageKey);
+    }
+  } catch (e) { /* ignore */ }
 }
 
 /**

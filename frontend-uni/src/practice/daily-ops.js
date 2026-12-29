@@ -1,6 +1,6 @@
 // 每日一练/时政每日答：完成标记、成绩上报与失败重投（practice.vue 抽离，方法 this 仍指组件实例）
 
-import { request, anonUid, pkNickname, submitDailySet } from '../api/api.js';
+import { request, anonUid, pkNickname, submitDailySet, submitShizhengDaily } from '../api/api.js';
 import { dayKey, saveSzDaily } from '../home/checkin.js';
 
 export const dailyOps = {
@@ -64,14 +64,38 @@ export const dailyOps = {
     markShizhengDone() {
       if (!this._shizheng) return;
       this._shizheng = false;
+      const szDate = this._szDate || '';
+      this._szDate = '';
       if (this._szPast) {
         this._szPast = false;
         uni.showToast({ title: '往期时政补练完成', icon: 'none' });
         return;
       }
       const day = dayKey();
-      this.szDaily.days[day] = { right: this.right, best: this.bestStreak, picks: this.items.map((q) => q._picked || ''), secs: this.items.map((q) => q._secs || 0) };
+      const picks = {};
+      const secs = {};
+      (this.items || []).forEach((q, i) => {
+        const k = q && q.id != null ? String(q.id) : String(i);
+        if (q && q._picked) picks[k] = q._picked;
+        if (q && q._secs) secs[k] = q._secs;
+      });
+      this.szDaily.days[day] = {
+        right: this.right,
+        total: this.items.length,
+        best: this.bestStreak,
+        picks,
+        secs,
+      };
       saveSzDaily(anonUid(), this.szDaily);
+      submitShizhengDaily({
+        uid: anonUid(),
+        date: szDate || day,
+        right: this.right,
+        total: this.items.length,
+        best: this.bestStreak,
+        picks,
+        secs,
+      }).catch(() => {});
       uni.showToast({ title: '时政每日一练完成！', icon: 'none' });
     },
 

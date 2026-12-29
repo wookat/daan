@@ -2,8 +2,16 @@
 
 import { request, anonUid } from '../api/api.js';
 import { humanErrorText, toastInfo } from '../utils/toast.js';
-import { enqueueMistake } from '../services/offline.js';
+import { enqueueMistake, saveUidPStats } from '../services/offline.js';
 import { paperContinuePlan, paperQuery, paperWrongPlan, paperWrongLaunch } from '../exam/paper-continue.js';
+import { normAnswerLetters } from '../review/review-opts.js';
+
+function isPickRight(picked, answer) {
+  if (!picked) return false;
+  const p = normAnswerLetters(picked);
+  const a = normAnswerLetters(answer);
+  return a ? p === a : picked === answer;
+}
 
 export const paperOps = {
     async startPaper(p, untimed = false, wantWrong = false) {
@@ -71,6 +79,7 @@ export const paperOps = {
         this.items = items;
         this.idx = 0;
         this.picked = '';
+        this.multiSel = [];
         this.right = 0;
         this.streak = 0;
         this.bestStreak = 0;
@@ -108,6 +117,7 @@ export const paperOps = {
       }
     },
     confirmFinishExam() {
+      if (this.flushPendingMulti) this.flushPendingMulti();
       const left = this.items.filter((q) => !q._picked).length;
       if (!left) {
         this.finishExam();
@@ -117,6 +127,7 @@ export const paperOps = {
     },
     finishExam() {
       if (!this.examMode) return;
+      if (this.flushPendingMulti) this.flushPendingMulti();
       this._wasExam = true;
       this.examMode = false;
       if (this.examTimer) {
@@ -125,16 +136,18 @@ export const paperOps = {
       }
       this.cardOpen = false;
       this.stopQTimer();
-      this.right = this.items.filter((q) => q._picked === q.answer).length;
+      this.right = this.items.filter((q) => isPickRight(q._picked, q.answer)).length;
       this.items.forEach((q) => {
-        if (q._picked && q._picked !== q.answer) this.saveExamWrong(q);
+        if (q._picked && !isPickRight(q._picked, q.answer)) this.saveExamWrong(q);
       });
       this.idx = this.items.length;
       this.picked = '';
+      this.multiSel = [];
       this.submitResult();
     },
     // 整组作答（先做题后看解析）：未答完先确认，提交后按 _picked 统一判分进结算页逐题复盘
     confirmFinishDefer() {
+      if (this.flushPendingMulti) this.flushPendingMulti();
       const left = this.items.filter((q) => !q._picked).length;
       if (!left) {
         this.finishDefer();
@@ -155,28 +168,30 @@ export const paperOps = {
     },
     finishDefer() {
       if (!this.deferMode) return;
+      if (this.flushPendingMulti) this.flushPendingMulti();
       this.cardOpen = false;
       this.stopQTimer();
       // 统一判分：计分已在作答时静默累计，这里补错题入库与最高连对
       let st = 0;
       let best = 0;
       this.items.forEach((q) => {
-        const ok = !!q._picked && q._picked === q.answer;
+        const ok = isPickRight(q._picked, q.answer);
         if (ok) {
           st++;
           if (st > best) best = st;
         } else {
           st = 0;
         }
-        if (q._picked && q._picked !== q.answer) this.saveExamWrong(q);
+        if (q._picked && !ok) this.saveExamWrong(q);
       });
       if (best > this.bestStreak) this.bestStreak = best;
       if (best > ((this.pstats && this.pstats.bestStreak) || 0)) {
         this.pstats.bestStreak = best;
-        uni.setStorageSync('pstats', this.pstats);
+        saveUidPStats(anonUid(), this.pstats);
       }
       this.idx = this.items.length;
       this.picked = '';
+      this.multiSel = [];
       // 与 next() 收尾同序：每日一练/时政的完成标记与成绩上报不能因延后判分被跳过
       this.markDailyDone();
       this.markShizhengDone();
@@ -209,7 +224,7 @@ export const paperOps = {
             question_text: q.question + '\n' + optText,
             user_answer: q._picked,
             correct_answer: q.answer,
-            explanation: q.explanation || q.hs_explanation || '',
+            explanation: q.hs_explanation || q.explanation || '',
           },
         });
         q._mid = res.id;
@@ -224,7 +239,7 @@ export const paperOps = {
           question_text: q.question + '\n' + optText,
           user_answer: q._picked,
           correct_answer: q.answer,
-          explanation: q.explanation || q.hs_explanation || '',
+          explanation: q.hs_explanation || q.explanation || '',
         });
         q._saved = true;
         this.autoSaved = true;

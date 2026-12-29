@@ -1,7 +1,7 @@
 // 练习会话：预取/持久化/服务器续练/本地恢复与续练弹窗（practice.vue 抽离，方法 this 仍指组件实例）
 
 import { request, anonUid, trackEvent } from '../api/api.js';
-import { collectPracticeProgress, adoptPracticeResume, pendingTitle, redoItemsFromPending, dailyFromPending, resumeIndex, REDO_PENDING_TITLE } from './practice-progress.js';
+import { collectPracticeProgress, adoptPracticeResume, pendingTitle, redoItemsFromPending, dailyFromPending, shizhengFromPending, resumeIndex, REDO_PENDING_TITLE } from './practice-progress.js';
 import { reviewedFromPending } from '../review/review-advance.js';
 import { resumeAsk } from '../ask/resume-ask.js';
 
@@ -52,6 +52,31 @@ export const sessionOps = {
     },
 
     saveSession() {
+      if (this._shizheng && this.session && this.items.length && !this.examMode && !this.beiMode) {
+        if (this.items.every((q) => q._picked)) {
+          uni.removeStorageSync('pendingSession');
+        } else {
+          uni.setStorageSync('pendingSession', {
+            t: Date.now(),
+            uid: anonUid(),
+            items: this.items,
+            idx: this.idx,
+            right: this.right,
+            streak: this.streak,
+            bestStreak: this.bestStreak,
+            lastModule: this.lastModule,
+            lastSubmodule: this.lastSubmodule,
+            source: this._source || '',
+            ptitle: this._ptitle || '',
+            redo: 0,
+            defer: this.deferMode ? 1 : 0,
+            reviewed: this._reviewed || [],
+            daily: null,
+            shizheng: this._szDate ? { date: this._szDate, past: !!this._szPast } : null,
+          });
+        }
+        return;
+      }
       if (this.examMode || this.beiMode || this._shizheng || !this.session || !this.items.length) return;
       if (this.items.every((q) => q._picked)) {
         uni.removeStorageSync('pendingSession');
@@ -60,6 +85,7 @@ export const sessionOps = {
       }
       uni.setStorageSync('pendingSession', {
         t: Date.now(),
+        uid: anonUid(),
         items: this.items,
         idx: this.idx,
         right: this.right,
@@ -79,6 +105,7 @@ export const sessionOps = {
     },
 
     pushPracticeProgress() {
+      if (this._shizheng) return;
       const payload = collectPracticeProgress(
         this.items, this.idx, this.right, this.streak, this.bestStreak,
         this.lastModule || '', this.lastSubmodule || '',
@@ -107,6 +134,7 @@ export const sessionOps = {
       this.items = s.items;
       this.idx = resumeIndex(s.items, s.idx);
       this.picked = this.items[this.idx]._picked || '';
+      this.multiSel = [];
       this.right = s.right;
       this.streak = s.streak;
       this.bestStreak = s.bestStreak;
@@ -121,6 +149,10 @@ export const sessionOps = {
       this._daily = !!daily;
       this._dailyDate = daily ? daily.date : '';
       this._dailyPast = daily ? daily.past : false;
+      const sz = shizhengFromPending(s, Date.now());
+      this._shizheng = !!sz;
+      this._szDate = sz ? sz.date : '';
+      this._szPast = sz ? sz.past : false;
       this.autoSaved = false;
       this.resultSent = false;
       this.percentile = null;
@@ -128,6 +160,7 @@ export const sessionOps = {
       this.startQTimer();
       this.relinkWrongMids();
       if (this._redoItems) uni.showToast({ title: '继续' + REDO_PENDING_TITLE, icon: 'none' });
+      else if (sz) uni.showToast({ title: '继续' + (sz.past ? '往期时政' : '时政每日一练') + ' · 第 ' + (this.idx + 1) + '/' + this.items.length + ' 题', icon: 'none' });
       else if (daily) uni.showToast({ title: '继续' + (daily.past ? '往期每日一练' : '今日一练') + ' · 第 ' + (this.idx + 1) + '/' + this.items.length + ' 题', icon: 'none' });
     },
     // 恢复的错题若快照缺 _mid（POST 回包前就退出/刷新），按本人错题本回填，错因自评才有 mid 可 PATCH,
@@ -138,6 +171,7 @@ export const sessionOps = {
       this.items = snap.items;
       this.idx = snap.idx;
       this.picked = this.items[this.idx]._picked || '';
+      this.multiSel = [];
       this.right = snap.right;
       this.streak = snap.streak;
       this.bestStreak = snap.bestStreak;
@@ -151,6 +185,9 @@ export const sessionOps = {
       this._daily = !!snap.daily;
       this._dailyDate = snap.daily ? snap.daily.date : '';
       this._dailyPast = snap.daily ? snap.daily.past : false;
+      this._shizheng = false;
+      this._szDate = '';
+      this._szPast = false;
       this.autoSaved = false;
       this.resultSent = false;
       this.percentile = null;
@@ -164,7 +201,8 @@ export const sessionOps = {
 
     resumeNow() {
       const s = uni.getStorageSync('pendingSession');
-      if (s && s.items && s.items.length && Date.now() - s.t <= 24 * 3600 * 1000) {
+      const curUid = anonUid();
+      if (s && s.items && s.items.length && !(s.uid && s.uid !== curUid) && Date.now() - s.t <= 24 * 3600 * 1000) {
         this.adoptLocalPending(s);
         return;
       }
@@ -227,7 +265,8 @@ export const sessionOps = {
 
     tryResume() {
       const s = uni.getStorageSync('pendingSession');
-      if (!s || !s.items || !s.items.length) {
+      const curUid = anonUid();
+      if (!s || !s.items || !s.items.length || (s.uid && s.uid !== curUid)) {
         this.tryServerResume();
         return true;
       }

@@ -698,6 +698,81 @@ def _governance_scan_uncached() -> dict:
         "SELECT COUNT(*) FROM questions WHERE (disabled IS NULL OR disabled=0) "
         "AND (explanation IS NULL OR explanation='') AND (hs_explanation IS NULL OR hs_explanation='')"
     ).fetchone()[0]
+    qcols = db.table_cols(conn, "questions")
+    real_tot = q("SELECT COUNT(*) FROM questions WHERE disabled=0 AND is_real=1").fetchone()[0]
+    real_hs = q("SELECT COUNT(*) FROM questions WHERE disabled=0 AND is_real=1 AND COALESCE(has_hs,0)=1").fetchone()[0]
+    pending_d2 = q("SELECT COUNT(*) FROM questions WHERE disabled=2").fetchone()[0]
+    folded_n = (
+        q("SELECT COUNT(*) FROM questions WHERE disabled=1 AND canonical_id IS NOT NULL").fetchone()[0]
+        if "canonical_id" in qcols
+        else 0
+    )
+    variant_n = (
+        q("SELECT COUNT(*) FROM questions WHERE disabled=0 AND pool_tier='variant'").fetchone()[0]
+        if "pool_tier" in qcols
+        else 0
+    )
+    deprecated_law_n = (
+        q("SELECT COUNT(*) FROM questions WHERE disabled=0 AND law_status='deprecated'").fetchone()[0]
+        if "law_status" in qcols
+        else 0
+    )
+    orig_dist = {
+        r["a"]: r["n"]
+        for r in q(
+            "SELECT UPPER(TRIM(answer)) a, COUNT(*) n FROM questions "
+            "WHERE disabled=0 AND source='original' AND UPPER(TRIM(answer)) IN ('A','B','C','D') "
+            + ("AND COALESCE(pool_tier,'main')!='variant' " if "pool_tier" in qcols else "")
+            + "GROUP BY a"
+        )
+    }
+    orig_tot = sum(orig_dist.values())
+    orig_max_dev = (
+        round(max(abs(orig_dist.get(k, 0) / orig_tot - 0.25) for k in ("A", "B", "C", "D")), 4)
+        if orig_tot
+        else 0.0
+    )
+    paper_kpi = {"zhenti_total": 0, "tier_a": 0, "tier_a_rate": 0.0, "d1_refs": 0}
+    if db.table_exists(conn, "exam_papers"):
+        ep_cols = db.table_cols(conn, "exam_papers")
+        ep_rows = q(
+            "SELECT id, question_ids"
+            + (", COALESCE(tier,'A') AS tier" if "tier" in ep_cols else ", 'A' AS tier")
+            + " FROM exam_papers WHERE kind='zhenti'"
+        ).fetchall()
+        paper_kpi["zhenti_total"] = len(ep_rows)
+        paper_kpi["tier_a"] = sum(1 for r in ep_rows if r["tier"] == "A")
+        if ep_rows:
+            paper_kpi["tier_a_rate"] = round(paper_kpi["tier_a"] / len(ep_rows), 4)
+        all_ep_qids = list({i for r in ep_rows for i in json.loads(r["question_ids"] or "[]")})
+        d1_set: set[int] = set()
+        for cs in range(0, len(all_ep_qids), 900):
+            ch = all_ep_qids[cs : cs + 900]
+            d1_set.update(
+                r[0]
+                for r in q(f"SELECT id FROM questions WHERE disabled=1 AND id IN ({','.join('?' * len(ch))})", ch)
+            )
+        paper_kpi["d1_refs"] = sum(
+            1 for r in ep_rows for i in json.loads(r["question_ids"] or "[]") if i in d1_set
+        )
+    shizheng_latest = None
+    if db.table_exists(conn, "shizheng_questions"):
+        sz_row = q("SELECT MAX(date) d FROM shizheng_questions").fetchone()
+        shizheng_latest = sz_row["d"] if sz_row else None
+    kpi = {
+        "paper": paper_kpi,
+        "real_hs_coverage": round(real_hs / real_tot, 4) if real_tot else 0.0,
+        "real_active": real_tot,
+        "real_hs": real_hs,
+        "expl_placeholder_tu": integrity_summary["expl_placeholder_tu"],
+        "pending_d2": pending_d2,
+        "folded_canonical": folded_n,
+        "variant_pool": variant_n,
+        "deprecated_law": deprecated_law_n,
+        "original_main_abcd": orig_dist,
+        "original_max_skew": orig_max_dev,
+        "shizheng_latest_date": shizheng_latest,
+    }
     conn.close()
     return {
         "broken": broken,
@@ -705,6 +780,7 @@ def _governance_scan_uncached() -> dict:
         "answer_dist": {"overall": dist_all, "batches": batch_dists},
         "missing_explanation": missing_expl,
         "integrity_summary": integrity_summary,
+        "kpi": kpi,
         "generated_at": time.time(),
     }
 

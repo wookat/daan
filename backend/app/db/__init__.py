@@ -249,6 +249,11 @@ def init_db():
         ("material_hash", "ALTER TABLE questions ADD COLUMN material_hash TEXT"),
         ("option_imgs", "ALTER TABLE questions ADD COLUMN option_imgs TEXT"),
         ("extra_imgs", "ALTER TABLE questions ADD COLUMN extra_imgs TEXT"),
+        ("canonical_id", "ALTER TABLE questions ADD COLUMN canonical_id INTEGER"),
+        ("source_aliases", "ALTER TABLE questions ADD COLUMN source_aliases TEXT"),
+        ("variant_group_id", "ALTER TABLE questions ADD COLUMN variant_group_id TEXT"),
+        ("pool_tier", "ALTER TABLE questions ADD COLUMN pool_tier TEXT DEFAULT 'main'"),
+        ("law_status", "ALTER TABLE questions ADD COLUMN law_status TEXT"),
     ]:
         if col not in qcols:
             conn.execute(ddl)
@@ -293,6 +298,18 @@ def init_db():
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_q_expl_tu ON questions(id) "
         "WHERE disabled=0 AND COALESCE(has_hs,0)=0 AND explanation LIKE '%[图]%'"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_q_canonical ON questions(canonical_id) "
+        "WHERE canonical_id IS NOT NULL"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_q_variant_group ON questions(variant_group_id, disabled) "
+        "WHERE variant_group_id IS NOT NULL"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_q_pool_tier ON questions(id, pool_tier) "
+        "WHERE disabled=0 AND pool_tier IS NOT NULL AND pool_tier!='main'"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_q_hs_down ON questions(id) WHERE hs_down>0")
     conn.execute(
@@ -370,9 +387,11 @@ def init_db():
             reference TEXT,
             notes TEXT,
             import_batch TEXT,
-            disabled INTEGER
+            disabled INTEGER,
+            rubric_json TEXT
         )"""
     )
+    add_column_if_missing(conn, "shenlun_questions", "rubric_json", "TEXT")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS shenlun_materials (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -407,9 +426,29 @@ def init_db():
             answer TEXT,
             explanation TEXT,
             source_note TEXT,
+            topic_id TEXT,
+            topic TEXT,
             created_at REAL
         )"""
     )
+    add_column_if_missing(conn, "shizheng_questions", "topic_id", "TEXT")
+    add_column_if_missing(conn, "shizheng_questions", "topic", "TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sz_topic ON shizheng_questions(topic_id)")
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS shizheng_daily_entries (
+            day TEXT NOT NULL,
+            uid TEXT NOT NULL,
+            right INTEGER DEFAULT 0,
+            total INTEGER DEFAULT 0,
+            picks_json TEXT,
+            secs_json TEXT,
+            created_at REAL,
+            PRIMARY KEY (day, uid)
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_sde_uid_day ON shizheng_daily_entries(uid, day)")
+    if table_exists(conn, "interview_sessions"):
+        add_column_if_missing(conn, "interview_sessions", "summary", "TEXT")
     conn.commit()
     conn.close()
     _seed_questions()
@@ -477,7 +516,7 @@ PRACTICE_POOL = "n>0 AND probe=0"
 
 _REPORT_STATUS_ALIASES = {"fixed": ("fixed", "resolved"), "rejected": ("rejected", "dismissed"), "open": ("open",)}
 
-ADMIN_EDITABLE = {"answer", "explanation", "hs_explanation", "submodule", "question", "disabled", "module", "exam_year", "exam_region", "is_real", "tag3", "options"}
+ADMIN_EDITABLE = {"answer", "explanation", "hs_explanation", "submodule", "question", "disabled", "module", "exam_year", "exam_region", "is_real", "tag3", "options", "pool_tier", "law_status"}
 
 VALID_MODULES = {"ziliao", "shuliang", "yanyu", "panduan", "changshi"}
 

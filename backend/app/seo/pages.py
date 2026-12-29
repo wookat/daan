@@ -462,7 +462,14 @@ def tiku_paper_detail_slash(pid: int):
 @router.get("/papers/{pid}", response_class=HTMLResponse, include_in_schema=False)
 def tiku_paper_detail(pid: int):
     p = db.get_exam_paper(pid)
-    if not p or p.get("kind") != "zhenti":
+    if not p:
+        return _not_found("试卷不存在")
+    merged_to = p.get("merged_into_pid")
+    if merged_to and int(merged_to) != pid:
+        target = db.get_exam_paper(int(merged_to))
+        if target and target.get("kind") == "zhenti":
+            return RedirectResponse(f"/tiku/papers/{int(merged_to)}", status_code=301)
+    if p.get("kind") != "zhenti":
         return _not_found("试卷不存在")
     qids = p["question_ids"]
     rows = []
@@ -561,21 +568,44 @@ def tiku_question_slash(qid: int):
 
 @router.get("/q/{qid}", response_class=HTMLResponse, include_in_schema=False)
 def tiku_question(qid: int):
+    ver, canonical_id = _question_meta_for_route(qid)
+    if canonical_id and canonical_id != qid:
+        return RedirectResponse(f"/tiku/q/{canonical_id}", status_code=301)
     try:
-        html = _render_question(qid, _question_version(qid))
+        html = _render_question(qid, ver)
     except HTTPException:
         return _not_found("题目不存在")
     return HTMLResponse(html.replace("<!--QCOMMENTS-->", _render_q_comments(qid)))
 
 
-def _question_version(qid: int) -> float | None:
-    """渲染缓存键的一部分：题目行 updated_at 变了（隔离/还原/清洗脚本写库）就重新渲染，不必重启进程。"""
+def _question_meta_for_route(qid: int) -> tuple[float | None, int | None]:
+    """一次轻量主键查询同时拿渲染缓存版本号 updated_at 与软折叠主题 canonical_id（SEO 301 重定向防 404）。"""
     conn = db.get_conn()
     try:
+        has_canon = "canonical_id" in db.table_cols(conn, "questions")
+        if has_canon:
+            r = conn.execute(
+                "SELECT updated_at, disabled, canonical_id FROM questions WHERE id=?", (qid,)
+            ).fetchone()
+            if not r:
+                return None, None
+            cid = r["canonical_id"]
+            if cid and int(cid) != qid:
+                tgt = conn.execute(
+                    "SELECT id FROM questions WHERE id=? AND disabled=0", (int(cid),)
+                ).fetchone()
+                if tgt:
+                    return r["updated_at"], int(cid)
+            return r["updated_at"], None
         r = conn.execute("SELECT updated_at FROM questions WHERE id=?", (qid,)).fetchone()
+        return (r["updated_at"] if r else None), None
     finally:
         conn.close()
-    return r["updated_at"] if r else None
+
+
+def _question_version(qid: int) -> float | None:
+    """渲染缓存键的一部分：题目行 updated_at 变了（隔离/还原/清洗脚本写库）就重新渲染，不必重启进程。"""
+    return _question_meta_for_route(qid)[0]
 
 
 def _render_q_comments(qid: int) -> str:
@@ -908,9 +938,11 @@ def _similar_questions(conn, r, qid: int, limit: int = 8) -> list:
 @lru_cache(maxsize=4096)
 def _render_question(qid: int, version: float | None = None) -> str:
     conn = db.get_conn()
+    has_law = "law_status" in db.table_cols(conn, "questions")
+    law_sel = ", law_status" if has_law else ", NULL AS law_status"
     r = conn.execute(
         "SELECT id, module, submodule, tag3, question, options, option_imgs, answer, explanation, hs_explanation, "
-        "is_real, exam_year, exam_region, image, extra_imgs, image_credit, material_hash, source, updated_at "
+        f"is_real, exam_year, exam_region, image, extra_imgs, image_credit, material_hash, source, updated_at{law_sel} "
         "FROM questions WHERE id=? AND disabled=0",
         (qid,),
     ).fetchone()
@@ -1018,12 +1050,16 @@ def _render_question(qid: int, version: float | None = None) -> str:
     if topic and (topic.get("desc") or topic.get("usage")):
         note_parts = " ".join(p for p in ((topic.get("desc") or "").strip(), (topic.get("usage") or "").strip()) if p)
         topic_note_html = f'<p class="meta"><b>考点速记（{_e(topic["name"])}）：</b>{_e(note_parts)}</p>'
+    law_notice_html = ""
+    if r["law_status"] == "deprecated":
+        law_notice_html = '<p class="meta">提示：本题涉及《民法典》施行前旧法条文，现行口径请以《民法典》为准，仅供历年真题对照。</p>'
     body = (
         _crumb(crumbs)
         + f'<article class="card"><h1>{_e(qtext[:40])}{"…" if len(qtext) > 40 else ""}</h1>'
         + f'<p class="meta">{_e(mod_name)}{" · " + _e(r["submodule"]) if r["submodule"] else ""}'
         + topic_link
         + f" · {_e(src)}</p>"
+        + law_notice_html
         + f"<p>{_e(qtext)}</p>"
         + img_html
         + '<p class="meta">点选项就能作答，不用注册；做错的题会记进错题本。</p>'

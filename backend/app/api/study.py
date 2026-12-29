@@ -399,9 +399,15 @@ def api_practice_progress(body: dict, request: Request):
                 pk = str(int(k))
             except (TypeError, ValueError):
                 raise HTTPException(400, "无效的练习进度") from None
-            if pk not in qid_set or not isinstance(v, str) or v not in ("A", "B", "C", "D"):
+            if pk not in qid_set or not isinstance(v, str):
                 raise HTTPException(400, "无效的练习进度")
-            picks[pk] = v
+            raw_v = v.strip().upper()
+            if not raw_v or len(raw_v) > 4 or any(ch not in "ABCD" for ch in raw_v):
+                raise HTTPException(400, "无效的练习进度")
+            norm = "".join(sorted(set(raw_v)))
+            if not re.fullmatch(r"[A-D]{1,4}", norm):
+                raise HTTPException(400, "无效的练习进度")
+            picks[pk] = norm
     raw_excl = body.get("excl")
     excl: dict[str, list[str]] = {}
     if raw_excl is not None:

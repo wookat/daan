@@ -83,16 +83,22 @@
           <text class="note">参考用时按各模块题量占比折算自本卷限时</text>
         </kg-card>
 
-        <kg-card v-if="history.length > 1" variant="flat" class="sec">
-          <text class="h">历次成绩</text>
+        <kg-card v-if="history.length > 1 || allHistory.length > 1" variant="flat" class="sec">
+          <view class="hist-hd">
+            <text class="h">历次成绩</text>
+            <view v-if="history.length > 1 && allHistory.length > 1" class="hist-tabs" role="tablist">
+              <text class="hist-tab" :class="{ on: historyScope === 'paper' }" role="tab" @click="historyScope = 'paper'">本卷历次</text>
+              <text class="hist-tab" :class="{ on: historyScope === 'all' }" role="tab" @click="historyScope = 'all'">全站近10次</text>
+            </view>
+          </view>
           <view class="curve">
-            <view v-for="(a, i) in history" :key="a.id" class="curve-col" role="button" :aria-label="'第 ' + (i + 1) + ' 次 ' + a.score + ' 分'" @click="openAttempt(a)">
+            <view v-for="(a, i) in activeHistory" :key="a.id" class="curve-col" role="button" :aria-label="'第 ' + (i + 1) + ' 次 ' + a.score + ' 分'" @click="openAttempt(a)">
               <text class="curve-v num">{{ a.score }}</text>
               <view class="curve-bar-w"><view class="curve-bar" :class="{ cur: a.id === report.attempt.id }" :style="{ height: Math.max(8, a.score) + '%' }"></view></view>
               <text class="curve-x num">{{ i + 1 }}</text>
             </view>
           </view>
-          <text class="note">同类试卷最近 {{ history.length }} 次成绩（分）</text>
+          <text class="note">{{ historyScope === 'all' ? '全站真题模考最近 ' + activeHistory.length + ' 次成绩（分）· 点击柱条切报告' : '同类试卷最近 ' + activeHistory.length + ' 次成绩（分）' }}</text>
         </kg-card>
 
         <kg-card variant="flat" class="sec">
@@ -210,7 +216,7 @@
             <l-icon :class="{ 'kg-icon-pop': detailFavPop }" name="star" :size="24" :tone="detailFaved ? 'warn' : 'ink-2'" :fill="detailFaved ? 'currentColor' : 'none'" />
           </view>
         </view>
-        <kg-question-card :q="detailQ" :show-meta="false">
+        <kg-question-card :q="detailQ" :show-meta="false" :law-status="detail.law_status || ''">
           <kg-option-group :options="detailOpts" :model-value="(detail.picked || '').split('')" :answer="(detail.answer || '').split('')" revealed readonly />
         </kg-question-card>
         <kg-analysis-card
@@ -285,7 +291,7 @@
 <script>
 import { request, anonUid, isNetErr, trackEvent, BASE_URL, setFav, removeFav } from '../../api/api.js';
 import { splitMaterial } from '../../utils/material.js';
-import { questionImages } from '../../utils/q-imgs.js';
+import { questionImages, optionImages } from '../../utils/q-imgs.js';
 import { buildPaceRows, fmtMin } from '../../exam/exam-pace.js';
 import { buildExamRedoSet } from '../../exam/exam-redo.js';
 import { buildExamReportShareText } from '../../exam/exam-share.js';
@@ -320,7 +326,7 @@ const TPL_NAME_TO_ID = [
 
 export default {
   data() {
-    return { loading: true, loadErr: '', aid: null, report: null, history: [], targetScore: null, detail: null, matOpen: false, navMode: 'all', navDir: 'fade', shareCopied: false, detailFavPop: false, favs: uni.getStorageSync('favQuestions') || [], rankData: null, nextReco: null, reportOpen: false, reportType: '', reportDetail: '', reportBusy: false, reportedIds: {}, reportTypes: ['答案错误', '解析错误', '题干或选项错字', '图片缺失', '分类错误', '重复题', '其他'], reasonOpts: ['粗心大意', '概念不清', '方法不会', '纯蒙的'], askSeenTick: 0, themeTick: 0 };
+    return { loading: true, loadErr: '', aid: null, report: null, history: [], allHistory: [], historyScope: 'paper', targetScore: null, detail: null, matOpen: false, navMode: 'all', navDir: 'fade', shareCopied: false, detailFavPop: false, favs: uni.getStorageSync('favQuestions') || [], rankData: null, nextReco: null, reportOpen: false, reportType: '', reportDetail: '', reportBusy: false, reportedIds: {}, reportTypes: ['答案错误', '解析错误', '题干或选项错字', '图片缺失', '分类错误', '重复题', '其他'], reasonOpts: ['粗心大意', '概念不清', '方法不会', '纯蒙的'], askSeenTick: 0, themeTick: 0 };
   },
   computed: {
     accuracy() {
@@ -375,6 +381,9 @@ export default {
       return splitMaterial(d.question, d.material_hash);
     },
     /** 解析浮层 KgQuestionCard 入参（只读展示，图片走 imgUrl 补全域名） */
+    activeHistory() {
+      return this.historyScope === 'all' ? this.allHistory : this.history;
+    },
     detailQ() {
       const d = this.detail;
       const m = this.detailMat;
@@ -384,12 +393,12 @@ export default {
         stem: m ? m.stem : String(d.question || ''),
         material: m ? m.material : '',
         images: questionImages(d).map((p) => this.imgUrl(p)),
+        lawStatus: d.law_status || '',
       };
     },
     detailOpts() {
       const o = (this.detail && this.detail.options) || {};
-      const oi = (this.detail && this.detail.option_imgs) || {};
-      return Object.keys(o).map((k) => ({ key: k, text: String(o[k] == null ? '' : o[k]), images: ((oi[k] || []).map(this.imgUrl)) }));
+      return Object.keys(o).map((k) => ({ key: k, text: String(o[k] == null ? '' : o[k]), images: optionImages(this.detail, k).map(this.imgUrl) }));
     },
     /** KgAnalysisCard stats：与 qStatLine 同口径（attempt_count/correct_ratio/most_wrong），无 avg_secs 字段则不显示平均用时 */
     detailStats() {
@@ -650,11 +659,17 @@ export default {
       this.loading = false;
     },
     async loadHistory() {
+      const uid = encodeURIComponent(anonUid());
       try {
-        const d = await request(
-          '/api/exam/attempts?uid=' + encodeURIComponent(anonUid()) + '&paper_id=' + this.report.paper.id + '&limit=10'
-        );
-        this.history = (d.items || []).slice().reverse();
+        const [same, all] = await Promise.all([
+          request('/api/exam/attempts?uid=' + uid + '&paper_id=' + this.report.paper.id + '&limit=10').catch(() => ({ items: [] })),
+          request('/api/exam/attempts?uid=' + uid + '&limit=20').catch(() => ({ items: [] })),
+        ]);
+        this.history = ((same && same.items) || []).slice().reverse();
+        const rawAll = (all && all.items) || [];
+        const realOnly = rawAll.filter((a) => !a.kind || a.kind !== 'mock');
+        this.allHistory = (realOnly.length > 1 ? realOnly : rawAll).slice(0, 10).reverse();
+        this.historyScope = this.history.length > 1 ? 'paper' : 'all';
       } catch (e) { /* 非关键路径 */ }
     },
     async loadProfile() {
@@ -746,7 +761,7 @@ export default {
         uni.redirectTo({ url });
         return;
       }
-      uni.redirectTo({ url: '/pkgA/exam/exam?paper_id=' + p.id });
+      uni.redirectTo({ url: '/pkgA/exam/exam?paper_id=' + (p.merged_into_pid || p.id) });
     },
     fmtMin,
     imgUrl(p) {
@@ -855,6 +870,12 @@ export default {
 .prow-fill { width: 100%; height: 100%; background: var(--brand); border-radius: var(--r-full); transform-origin: left center; transition: transform var(--dur-slow) var(--ease-decel); }
 .prow-fill.over { background: var(--bad); }
 .prow-v { display: block; font-size: var(--fs-caption); color: var(--ink-2); margin-top: var(--sp-4); }
+.hist-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-12); }
+.hist-hd .h { margin-bottom: 0; }
+.hist-tabs { display: flex; gap: var(--sp-4); background: var(--fill); padding: 2px; border-radius: var(--r-full); }
+.hist-tab { position: relative; padding: 4px var(--sp-10); border-radius: var(--r-full); font-size: var(--fs-caption); color: var(--ink-3); cursor: pointer; }
+.hist-tab::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: var(--hit-min); transform: translateY(-50%); }
+.hist-tab.on { background: var(--card); color: var(--brand-text); font-weight: 600; }
 .curve { display: flex; align-items: flex-end; gap: var(--sp-8); height: 120px; padding: var(--sp-4) 0; }
 .curve-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 24px; }
 .curve-v { font-size: var(--fs-caption); color: var(--ink-2); margin-bottom: var(--sp-4); }

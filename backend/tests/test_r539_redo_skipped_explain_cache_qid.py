@@ -191,8 +191,15 @@ def test_stream_cache_hit_without_row_qid_uses_request_or_none(client, monkeypat
     text = _linked_text(qid)
     legacy = {"module": "ziliao", "question_type": "单选题", "question_text": text.strip(), "user_answer": None, "explanation": "R421 前落库无 qid", "qid": None}
     monkeypatch.setattr(db, "get_explain_cache", lambda k: dict(legacy))
+
+    async def _fake_stream(extracted, user_answer=None, with_thinking=True):
+        yield ("d", "题库直通重算解析")
+
+    monkeypatch.setattr(ai_api.engine, "explain_stream", _fake_stream)
+    # 携带 question_id > 0 时跳过无 qid 的前置裸缓存，走题库直通约束（P1-18）
     meta = _sse(client.post("/api/explain/stream", data={"text": text, "question_id": str(qid)}).text)[0][1]
-    assert meta["cached"] is True and meta["qid"] == qid
+    assert meta["cached"] is False and meta["qid"] == qid
+    # 无 question_id 或 question_id=0 时仍命中裸缓存且 qid 为 None
     meta = _sse(client.post("/api/explain/stream", data={"text": text}).text)[0][1]
     assert meta["cached"] is True and meta["qid"] is None
     meta = _sse(client.post("/api/explain/stream", data={"text": text, "question_id": "0"}).text)[0][1]

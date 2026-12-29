@@ -62,6 +62,7 @@ ANSWER_CONCLUSION_RE = re.compile(
     rf"{_CONCLUSION_LEAD}[，,]?\s*(?:本题|答案)?\s*(?:应该选择|应该选|应选择|应选|选择|选)\s*[：:]?\s*{_LETTER}"
     rf"|(?:正确答案|本题答案|答案)\s*(?:应选择|应选|选择|选|应为|为|是|[：:])\s*[：:]?\s*{_LETTER}"
     rf"|{_CONCLUSION_LEAD}[，,]?\s*{_LETTER}\s*(?:项|选项)?\s*(?:当选|正确|符合题意|为正确答案|为答案)"
+    rf"|[，,；;]\s*(?:应选|选)\s*([A-Da-d])(?=[。；！？\n]|$)"
 )
 _SINGLE_ANSWER_RE = re.compile(r"^[A-D]$")
 # hs 讲解内部自相矛盾（结论字母与 answer 一致，answer_letter_conflict 抓不到）：
@@ -69,11 +70,20 @@ _SINGLE_ANSWER_RE = re.compile(r"^[A-D]$")
 _HS_MATCH_LETTER_RE = re.compile(r"(?:计算)?结果与选项\s*([A-D])\s*(?:项)?一致")
 _QUOTED_OPTION_RE = re.compile(r"([A-D])\s*项\s*[“\"‘']([^”\"’'\n]{2,40})[”\"’']")
 _OPT_NORM_RE = re.compile(r"[\s；;，,、“”\"'‘’。]")
+_NEG_STEM_RE = re.compile(r"(?:不正确|错误的是|不符|不属于|没有|不能|不是|除外|无关|违背|有误|不能推出|无法推出|最不能|说法错误)")
+_POS_LETTER_AFFIRM_RE = re.compile(
+    r"(?:^|[。；！？\n])([^。；！？\n]{0,24}?\b([A-D])\s*项(?:完全)?(?:当选|为正确答案|正确|符合题意|成立)[^。；！？\n]{0,16})(?=[。；！？\n]|$)"
+)
+_POS_AFFIRM_NEGATE_RE = re.compile(r"(?:不选|排除|不正确|错误|但|不过|然而|并非|不是|却|虽然|尽管)")
+_POS_AFFIRM_DISPUTED_RE = re.compile(r"(?:争议题|两种规律|方法二|解法二|解析二|若理解为)")
 
 PENALTY_HS_SELFCHECK = 40
 PENALTY_HS_PIPELINE_NOTE = 15
 PENALTY_PSEUDO_ZH = 30
 PENALTY_ANSWER_CONFLICT = 30
+PENALTY_FORMULA_DROPPED = 15
+PENALTY_HS_ANSWER_REF = 35
+PENALTY_HS_POS_DRIFT = 25
 
 
 def hs_selfcheck_failed(hs: str) -> bool:
@@ -82,6 +92,17 @@ def hs_selfcheck_failed(hs: str) -> bool:
 
 def pseudo_zh_hits(text: str) -> int:
     return len(PSEUDO_ZH_RE.findall(text or ""))
+
+
+def pseudo_zh_suspect(text: str | None) -> bool:
+    """长文段天然可能含 3 处以上正常「X着Y的Z」表达；兼顾命中数与密度（≥3 且每百字 ≥1.5 处），降长文误杀。"""
+    s = (text or "").strip()
+    if not s:
+        return False
+    hits = pseudo_zh_hits(s)
+    if hits < PSEUDO_ZH_MIN_HITS:
+        return False
+    return hits / max(1.0, len(s) / 100.0) >= 1.5
 
 
 def _cjk_space_sub(m: re.Match) -> str:
@@ -327,13 +348,40 @@ def option_quote_mislabel(row: dict, text: str | None) -> list[tuple[str, str]]:
     return hits
 
 
+def hs_positive_letter_drift(row: dict) -> str | None:
+    """单选题 hs_explanation 正向肯定了与 answer 不同的选项字母（如「B项正确/当选」但 answer=A）。
+    自动豁免选非题（「下列说法错误的是」）与明确争议题，避免误报「A项正确，排除」。"""
+    answer = (row.get("answer") or "").strip().upper()
+    if not _SINGLE_ANSWER_RE.match(answer):
+        return None
+    hs = (row.get("hs_explanation") or "").strip()
+    if not hs or _POS_AFFIRM_DISPUTED_RE.search(hs):
+        return None
+    stem = (row.get("question") or "").strip()
+    is_neg_stem = bool(_NEG_STEM_RE.search(stem))
+    drifted: set[str] = set()
+    for m in _POS_LETTER_AFFIRM_RE.finditer(hs):
+        clause, letter = m.group(1), m.group(2).upper()
+        if letter == answer:
+            continue
+        if _POS_AFFIRM_NEGATE_RE.search(clause):
+            continue
+        # 选非题只抓强终局词（当选/为正确答案），不抓「A项正确」逐项核验句
+        if is_neg_stem and not re.search(r"(?:当选|为正确答案)", clause):
+            continue
+        drifted.add(letter)
+    return sorted(drifted)[0] if len(drifted) == 1 else None
+
+
 def hs_self_conflict(row: dict) -> str | None:
-    """hs_explanation 内部自相矛盾：字母比对句与结论不同 / 选项引文贴错字母。命中返回信号名，否则 None。"""
+    """hs_explanation 内部自相矛盾：字母比对句与结论不同 / 选项引文贴错字母 / 正向肯定他项。命中返回信号名，否则 None。"""
     hs = row.get("hs_explanation")
     if hs_letter_inconsistent(hs):
         return "letter"
     if option_quote_mislabel(row, hs):
         return "quote"
+    if hs_positive_letter_drift(row):
+        return "pos_drift"
     return None
 
 
@@ -348,8 +396,11 @@ def strip_page_footers(text: str | None) -> str:
 
 
 # ---- 入库门禁静态规则 R8–R13（w12c-content-human.md §4）：纯函数，只判定不改写 ----
-# R8 流水线内部措辞（引用「答题参考」而非讲依据）：hard 拒收。
-ANSWER_REF_RE = re.compile(r"与题给答案一致|官方解析(?:已定位|有误)?|题库答案|参考答案(?:为|是)|标准答案(?:为|是)|给定答案")
+# R8 流水线内部措辞与草稿思维链泄漏（引用答题参考 / 算错反悔 / 暴露方法库编号）：hard 拒收。
+ANSWER_REF_RE = re.compile(
+    r"与题给答案一致|官方解析(?:已定位|有误)?|官方口径|题库(?:标准)?答案|参考答案(?:为|是)|标准答案(?:为|是)|给定答案"
+    r"|方法库\s*\d+|选项没有|算错[了？?]|重新计算|重新加[一总]?|分歧点|扯淡"
+)
 # R9 伪排错句：句首 2–3 个选项字母 + 封闭谓语表，句内无引文/具体化词（「A、C为包含关系，D为容纳关系」有理由，不入）。
 _HOLLOW_LEAD_RE = re.compile(r"^\s*[A-D](?:\s*[、,，]\s*[A-D]){1,2}\s*(?:项|选项)?")
 _HOLLOW_PRED_RE = re.compile(r"均是绝对化|无据判断|均不符|无关|语义不合|计算错误|均属错误")
@@ -361,14 +412,14 @@ _SHELL_UNIT_RE = re.compile(r"#(?:亿元|万元|万人|亿|万|千|百|元|人|�
 _SHELL_ALPHA_RE = re.compile(r"[A-Za-zＡ-Ｚａ-ｚ]+")
 SHELL_DUP_RATIO = 0.9
 SHELL_MIN_LEN = 20  # 壳短于此（「解析。」「故选X。」）不具模板识别度，不参与比对
-# R11 算式复算：只认 a[×÷+-]b=c 三元纯数字（两侧无数字/运算符/≈/约/%/‰ 粘连；连式「30+20-8=42」、斜杠除法「40/12=3余4」、
-# 结果带万/亿量级「112×800=8.96万」、日期「6+14=9月20日」、ASCII x 连式「25x100+200=2700」不认），误差 >2% 判可疑。匹配前先剔除运算符/等号两侧空白。
+# R11 算式复算：只认 a[×÷+-]b=c 三元纯数字（两侧无数字/运算符/幂/比值/余数/字母变量/≈/约/%/‰ 粘连），误差 >2% 判可疑。
 _ARITH_RE = re.compile(
-    r"(?<![\d.%‰≈约≒~×÷*/xX＋+－\-−])(\d+(?:\.\d+)?)([×÷＋+－\-−])(\d+(?:\.\d+)?)[=＝](\d+(?:\.\d+)?)(?![\d.%‰×÷*/xX＋+－\-−=＝余又万亿月日])"
+    r"(?<![\d.%‰≈约≒~×÷*/xX＋+－\-−\^：:A-Za-z])(\d+(?:\.\d+)?)([×÷＋+－\-−])(\d+(?:\.\d+)?)[=＝](\d+(?:\.\d+)?)(?![\d.%‰×÷*/xX＋+－\-−=＝余又万亿月日\^…：:A-Za-z])"
 )
 _ARITH_WS_RE = re.compile(r"\s*([×÷*/xX＋+－\-−=＝])\s*")
 ARITH_TOLERANCE = 0.02
-_ARITH_APPROX_BEFORE_RE = re.compile(r"(?:约|大约|约为|近似|≈|≒|~)\s*$")
+_ARITH_APPROX_BEFORE_RE = re.compile(r"(?:约|大约|约为|近似|≈|≒|~|mod\s*)\s*$", re.I)
+_ARITH_REMAINDER_AFTER_RE = re.compile(r"^(?:\s*(?:\.{2,}|…+|余|mod\b))", re.I)
 # R12 合成题族指纹（source='original' 站内合成题的母版）：命中 ≥2 项即视为同族。
 _FAMILY_FPS = (
     re.compile(r"同比增长\s*28\s*[%％]"),
@@ -412,11 +463,13 @@ def shell_similar(sig_a: str, sig_b: str, ratio: float = SHELL_DUP_RATIO) -> boo
 
 
 def arith_suspect(text: str | None) -> list[str]:
-    """R11：返回复算误差 >ARITH_TOLERANCE 的算式原文（「12×3=48」）；百分比/约等/省略前项不判。"""
+    """R11：返回复算误差 >ARITH_TOLERANCE 的算式原文（「12×3=48」）；百分比/约等/余数/幂/模运算/变量项不判。"""
     hits = []
     text = _ARITH_WS_RE.sub(r"\1", text or "")
     for m in _ARITH_RE.finditer(text):
-        if _ARITH_APPROX_BEFORE_RE.search(text[max(0, m.start() - 4) : m.start()]):
+        if _ARITH_APPROX_BEFORE_RE.search(text[max(0, m.start() - 6) : m.start()]):
+            continue
+        if _ARITH_REMAINDER_AFTER_RE.search(text[m.end() : m.end() + 8]):
             continue
         a, op, b, c = float(m.group(1)), m.group(2), float(m.group(3)), float(m.group(4))
         if op == "×":
@@ -520,16 +573,21 @@ def score_question(row: dict) -> int:
     if not re.search(r"(如下图|如图|下表|见图)", question) or row.get("image"):
         score += 3  # 引用图表但无图的题干扣分
 
-    # 2) 选项完整性（0-20）
+    # 2) 选项完整性（0-20，支持 option_imgs 图片选项不误扣）
+    opt_imgs = _parse_options(row.get("option_imgs"))
+    img_keys = {k.strip().upper() for k, v in opt_imgs.items() if v}
     filled = [v for v in opts.values() if str(v).strip()]
-    if len(filled) >= 4:
+    eff_n = max(len(filled), len(img_keys))
+    if eff_n >= 4:
         score += 12
-    elif len(filled) >= 2:
+    elif eff_n >= 2:
         score += 6
-    if len(filled) >= 2 and len({str(v).strip() for v in filled}) == len(filled):
-        score += 4  # 选项无重复
-    if answer and answer in {k.strip().upper() for k in opts}:
-        score += 4  # 答案落在选项内
+    if (len(filled) >= 2 and len({str(v).strip() for v in filled}) == len(filled)) or len(img_keys) >= 2:
+        score += 4  # 选项无重复（或有独立选项图）
+    all_opt_keys = {k.strip().upper() for k in opts} | img_keys
+    ans_letters = [ch for ch in answer if "A" <= ch <= "H"]
+    if ans_letters and all(ch in all_opt_keys for ch in ans_letters):
+        score += 4  # 答案落在选项内（兼容多选）
 
     # 3) 解析完整性/长度/结构（0-40）
     best = max(len(expl), len(hs))
@@ -539,6 +597,8 @@ def score_question(row: dict) -> int:
         score += 6
     if best >= 80:
         score += 8
+    elif row.get("module") == "shuliang" and best >= 20 and re.search(r"[=＝×÷+\-]", expl + hs):
+        score += 6  # 精炼数学算式解析不过度扣分
     if best >= 200:
         score += 4
     combined = expl + hs
@@ -566,12 +626,16 @@ def score_question(row: dict) -> int:
     # 5) 内容自证缺陷扣分
     if hs_selfcheck_failed(hs):
         score -= PENALTY_HS_SELFCHECK
+    elif hs and hs_answer_reference(hs):
+        score -= PENALTY_HS_ANSWER_REF
     if HS_PIPELINE_NOTE_RE.search(hs):
         score -= PENALTY_HS_PIPELINE_NOTE
-    if row.get("module") == "yanyu" and pseudo_zh_hits(question_text(row)) >= PSEUDO_ZH_MIN_HITS:
+    if row.get("module") == "yanyu" and pseudo_zh_suspect(question_text(row)):
         score -= PENALTY_PSEUDO_ZH
     if answer_letter_conflict(row) or hs_self_conflict(row):
         score -= PENALTY_ANSWER_CONFLICT
+    if not hs and formula_dropped(row):
+        score -= PENALTY_FORMULA_DROPPED
 
     return max(0, min(100, score))
 

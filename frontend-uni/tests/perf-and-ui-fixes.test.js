@@ -109,7 +109,7 @@ describe('Frontend 6 UX & Layout Fixes', () => {
   it('shenlun detail fixes title header outside scroll-view and measures split via window.innerHeight', () => {
     const sl = read('../src/pkgA/shenlun/shenlun.vue');
     expect(sl).toContain('<view class="d-l-hd">');
-    expect(sl).toContain('<scroll-view scroll-y class="d-l-body" :show-scrollbar="false">');
+    expect(sl).toContain('<scroll-view scroll-y class="d-l-body" :scroll-into-view="matScrollId" scroll-with-animation :show-scrollbar="false">');
     expect(sl).toContain('window.innerHeight');
     expect(sl).not.toMatch(/\.paper-tag\s*\{[^}]*overflow:\s*hidden/);
   });

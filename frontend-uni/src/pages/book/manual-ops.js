@@ -4,7 +4,16 @@ import { request, anonUid, scanSheet, trackEvent } from '../../api/api.js';
 import { toastErrFrom } from '../../utils/toast.js';
 import { emptyManualEntry, manualEntryError, manualEntryBody, manualSavedToast } from '../../book/book-manual-entry.js';
 import { recordScanPage } from '../../exam/paper-scan-pages.js';
-import { scanRowJumpable, findScanMistake, pageNFor } from '../../exam/paper-scan-jump.js';
+import { scanRowJumpable, findScanMistake as _findScanMistake, pageNFor } from '../../exam/paper-scan-jump.js';
+
+function findScanMistake(items, qid) {
+  const hit = _findScanMistake(items, qid);
+  if (hit) return hit;
+  const id = Number(qid) || 0;
+  if (!id || !Array.isArray(items)) return null;
+  const hits = items.filter((m) => m && (Number(m.question_id) === id || Number(m.canonical_qid) === id));
+  return hits.find((m) => !m.mastered) || hits[0] || null;
+}
 
 export const manualOps = {
     entryOpenSheet() {
@@ -63,7 +72,7 @@ export const manualOps = {
       this.scanOpen = false;
       this.load();
     },
-    // 「✗」行 → 关结果 sheet → 列表重拉后定位并展开同 question_id 的错题卡（走既有卡片详情，不新造路由）
+    // 「✗」行 → 关结果 sheet → 列表重拉后定位并展开同 question_id / canonical_qid 的错题卡（走既有卡片详情，不新造路由）
     scanRowJump(r) {
       if (!scanRowJumpable(this.scanResult, r)) return;
       this._pendingScanQid = r.question_id;

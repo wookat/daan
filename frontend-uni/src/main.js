@@ -64,7 +64,7 @@ if (typeof window !== 'undefined') {
 const isNativeCap = typeof window !== 'undefined' && !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 if (!isNativeCap && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && location.protocol !== 'file:') {
 	window.addEventListener('load', () => {
-		navigator.serviceWorker.register('sw.js').then((reg) => {
+		navigator.serviceWorker.register(((import.meta.env && import.meta.env.BASE_URL) || '/app/') + 'sw.js').then((reg) => {
 			// 主动校验 SW 更新：回前台即触发（浏览器自身校验最长间隔 24h，发版后存量用户尽快吃到新壳）
 			let last = 0;
 			const check = () => {

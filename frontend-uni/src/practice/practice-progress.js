@@ -1,5 +1,11 @@
 // R322：普通刷题「未完成练习」跨设备同步——上送收集与恢复归一纯函数。
 // 语义：非法输入一律 fail-closed（收集返回 null 不上送、恢复返回 null 不采纳）。
+import { normAnswerLetters } from '../review/review-opts.js';
+
+function cleanPickedLetters(raw) {
+  const s = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+  return /^[A-D]{1,4}$/.test(s) ? normAnswerLetters(s) : '';
+}
 
 export function collectPracticeProgress(items, idx, right, streak, bestStreak, module, submodule, source, ptitle, daily) {
   if (!Array.isArray(items) || !items.length || items.length > 100) return null;
@@ -9,7 +15,8 @@ export function collectPracticeProgress(items, idx, right, streak, bestStreak, m
   for (const q of items) {
     if (!q || !Number.isInteger(q.id) || q.id <= 0) return null;
     qids.push(q.id);
-    if (['A','B','C','D'].includes(q._picked)) picks[q.id] = q._picked;
+    const picked = cleanPickedLetters(q._picked);
+    if (picked) picks[q.id] = picked;
     if (Array.isArray(q._excl)) {
       const letters = q._excl.filter((x) => ['A','B','C','D'].includes(x));
       if (letters.length) excl[q.id] = letters.slice(0, 4);
@@ -46,22 +53,42 @@ export function resumeIndex(items, idx, picked = (q) => !!(q && q._picked)) {
   return any !== -1 ? any : i;
 }
 
-// R323：首页续练卡数据——本机 pendingSession 快照 -> {done,total,module}（无效/超期/已做完返回 null）
-export function parsePendingPractice(saved, now) {
+// R323：首页续练卡数据——本机 pendingSession 快照 -> {done,total,module}（无效/超期/已做完/uid 不匹配返回 null）
+export function parsePendingPractice(saved, now, curUid = '') {
   if (!saved || !Array.isArray(saved.items) || !saved.items.length) return null;
+  if (curUid && saved.uid && saved.uid !== curUid) return null;
   const t = Number(saved.t);
   if (!Number.isFinite(t) || now - t > 24 * 3600 * 1000) return null;
   const done = saved.items.filter((q) => q && q._picked).length;
   if (done >= saved.items.length) return null;
+  const sz = shizhengFromPending(saved, now);
   return {
     done,
     next: resumeIndex(saved.items, saved.idx) + 1,
     total: saved.items.length,
     module: typeof saved.lastModule === 'string' ? saved.lastModule : '',
-    ptitle: typeof saved.ptitle === 'string' ? saved.ptitle : '',
+    ptitle: (typeof saved.ptitle === 'string' && saved.ptitle) ? saved.ptitle : (sz ? shizhengPendingTitle(sz) : ''),
     redo: isRedoPending(saved),
     daily: dailyFromPending(saved, now),
+    ...(sz ? { shizheng: sz } : {}),
   };
+}
+
+export function shizhengFromPending(saved, now = Date.now()) {
+  const d = dailyMeta(saved && saved.shizheng);
+  if (!d) return null;
+  return { date: d.date, past: d.past || d.date !== cnDayOf(now) };
+}
+
+export function shizhengPendingTitle(d) {
+  if (!d) return '';
+  return d.past ? '往期时政 · ' + d.date : '时政每日一练';
+}
+
+export function shizhengPendingFor(saved, day, now, curUid = '') {
+  const p = parsePendingPractice(saved, now, curUid);
+  if (!p || !p.shizheng || p.shizheng.date !== day) return null;
+  return p;
 }
 
 // 每日一练场次的 pendingSession 以 daily:{date,past} 标记（无模块、无卷名）；恢复时据此还原打卡/全站成绩语义。
@@ -101,11 +128,13 @@ export function isRedoPending(saved) {
 
 export const REDO_PENDING_TITLE = '错题重练';
 
-// 续练卡/续练弹窗标题：按卷会话显卷名，错题重练显「错题重练」，普通练习为空（由调用方回落模块名）
+// 续练卡/续练弹窗标题：按卷会话显卷名，错题重练显「错题重练」，每日一练/时政显各自标题，普通练习为空（由调用方回落模块名）
 export function pendingTitle(saved, now = Date.now()) {
   if (!saved) return '';
   if (typeof saved.ptitle === 'string' && saved.ptitle) return saved.ptitle;
   if (isRedoPending(saved)) return REDO_PENDING_TITLE;
+  const sz = shizhengFromPending(saved, now);
+  if (sz) return shizhengPendingTitle(sz);
   return dailyPendingTitle(dailyFromPending(saved, now));
 }
 
@@ -128,7 +157,12 @@ export function redoItemsFromPending(saved) {
 // 恢复的会话里「已答错但没有错题 id」的题：POST /api/mistakes 回包前就退出/刷新，快照没来得及带上 _mid
 export function unlinkedWrongItems(items) {
   if (!Array.isArray(items)) return [];
-  return items.filter((q) => q && q._picked && q.answer && q._picked !== q.answer && !q._mid);
+  return items.filter((q) => {
+    if (!q || !q._picked || !q.answer || q._mid) return false;
+    const p = normAnswerLetters(q._picked);
+    const a = normAnswerLetters(q.answer);
+    return a ? p !== a : q._picked !== q.answer;
+  });
 }
 
 // 用本人错题本回填 _mid/_saved/_reason（题库题按 question_id，内联题按题干首行）；返回回填条数
@@ -197,7 +231,7 @@ export function adoptPracticeResume(d, now = Date.now()) {
   const items = d.items.map((q) => {
     const p = picks[q.id] != null ? picks[q.id] : picks[String(q.id)];
     const e = excl[q.id] != null ? excl[q.id] : excl[String(q.id)];
-    const picked = ['A','B','C','D'].includes(p) ? p : '';
+    const picked = cleanPickedLetters(p);
     const letters = Array.isArray(e)
       ? e.filter((x) => ['A','B','C','D'].includes(x)).slice(0, 4)
       : [];

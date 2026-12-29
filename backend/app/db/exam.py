@@ -8,7 +8,7 @@ import time
 
 import app.db as db
 
-__all__ = ["_answer_state", "_compose_paper", "_dominant_paper_source", "_ensure_exam_progress", "_ensure_exam_tables", "_list_exam_papers_base", "_paper_by_psource", "_paper_module_counts", "_refresh_papers_cache", "claim_exam_attempt", "claim_paper_submit", "clear_exam_progress", "create_mock_paper", "create_template_paper", "exam_active_qids", "exam_paper_filters", "exam_paper_social", "finish_exam_attempt", "get_exam_attempt", "get_exam_paper", "get_paper_export", "latest_exam_progress", "list_exam_attempts", "list_exam_papers", "list_papers", "paper_picks_hash", "paper_questions", "paper_submitted_pages", "save_exam_progress", "save_paper_export", "start_exam_attempt", "unclaim_exam_attempt", "upsert_exam_paper", "weak_tag3s"]
+__all__ = ["_answer_state", "_compose_paper", "_dominant_paper_source", "_ensure_exam_progress", "_ensure_exam_tables", "_ensure_paper_submits", "_list_exam_papers_base", "_paper_by_psource", "_paper_module_counts", "_refresh_papers_cache", "claim_exam_attempt", "claim_paper_submit", "clear_exam_progress", "create_mock_paper", "create_template_paper", "exam_active_qids", "exam_paper_filters", "exam_paper_social", "finish_exam_attempt", "get_exam_attempt", "get_exam_paper", "get_paper_export", "latest_exam_progress", "list_exam_attempts", "list_exam_papers", "list_papers", "paper_picks_hash", "paper_questions", "paper_submitted_pages", "resolve_exam_paper", "save_exam_progress", "save_paper_export", "start_exam_attempt", "unclaim_exam_attempt", "upsert_exam_paper", "weak_tag3s"]
 
 
 def list_papers() -> list[dict]:
@@ -54,8 +54,8 @@ def paper_questions(source: str, limit: int = 140, uid: str | None = None,
     conn = db.get_conn()
     rows: list[sqlite3.Row] = []
     if pid:
-        paper = get_exam_paper(pid)
-        qids: list[int] = (paper or {}).get("question_ids") or []
+        paper = resolve_exam_paper(pid)
+        qids: list[int] = exam_active_qids((paper or {}).get("question_ids") or [])
         if qids:
             by_id: dict[int, sqlite3.Row] = {}
             for chunk_start in range(0, len(qids), 900):
@@ -66,13 +66,35 @@ def paper_questions(source: str, limit: int = 140, uid: str | None = None,
                 ):
                     by_id[r["id"]] = r
             rows = [by_id[i] for i in qids if i in by_id]
-    if not rows:
-        rows = conn.execute(
-            """SELECT * FROM questions
-               WHERE source=? AND is_real=1 AND disabled=0
-               ORDER BY id LIMIT ?""",
-            (source, limit),
-        ).fetchall()
+    elif source:
+        if "canonical_id" in db.table_cols(conn, "questions"):
+            raw_ids = [
+                r["id"]
+                for r in conn.execute(
+                    "SELECT id FROM questions WHERE source=? AND is_real=1 "
+                    "AND (disabled=0 OR (disabled=1 AND canonical_id IS NOT NULL)) "
+                    "ORDER BY id LIMIT ?",
+                    (source, limit * 2),
+                )
+            ]
+            resolved = exam_active_qids(raw_ids)[:limit]
+            if resolved:
+                by_id = {}
+                for chunk_start in range(0, len(resolved), 900):
+                    chunk = resolved[chunk_start:chunk_start + 900]
+                    for r in conn.execute(
+                        f"SELECT * FROM questions WHERE disabled=0 AND id IN ({','.join('?' * len(chunk))})",
+                        chunk,
+                    ):
+                        by_id[r["id"]] = r
+                rows = [by_id[i] for i in resolved if i in by_id]
+        else:
+            rows = conn.execute(
+                """SELECT * FROM questions
+                   WHERE source=? AND is_real=1 AND disabled=0
+                   ORDER BY id LIMIT ?""",
+                (source, limit),
+            ).fetchall()
     done_qids: set[int] = set()
     wrong_qids: set[int] = set()
     if uid and rows:
@@ -119,10 +141,9 @@ def paper_picks_hash(items: list[dict]) -> str:
     return hashlib.sha1("|".join(parts).encode()).hexdigest()
 
 
-def claim_paper_submit(uid: str, code: str, page: int, picks_hash: str) -> float | None:
-    """记一次判分提交；同 (uid, code, page, 指纹) 已存在时不写并返回首次提交时刻，供调用方跳过重复落库。
-    同卷同页但答案不同视为新一次作答（正常返回 None）。"""
-    conn = db.get_conn()
+def _ensure_paper_submits(conn) -> None:
+    if db._is_ensured(conn, "paper_submits"):
+        return
     conn.execute(
         """CREATE TABLE IF NOT EXISTS paper_submits (
             uid TEXT NOT NULL,
@@ -133,6 +154,14 @@ def claim_paper_submit(uid: str, code: str, page: int, picks_hash: str) -> float
             PRIMARY KEY (uid, code, page, picks_hash)
         )"""
     )
+    db._mark_ensured(conn, "paper_submits")
+
+
+def claim_paper_submit(uid: str, code: str, page: int, picks_hash: str) -> float | None:
+    """记一次判分提交；同 (uid, code, page, 指纹) 已存在时不写并返回首次提交时刻，供调用方跳过重复落库。
+    同卷同页但答案不同视为新一次作答（正常返回 None）。"""
+    conn = db.get_conn()
+    _ensure_paper_submits(conn)
     now = time.time()
     cur = conn.execute(
         "INSERT OR IGNORE INTO paper_submits (uid, code, page, picks_hash, created_at) VALUES (?,?,?,?,?)",
@@ -234,6 +263,9 @@ def _ensure_exam_tables(conn):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ea_uid ON exam_attempts(uid, paper_id, id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ea_paper ON exam_attempts(paper_id, submitted_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ea_paper_sub ON exam_attempts(paper_id, submitted_at, uid)")
+    db.add_column_if_missing(conn, "exam_papers", "merged_into_pid", "INTEGER")
+    db.add_column_if_missing(conn, "exam_papers", "tier", "TEXT DEFAULT 'A'")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ep_tier ON exam_papers(kind, tier, year, region)")
     db.add_column_if_missing(conn, "exam_attempts", "secs", "TEXT")
     db.add_column_if_missing(conn, "exam_attempts", "marks", "TEXT")
     db.add_column_if_missing(conn, "exam_attempts", "probe", "INTEGER")
@@ -275,7 +307,8 @@ def upsert_exam_paper(title: str, kind: str, year: int | None, region: str | Non
 def _refresh_papers_cache(key: tuple) -> None:
     conn = db.get_conn()
     try:
-        _list_exam_papers_base(conn, *key, force=True)
+        kind, year, region, include_tier_c = key
+        _list_exam_papers_base(conn, kind, year, region, force=True, include_tier_c=include_tier_c)
     finally:
         conn.close()
         with db._papers_lock:
@@ -306,10 +339,11 @@ def _paper_module_counts(qids: list[int], mod_by_qid: dict[int, str]) -> dict[st
 
 
 def _list_exam_papers_base(conn, kind: str | None, year: int | None,
-                           region: str | None, force: bool = False) -> list[dict]:
+                           region: str | None, force: bool = False,
+                           include_tier_c: bool = False) -> list[dict]:
     """uid 无关的卷列表（含活跃题数 n / takers），按筛选键 TTL 缓存；
     过期后返回旧值并起后台线程刷新（stale-while-revalidate）。"""
-    key = (kind, year, region)
+    key = (kind, year, region, bool(include_tier_c))
     with db._papers_lock:
         hit = db._papers_cache.get(key)
         if hit and not force:
@@ -323,14 +357,20 @@ def _list_exam_papers_base(conn, kind: str | None, year: int | None,
     if kind:
         where.append("kind=?")
         args.append(kind)
+    else:
+        where.append("kind!='retired'")
+    if kind in ("zhenti", "mokao", None) and not include_tier_c and "tier" in db.table_cols(conn, "exam_papers"):
+        where.append("COALESCE(tier,'A')!='C'")
     if year:
         where.append("year=?")
         args.append(year)
     if region:
         where.append("region=?")
         args.append(region)
+    has_tier = "tier" in db.table_cols(conn, "exam_papers")
+    tier_sel = ", COALESCE(tier,'A') AS tier" if has_tier else ", 'A' AS tier"
     rows = conn.execute(
-        f"""SELECT id, title, kind, year, region, question_ids, duration_min, created_at
+        f"""SELECT id, title, kind, year, region, question_ids, duration_min, created_at{tier_sel}
             FROM exam_papers WHERE {' AND '.join(where)}
             ORDER BY year DESC, id DESC LIMIT 2000""",
         args,
@@ -346,21 +386,47 @@ def _list_exam_papers_base(conn, kind: str | None, year: int | None,
             takers[t["paper_id"]] = {"n": t["n"], "avg": t["avg"]}
     qids_by_paper = {r["id"]: json.loads(r["question_ids"] or "[]") for r in rows}
     all_ids = list({i for ids in qids_by_paper.values() for i in ids})
+    has_canon = "canonical_id" in db.table_cols(conn, "questions")
     active: set[int] = set()
+    canon_map: dict[int, int] = {}
     src_by_qid: dict[int, str] = {}
     mod_by_qid: dict[int, str] = {}
     for chunk_start in range(0, len(all_ids), 900):
         chunk = all_ids[chunk_start:chunk_start + 900]
-        for q in conn.execute(
-            f"SELECT id, source, is_real FROM questions WHERE disabled=0 AND id IN ({','.join('?' * len(chunk))})",
-            chunk,
-        ):
-            active.add(q["id"])
-            if q["is_real"] and q["source"]:
-                src_by_qid[q["id"]] = q["source"]
-    # module 单独查走 idx_q_disabled_module 覆盖索引（每次 IN 整段扫，尽量一次带全，不回宽行表）
-    for chunk_start in range(0, len(all_ids), 30000):
-        chunk = all_ids[chunk_start:chunk_start + 30000]
+        if has_canon:
+            for q in conn.execute(
+                f"SELECT id, disabled, canonical_id, source, is_real FROM questions WHERE id IN ({','.join('?' * len(chunk))})",
+                chunk,
+            ):
+                if q["disabled"] == 0:
+                    active.add(q["id"])
+                    if q["is_real"] and q["source"]:
+                        src_by_qid[q["id"]] = q["source"]
+                elif q["canonical_id"]:
+                    canon_map[q["id"]] = int(q["canonical_id"])
+        else:
+            for q in conn.execute(
+                f"SELECT id, source, is_real FROM questions WHERE disabled=0 AND id IN ({','.join('?' * len(chunk))})",
+                chunk,
+            ):
+                active.add(q["id"])
+                if q["is_real"] and q["source"]:
+                    src_by_qid[q["id"]] = q["source"]
+    if canon_map:
+        cids = list(set(canon_map.values()) - active)
+        for chunk_start in range(0, len(cids), 900):
+            chunk = cids[chunk_start:chunk_start + 900]
+            for q in conn.execute(
+                f"SELECT id, source, is_real FROM questions WHERE disabled=0 AND id IN ({','.join('?' * len(chunk))})",
+                chunk,
+            ):
+                active.add(q["id"])
+                if q["is_real"] and q["source"]:
+                    src_by_qid[q["id"]] = q["source"]
+    # module 单独查走 idx_q_disabled_module 覆盖索引（含已映射的 canonical_id，不回宽行表）
+    active_list = list(active)
+    for chunk_start in range(0, len(active_list), 30000):
+        chunk = active_list[chunk_start:chunk_start + 30000]
         for q in conn.execute(
             f"SELECT id, module FROM questions WHERE disabled=0 AND id IN ({','.join('?' * len(chunk))})",
             chunk,
@@ -371,10 +437,17 @@ def _list_exam_papers_base(conn, kind: str | None, year: int | None,
     for r in rows:
         d = dict(r)
         d.pop("question_ids")
-        d["_qids"] = [i for i in qids_by_paper[d["id"]] if i in active]
-        d["n"] = len(d["_qids"])
-        d["mods"] = _paper_module_counts(d["_qids"], mod_by_qid)
-        d["psource"] = _dominant_paper_source(qids_by_paper[d["id"]], src_by_qid)
+        resolved_qids: list[int] = []
+        seen_q: set[int] = set()
+        for i in qids_by_paper[d["id"]]:
+            tid = i if i in active else canon_map.get(i)
+            if tid and tid in active and tid not in seen_q:
+                seen_q.add(tid)
+                resolved_qids.append(tid)
+        d["_qids"] = resolved_qids
+        d["n"] = len(resolved_qids)
+        d["mods"] = _paper_module_counts(resolved_qids, mod_by_qid)
+        d["psource"] = _dominant_paper_source(resolved_qids, src_by_qid)
         soc = takers.get(d["id"])
         if soc and soc["n"] >= db._SOCIAL_MIN_N:
             d["takers"], d["avg_score"] = soc["n"], soc["avg"]
@@ -436,29 +509,60 @@ def exam_active_qids(question_ids: list[int]) -> list[int]:
     if not question_ids:
         return []
     conn = db.get_conn()
+    has_canon = "canonical_id" in db.table_cols(conn, "questions")
     active: set[int] = set()
+    canon_map: dict[int, int] = {}
     uniq = list(dict.fromkeys(question_ids))
     for chunk_start in range(0, len(uniq), 900):
         chunk = uniq[chunk_start:chunk_start + 900]
-        active.update(
-            r[0]
+        if has_canon:
             for r in conn.execute(
-                f"SELECT id FROM questions WHERE disabled=0 AND id IN ({','.join('?' * len(chunk))})",
+                f"SELECT id, disabled, canonical_id FROM questions WHERE id IN ({','.join('?' * len(chunk))})",
                 chunk,
+            ):
+                if r["disabled"] == 0:
+                    active.add(r["id"])
+                elif r["canonical_id"]:
+                    canon_map[r["id"]] = r["canonical_id"]
+        else:
+            active.update(
+                r[0]
+                for r in conn.execute(
+                    f"SELECT id FROM questions WHERE disabled=0 AND id IN ({','.join('?' * len(chunk))})",
+                    chunk,
+                )
             )
-        )
+    if canon_map:
+        cids = list(set(canon_map.values()) - active)
+        for chunk_start in range(0, len(cids), 900):
+            chunk = cids[chunk_start:chunk_start + 900]
+            active.update(
+                r[0]
+                for r in conn.execute(
+                    f"SELECT id FROM questions WHERE disabled=0 AND id IN ({','.join('?' * len(chunk))})",
+                    chunk,
+                )
+            )
     conn.close()
-    return [i for i in question_ids if i in active]
+    out: list[int] = []
+    seen: set[int] = set()
+    for i in question_ids:
+        tid = i if i in active else canon_map.get(i)
+        if tid and tid in active and tid not in seen:
+            seen.add(tid)
+            out.append(tid)
+    return out
 
 
 def exam_paper_filters(kind: str = 'zhenti') -> dict:
     conn = db.get_conn()
     _ensure_exam_tables(conn)
+    tier_cond = " AND COALESCE(tier,'A')!='C'" if (kind in ("zhenti", "mokao") and "tier" in db.table_cols(conn, "exam_papers")) else ""
     years = [dict(r) for r in conn.execute(
-        "SELECT year y, COUNT(*) n FROM exam_papers WHERE kind=? AND year IS NOT NULL "
+        f"SELECT year y, COUNT(*) n FROM exam_papers WHERE kind=?{tier_cond} AND year IS NOT NULL "
         "GROUP BY year ORDER BY year DESC", (kind,))]
     regions = [dict(r) for r in conn.execute(
-        "SELECT region r, COUNT(*) n FROM exam_papers WHERE kind=? AND region IS NOT NULL AND region!='' "
+        f"SELECT region r, COUNT(*) n FROM exam_papers WHERE kind=?{tier_cond} AND region IS NOT NULL AND region!='' "
         "GROUP BY region ORDER BY n DESC", (kind,))]
     conn.close()
     return {"years": years, "regions": regions}
@@ -491,6 +595,37 @@ def get_exam_paper(pid: int) -> dict | None:
     return d
 
 
+def resolve_exam_paper(pid: int) -> dict | None:
+    """解析有效试卷：遇 kind=='retired' 且 merged_into_pid 有效时自动跟随（防环，最多 5 跳）返回目标有效卷；
+    若目标仍为 retired 或 tier=='C' 或不存在则返回 None。"""
+    conn = db.get_conn()
+    _ensure_exam_tables(conn)
+    cur_pid: int | None = pid
+    seen: set[int] = set()
+    try:
+        for _ in range(6):
+            if not cur_pid or cur_pid in seen:
+                return None
+            seen.add(cur_pid)
+            row = conn.execute("SELECT * FROM exam_papers WHERE id=?", (cur_pid,)).fetchone()
+            if not row:
+                return None
+            d = dict(row)
+            if d.get("kind") == "retired":
+                nxt = d.get("merged_into_pid")
+                if nxt and int(nxt) != cur_pid:
+                    cur_pid = int(nxt)
+                    continue
+                return None
+            if (d.get("tier") or "A") == "C":
+                return None
+            d["question_ids"] = json.loads(d["question_ids"] or "[]")
+            return d
+        return None
+    finally:
+        conn.close()
+
+
 def create_mock_paper(n: int = 30, duration_min: int = 30) -> int:
     """迷你模考：随机组 n 题（按行测模块顺序），kind=mock 即时生成。"""
     share = {"changshi": 0.15, "yanyu": 0.3, "shuliang": 0.1, "panduan": 0.3, "ziliao": 0.15}
@@ -504,6 +639,7 @@ def _compose_paper(title_prefix: str, counts: dict, total: int, duration_min: in
     每模块先抽薄弱考点题（至多六成名额），再随机补齐——显著抬高薄弱占比同时保住卷型结构。"""
     conn = db.get_conn()
     _ensure_exam_tables(conn)
+    pt_cond = " AND COALESCE(pool_tier,'main')!='variant'" if "pool_tier" in db.table_cols(conn, "questions") else ""
     weak = weak or set()
     ids: list[int] = []
     for mod in db.MODULE_ORDER:
@@ -514,19 +650,19 @@ def _compose_paper(title_prefix: str, counts: dict, total: int, duration_min: in
         if weak:
             marks = ",".join("?" * len(weak))
             picked = [r["id"] for r in conn.execute(
-                f"SELECT id FROM questions WHERE module=? AND disabled=0 AND tag3 IN ({marks}) "
+                f"SELECT id FROM questions WHERE module=? AND disabled=0{pt_cond} AND tag3 IN ({marks}) "
                 "ORDER BY RANDOM() LIMIT ?", (mod, *weak, max(1, round(want * 0.6))))]
         left = want - len(picked)
         if left > 0:
             ph = ",".join("?" * len(picked)) or "0"
             picked += [r["id"] for r in conn.execute(
-                f"SELECT id FROM questions WHERE module=? AND disabled=0 AND id NOT IN ({ph}) "
+                f"SELECT id FROM questions WHERE module=? AND disabled=0{pt_cond} AND id NOT IN ({ph}) "
                 "ORDER BY has_hs DESC, RANDOM() LIMIT ?", (mod, *picked, left))]
         ids += picked[:want]
     if len(ids) < total:
         placeholders = ",".join("?" * len(ids)) or "0"
         ids += [r["id"] for r in conn.execute(
-            f"SELECT id FROM questions WHERE disabled=0 AND id NOT IN ({placeholders}) "
+            f"SELECT id FROM questions WHERE disabled=0{pt_cond} AND id NOT IN ({placeholders}) "
             "ORDER BY RANDOM() LIMIT ?", (*ids, total - len(ids)))]
     ids = ids[:total]
     title = title_prefix + " " + time.strftime("%m-%d %H:%M:%S") + " #" + secrets.token_hex(3)
@@ -659,7 +795,12 @@ def finish_exam_attempt(attempt_id: int, answers: dict, score: float, per_module
 def get_exam_attempt(attempt_id: int) -> dict | None:
     conn = db.get_conn()
     _ensure_exam_tables(conn)
-    row = conn.execute("SELECT * FROM exam_attempts WHERE id=?", (attempt_id,)).fetchone()
+    row = conn.execute(
+        """SELECT a.*, p.merged_into_pid, COALESCE(p.tier,'A') AS tier
+           FROM exam_attempts a LEFT JOIN exam_papers p ON p.id=a.paper_id
+           WHERE a.id=?""",
+        (attempt_id,),
+    ).fetchone()
     conn.close()
     if not row:
         return None
@@ -759,7 +900,8 @@ def list_exam_attempts(uid: str, paper_id: int | None = None, limit: int = 50) -
         args.append(paper_id)
     rows = conn.execute(
         f"""SELECT a.id, a.paper_id, a.started_at, a.submitted_at, a.score, a.per_module,
-                   p.title, p.kind, p.year, p.region, p.duration_min
+                   p.title, p.kind, p.year, p.region, p.duration_min,
+                   p.merged_into_pid, COALESCE(p.tier,'A') AS tier
             FROM exam_attempts a JOIN exam_papers p ON p.id=a.paper_id
             WHERE {where} ORDER BY a.id DESC LIMIT ?""",
         (*args, min(max(limit, 0), 100)),

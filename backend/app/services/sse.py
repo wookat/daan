@@ -25,16 +25,26 @@ def data_event(delta: str) -> str:
     return "data: " + json.dumps({"d": delta}, ensure_ascii=False) + "\n\n"
 
 
-async def pump_keepalive(coro, out_box: list, interval: float | None = None):
-    """等待协程完成期间定时发出 `: ping` 保活帧，防 Cloudflare 100s 代理 524 超时；结果写入 out_box[0]。"""
+async def pump_keepalive(
+    coro,
+    out_box: list,
+    interval: float | None = None,
+    emit_thinking: bool = False,
+):
+    """等待协程完成期间定时发出 `: ping` 保活帧，防 Cloudflare 100s 代理 524 超时；结果写入 out_box[0]。
+    emit_thinking=True 时同步下发 `event: thinking` 含已等待秒数，供前端实时更新等待进度。"""
     if interval is None:
         interval = KEEPALIVE_SEC
+    t0 = time.monotonic()
     task = asyncio.create_task(coro)
     try:
         while not task.done():
             done, _ = await asyncio.wait({task}, timeout=interval)
             if not done:
                 yield KEEPALIVE_COMMENT
+                if emit_thinking:
+                    secs = max(1, round(time.monotonic() - t0))
+                    yield "event: thinking\ndata: " + json.dumps({"secs": secs}) + "\n\n"
         out_box.append(await task)
     finally:
         if not task.done():

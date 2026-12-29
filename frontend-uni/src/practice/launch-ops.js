@@ -1,9 +1,9 @@
 // 每日一练 / 时政每日答 / 同考点强化启动器（practice.vue 抽离，方法 this 仍指组件实例）
 
-import { request, anonUid, trackEvent } from '../api/api.js';
+import { request, anonUid, trackEvent, fetchShizhengStatus } from '../api/api.js';
 import { humanErrorText } from '../utils/toast.js';
-import { dayKey } from '../home/checkin.js';
-import { dailyPendingFor, cnDayOf } from './practice-progress.js';
+import { dayKey, saveSzDaily } from '../home/checkin.js';
+import { dailyPendingFor, shizhengPendingFor, cnDayOf } from './practice-progress.js';
 
 export const launchOps = {
     async startDaily(archiveDate, src) {
@@ -17,7 +17,8 @@ export const launchOps = {
       if (this._starting) return;
       const cnDay = cnDayOf(Date.now());
       // 同一天的题组本机已有未做完快照时接着做，不重拉同一组从第 1 题覆盖进度
-      const pend = uni.getStorageSync('pendingSession');
+      const rawPend = uni.getStorageSync('pendingSession');
+      const pend = rawPend && rawPend.uid && rawPend.uid !== anonUid() ? null : rawPend;
       if (!this.session && dailyPendingFor(pend, archiveDate || cnDay, Date.now())) {
         this.adoptLocalPending(pend);
         return;
@@ -39,6 +40,7 @@ export const launchOps = {
         this.items = d.items.map((q) => ({ ...q, _saved: false }));
         this.idx = 0;
         this.picked = '';
+        this.multiSel = [];
         this.right = 0;
         this.streak = 0;
         this.bestStreak = 0;
@@ -69,6 +71,12 @@ export const launchOps = {
     },
     async startShizheng(archiveDate) {
       if (this._starting) return;
+      const targetDay = archiveDate || dayKey();
+      const pend = uni.getStorageSync('pendingSession');
+      if (!this.session && shizhengPendingFor(pend, targetDay, Date.now(), anonUid())) {
+        this.adoptLocalPending(pend);
+        return;
+      }
       this._starting = true;
       uni.showLoading({ title: '出题中…', mask: true });
       if (this.beiMode) {
@@ -84,13 +92,21 @@ export const launchOps = {
           return;
         }
         this._shizheng = true;
-        this._szPast = past;
-        this._szDate = d.date;
+        this._szPast = !!past;
+        this._szDate = d.date || targetDay;
+        this._daily = false;
+        this._dailyDate = '';
+        this._dailyPast = false;
+        this._source = 'shizheng';
+        this._ptitle = null;
+        this._redoItems = null;
+        this._reinforce = void 0;
         this.lastModule = '时政';
         this.lastSubmodule = null;
         this.items = d.items.map((q) => this._mapShizheng(q));
         this.idx = 0;
         this.picked = '';
+        this.multiSel = [];
         this.right = 0;
         this.streak = 0;
         this.bestStreak = 0;
@@ -99,6 +115,7 @@ export const launchOps = {
         this.percentile = null;
         this.session = true;
         this.startQTimer();
+        this.saveSession();
       } catch (e) {
         uni.hideLoading();
         uni.showToast({ title: '加载失败：' + humanErrorText(e, '请稍后重试'), icon: 'none' });
@@ -108,7 +125,18 @@ export const launchOps = {
     },
     async reviewShizheng() {
       const day = dayKey();
-      const rec = this.szDaily.days[day];
+      let rec = this.szDaily && this.szDaily.days && this.szDaily.days[day];
+      if (!rec) {
+        try {
+          const st = await fetchShizhengStatus(anonUid(), day);
+          if (st && (st.done || st.completed || st.record)) {
+            rec = st.record || { right: st.right || 0, best: st.best || 0, picks: st.picks || {}, secs: st.secs || {} };
+            if (!this.szDaily.days) this.szDaily.days = {};
+            this.szDaily.days[day] = rec;
+            saveSzDaily(anonUid(), this.szDaily);
+          }
+        } catch (e) { /* 离线或后端未开启则按未完成开练 */ }
+      }
       if (!rec) {
         this.startShizheng();
         return;
@@ -119,10 +147,22 @@ export const launchOps = {
         uni.hideLoading();
         this._shizheng = false;
         this.lastModule = '时政';
+        const pickOf = (q, i) => {
+          if (!rec.picks) return '';
+          if (Array.isArray(rec.picks)) return rec.picks[i] || '';
+          const id = q && q.id != null ? String(q.id) : '';
+          return (id && (rec.picks[q.id] || rec.picks[id])) || rec.picks[String(i)] || '';
+        };
+        const secsOf = (q, i) => {
+          if (!rec.secs) return 0;
+          if (Array.isArray(rec.secs)) return rec.secs[i] || 0;
+          const id = q && q.id != null ? String(q.id) : '';
+          return Number((id && (rec.secs[q.id] || rec.secs[id])) || rec.secs[String(i)] || 0);
+        };
         this.items = (d.items || []).map((q, i) => ({
           ...this._mapShizheng(q),
-          _picked: (rec.picks || [])[i] || '',
-          _secs: (rec.secs || [])[i] || 0,
+          _picked: pickOf(q, i),
+          _secs: secsOf(q, i),
           _logged: true,
           _saved: true,
         }));
@@ -130,6 +170,7 @@ export const launchOps = {
         this.bestStreak = rec.best || 0;
         this.idx = this.items.length;
         this.picked = '';
+        this.multiSel = [];
         this.resultSent = true;
         this.session = true;
         this.stopQTimer();
@@ -168,6 +209,7 @@ export const launchOps = {
         this.items = d.items.map((it) => ({ ...it, _saved: false }));
         this.idx = 0;
         this.picked = '';
+        this.multiSel = [];
         this.right = 0;
         this.streak = 0;
         this.bestStreak = 0;

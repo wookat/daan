@@ -44,8 +44,13 @@ export function reviewOptionsFull(opts) {
   return Array.isArray(opts) && opts.some((x) => x && (x.t || (Array.isArray(x.imgs) && x.imgs.length > 0)));
 }
 
+// 答案字母统一归一化：仅保留 A–D 大写字母、去重并按字母升序排列（空/无字母返回 ''）
+export function normAnswerLetters(s) {
+  const raw = String(s || '').toUpperCase().replace(/[^A-D]/g, '');
+  return raw ? [...new Set(raw)].sort().join('') : '';
+}
+
 // 正确答案归一化：从字段文本提取 A–D 字母集（多选排序去重），无字母返回 null
 export function extractLetter(s) {
-  const m = /[A-D]+/.exec(String(s || '').toUpperCase());
-  return m ? [...new Set(m[0])].sort().join('') : null;
+  return normAnswerLetters(s) || null;
 }

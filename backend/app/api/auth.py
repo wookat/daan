@@ -505,16 +505,117 @@ def _uid_columns(conn) -> list[tuple[str, str, bool]]:
     return out
 
 
+_NEWER_WINS_TABLES = frozenset({"practice_progress", "review_cur", "user_profile"})
+
+
+def _merge_mistakes(conn, anon: str, target: str) -> int:
+    """归并 mistakes：同题（按 question_id 非空优先，否则按 question_text）合并计数与较早 next_review 后删匿名行，避免双卡。"""
+    anon_rows = conn.execute(
+        "SELECT id, question_id, question_text, times, wrong_review_count, next_review, mastered, created_at "
+        "FROM mistakes WHERE uid=?",
+        (anon,),
+    ).fetchall()
+    has_review_log = db.table_exists(conn, "review_log")
+    moved = 0
+    for ar in anon_rows:
+        tr = None
+        if ar["question_id"] is not None:
+            tr = conn.execute(
+                "SELECT id, times, wrong_review_count, next_review, mastered, created_at "
+                "FROM mistakes WHERE uid=? AND question_id=? ORDER BY id LIMIT 1",
+                (target, ar["question_id"]),
+            ).fetchone()
+        if tr is None and ar["question_text"]:
+            if ar["question_id"] is None:
+                tr = conn.execute(
+                    "SELECT id, times, wrong_review_count, next_review, mastered, created_at "
+                    "FROM mistakes WHERE uid=? AND question_text=? ORDER BY id LIMIT 1",
+                    (target, ar["question_text"]),
+                ).fetchone()
+            else:
+                tr = conn.execute(
+                    "SELECT id, times, wrong_review_count, next_review, mastered, created_at "
+                    "FROM mistakes WHERE uid=? AND question_id IS NULL AND question_text=? ORDER BY id LIMIT 1",
+                    (target, ar["question_text"]),
+                ).fetchone()
+        if tr is not None:
+            new_times = (tr["times"] or 1) + (ar["times"] or 1)
+            new_wrc = (tr["wrong_review_count"] or 0) + (ar["wrong_review_count"] or 0)
+            t_nr, a_nr = tr["next_review"], ar["next_review"]
+            if t_nr is not None and a_nr is not None:
+                new_nr = min(t_nr, a_nr)
+            elif t_nr is not None:
+                new_nr = min(t_nr, ar["created_at"]) if ar["created_at"] is not None else t_nr
+            elif a_nr is not None:
+                new_nr = min(a_nr, tr["created_at"]) if tr["created_at"] is not None else a_nr
+            else:
+                new_nr = None
+            new_mastered = 1 if (tr["mastered"] and ar["mastered"]) else 0
+            conn.execute(
+                "UPDATE mistakes SET times=?, wrong_review_count=?, next_review=?, mastered=?, "
+                "question_id=COALESCE(question_id, ?) WHERE id=?",
+                (new_times, new_wrc, new_nr, new_mastered, ar["question_id"], tr["id"]),
+            )
+            if has_review_log:
+                conn.execute("UPDATE review_log SET mistake_id=? WHERE mistake_id=?", (tr["id"], ar["id"]))
+            conn.execute("DELETE FROM mistakes WHERE id=?", (ar["id"],))
+            moved += 1
+        else:
+            cur = conn.execute("UPDATE mistakes SET uid=? WHERE id=?", (target, ar["id"]))
+            moved += cur.rowcount
+    return moved
+
+
+def _merge_newer_wins(conn, table: str, col: str, anon: str, target: str) -> int:
+    """对单行状态表（practice_progress / review_cur / user_profile）按 updated_at 保留较新者。"""
+    a_row = conn.execute(f'SELECT * FROM "{table}" WHERE "{col}"=?', (anon,)).fetchone()
+    if not a_row:
+        return 0
+    t_row = conn.execute(f'SELECT * FROM "{table}" WHERE "{col}"=?', (target,)).fetchone()
+    if not t_row:
+        cur = conn.execute(f'UPDATE "{table}" SET "{col}"=? WHERE "{col}"=?', (target, anon))
+        return cur.rowcount
+    a_ts = float(a_row["updated_at"] or 0)
+    t_ts = float(t_row["updated_at"] or 0)
+    if a_ts > t_ts:
+        if table == "user_profile":
+            # 匿名侧画像较新时：匿名非空字段覆盖目标，空字段回退保留目标原有设置
+            cols = [c["name"] for c in conn.execute('PRAGMA table_info("user_profile")').fetchall() if c["name"] != col]
+            vals = [
+                a_row[c] if (a_row[c] is not None and a_row[c] != "") else t_row[c]
+                for c in cols
+            ]
+            set_clause = ", ".join(f'"{c}"=?' for c in cols)
+            conn.execute(f'UPDATE "user_profile" SET {set_clause} WHERE "{col}"=?', (*vals, target))
+            conn.execute(f'DELETE FROM "user_profile" WHERE "{col}"=?', (anon,))
+            return 1
+        conn.execute(f'DELETE FROM "{table}" WHERE "{col}"=?', (target,))
+        cur = conn.execute(f'UPDATE "{table}" SET "{col}"=? WHERE "{col}"=?', (target, anon))
+        return cur.rowcount
+    conn.execute(f'DELETE FROM "{table}" WHERE "{col}"=?', (anon,))
+    return 0
+
+
 def merge_uid_rows(conn, anon: str, target: str) -> dict[str, int]:
-    """把 anon 的行改写为 target；返回 {table.col: 改写行数}。键冲突时保留 target 原行并丢弃 anon 行。"""
+    """把 anon 的行改写为 target；返回 {table.col: 改写行数}。
+
+    - mistakes 按 question_id / question_text 去重合并累加 times/wrong_review_count 并保留较早 next_review；
+    - practice_progress / review_cur / user_profile 比较 updated_at 保留较新者；
+    - 其余 keyed 表冲突时保留 target 原行并丢弃 anon 行。
+    """
     merged: dict[str, int] = {}
     for t, col, keyed in _uid_columns(conn):
-        if keyed:
+        if t == "mistakes" and col == "uid":
+            merged[f"{t}.{col}"] = _merge_mistakes(conn, anon, target)
+        elif t in _NEWER_WINS_TABLES and col == "uid":
+            merged[f"{t}.{col}"] = _merge_newer_wins(conn, t, col, anon, target)
+        elif keyed:
             cur = conn.execute(f'UPDATE OR IGNORE "{t}" SET "{col}"=? WHERE "{col}"=?', (target, anon))
             conn.execute(f'DELETE FROM "{t}" WHERE "{col}"=?', (anon,))
+            merged[f"{t}.{col}"] = cur.rowcount
         else:
             cur = conn.execute(f'UPDATE "{t}" SET "{col}"=? WHERE "{col}"=?', (target, anon))
-        merged[f"{t}.{col}"] = cur.rowcount
+            merged[f"{t}.{col}"] = cur.rowcount
     return merged
 
 

@@ -80,6 +80,7 @@
                 <text class="pmeta">{{ p.n }} 题 · {{ p.duration_min }} 分钟{{ p.takers ? ' · ' + p.takers + ' 人考过' + (p.avg_score != null ? ' · 平均 ' + p.avg_score + ' 分' : '') : '' }}</text>
                 <kg-tag v-if="paperBadge(p).tagText" :tone="paperBadge(p).tagTone">{{ paperBadge(p).tagText }}</kg-tag>
               </view>
+              <text v-if="p.tier === 'B'" class="ptier-note">{{ paperBadge(p).note || '回忆/拼合版，题量或模块可能与原卷有差异' }}</text>
               <text v-if="p.best_score != null" class="pbest">我的最好成绩 <text class="num">{{ p.best_score }}</text> 分 · 已考 {{ p.attempt_count }} 次</text>
               <text v-else class="pbest none">还没考过，来挑战一下</text>
               <text v-if="p.psource && practicedState(p).show" class="ppracticed" :class="{ done: practicedState(p).done }">{{ practicedState(p).text }}</text>
@@ -375,8 +376,10 @@ export default {
     },
     loadResume() {
       const saved = uni.getStorageSync('examProgress');
-      this.resume = parseExamProgress(saved, Date.now());
-      if (saved && saved.attemptId && !this.resume) uni.removeStorageSync('examProgress');
+      const curUid = anonUid();
+      const own = saved && saved.uid && saved.uid !== curUid ? null : saved;
+      this.resume = parseExamProgress(own, Date.now());
+      if (own && own.attemptId && !this.resume) uni.removeStorageSync('examProgress');
       if (!this.resume) this.syncResume();
     },
     async syncResume() {
@@ -589,6 +592,7 @@ export default {
 .paper-t { font-size: var(--fs-body); font-weight: 600; color: var(--ink); line-height: var(--lh-body); }
 .paper-meta { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .pmeta { font-size: var(--fs-sub); color: var(--ink-3); }
+.ptier-note { font-size: var(--fs-caption); color: var(--warn-strong); line-height: var(--lh-caption); }
 .pmods { display: block; width: 100%; font-size: var(--fs-sub); color: var(--ink-3); }
 .pbest { font-size: var(--fs-sub); color: var(--warn-strong); }
 .pbest.none { color: var(--ink-3); }

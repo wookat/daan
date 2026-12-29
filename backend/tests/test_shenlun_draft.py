@@ -41,8 +41,11 @@ def test_draft_param_validation(client):
     assert client.get("/api/shenlun/draft?uid=&qid=1").status_code == 400
     assert client.post("/api/shenlun/draft", json={"uid": "", "qid": 1, "content": "x"}).status_code == 400
     assert client.post("/api/shenlun/draft", json={"uid": "test-sldraft-uid3"}).status_code == 400
-    # 超长 3000+ 拒绝
+    # 3500 字内允许（与 /grade 及 /grade_free 对齐），超过 3500 拒绝
     assert client.post(
-        "/api/shenlun/draft", json={"uid": "test-sldraft-uid3", "qid": 1, "content": "字" * 3001}
+        "/api/shenlun/draft", json={"uid": "test-sldraft-uid3", "qid": 1, "content": "字" * 3500}
+    ).status_code == 200
+    assert client.post(
+        "/api/shenlun/draft", json={"uid": "test-sldraft-uid3", "qid": 1, "content": "字" * 3501}
     ).status_code == 400
     _cleanup()

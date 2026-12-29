@@ -46,7 +46,7 @@
         <kg-banner v-if="!exclHintDone && !beiMode && !picked && optList.length" class="lead-tag" tone="info" icon="lightbulb" text="提示：长按选项可划掉排除（手机/平板均适用）" @close="dismissExclHint" />
 
         <view :key="qAnimKey" :class="qEnterClass" @touchstart="onSwipeStart" @touchend="onSwipeEnd">
-          <kg-question-card :q="qCard" :index="idx" :total="items.length" :font-level="fontLv">
+          <kg-question-card :q="qCard" :index="idx" :total="items.length" :font-level="fontLv" :law-status="cur.law_status || ''">
             <template v-if="qSegs && !matInfo" #stem>
               <text v-for="(s, si) in qSegs" :key="si" :class="{ qhl: s.hl }">{{ s.t }}</text>
             </template>
@@ -72,8 +72,8 @@
 
         <view v-if="(picked || beiMode) && !examMode && (!deferMode || resultSent)" class="after" @touchstart="onSwipeStart" @touchend="onSwipeEnd">
           <kg-banner
-            :tone="beiMode || picked === cur.answer ? 'ok' : 'bad'"
-            :text="beiMode ? '背题模式 · 答案 ' + cur.answer : picked === cur.answer ? '回答正确' + (streak >= 3 ? ' · 连对 ' + streak + ' 题！' : '') : '正确答案 ' + cur.answer + (cur._saved ? ' · 已自动存入错题本' : '')"
+            :tone="beiMode || isAnswerRight(picked, cur.answer) ? 'ok' : 'bad'"
+            :text="beiMode ? '背题模式 · 答案 ' + cur.answer : isAnswerRight(picked, cur.answer) ? '回答正确' + (streak >= 3 ? ' · 连对 ' + streak + ' 题！' : '') : '正确答案 ' + cur.answer + (cur._saved ? ' · 已自动存入错题本' : '')"
             :action-text="!beiMode && picked === cur.answer && autoTimer ? '看解析' : ''"
             :closable="false"
             @action="stayHere"
@@ -86,6 +86,8 @@
             :stats="anaStats"
             :source="cur.source || ''"
             :tags="kpTags"
+            :badge-text="cur.hs_explanation ? '花生十三方法' : ''"
+            ai-action-text="用花生十三方法详解这道题"
           >
             <template #social>
               <text v-if="timedMode && !beiMode && cur._secs != null" class="tm-cmp num" :class="{ over: cur._secs > targetSecs }">用时 {{ cur._secs }}s / 目标 {{ targetSecs }}s</text>
@@ -111,14 +113,15 @@
           </view>
           <kg-card v-if="cur.xp_explanation" variant="soft" class="xp-card">
             <text class="xp-k">{{ cur.xp_school || '第二名师视角' }}</text>
-            <text class="xp-b q-text">{{ cur.xp_explanation }}</text>
+            <rich-text class="xp-b q-text" :nodes="renderAuxMd(cur.xp_explanation)" />
           </kg-card>
           <kg-card v-if="cur.hs_explanation && cur.explanation && !isExplanationCovered(cur.hs_explanation, cur.explanation)" variant="soft" class="xp-card">
             <text class="xp-k">解析</text>
-            <text class="xp-b q-text">{{ cur.explanation }}</text>
+            <rich-text class="xp-b q-text" :nodes="renderAuxMd(cur.explanation)" />
           </kg-card>
           <view class="deep-acts">
             <kg-button v-if="curAskSeen" variant="ghost" size="md" block @click="openSeenAsk">回看 AI 详解</kg-button>
+            <kg-button v-if="cur && cur.id && !cur._sz" variant="ghost" size="md" block icon="shuffle" :loading="variantLoading" @click="practiceVariants">练同模板变式题</kg-button>
             <kg-button variant="secondary" size="md" block icon="sparkles" @click="deepExplain">用花生十三方法详解这道题</kg-button>
             <kg-button v-if="!cur._sz" variant="text" size="sm" @click="reportQuestion">{{ cur._reported ? '已提交纠错，感谢反馈' : '题目有问题？纠错' }}</kg-button>
           </view>
@@ -145,7 +148,7 @@
             <view class="kg-tool" :class="{ on: isFav }" role="button" :aria-label="isFav ? '取消收藏' : '收藏本题'" :aria-pressed="isFav ? 'true' : 'false'" hover-class="tool-hover" @click="toggleFav">
               <l-icon :class="{ 'kg-icon-pop': favPop }" name="star" :size="24" :tone="isFav ? 'warn' : 'ink-2'" :fill="isFav ? 'currentColor' : 'none'" />
             </view>
-            <view v-if="!examMode && cur && cur.id && !cur._sz" class="kg-tool" role="button" aria-label="已会，排除此题" hover-class="tool-hover" @click="excludeCurrentQuestion">
+            <view v-if="!examMode && cur && cur.id && !cur._sz" class="kg-tool kg-tool--narrow-hide" role="button" aria-label="已会，排除此题" hover-class="tool-hover" @click="excludeCurrentQuestion">
               <l-icon name="eye-off" :size="22" tone="ink-2" />
             </view>
             <view class="kg-tool" role="button" aria-label="练习工具" hover-class="tool-hover" @click="toolsOpen = true">
@@ -303,7 +306,7 @@
               v-for="(q, i) in items"
               :key="i"
               class="acard-n num"
-              :class="!q._picked ? 'skip' : q._picked === q.answer ? 'ok' : 'bad'"
+              :class="!q._picked ? 'skip' : isAnswerRight(q._picked, q.answer) ? 'ok' : 'bad'"
               role="button"
               :aria-label="'第 ' + (i + 1) + ' 题'"
               @click="jumpTo(i)"
@@ -405,6 +408,10 @@
         <text class="tool-name">答题震动反馈</text>
         <kg-switch :model-value="vibrateOn" label="答题震动反馈" @click.stop @update:model-value="toggleVibrate" />
       </view>
+      <view v-if="!examMode && cur && cur.id && !cur._sz" class="tool-row" role="button" @click="toolsOpen = false; excludeCurrentQuestion()">
+        <text class="tool-name">已会，排除此题</text>
+        <text class="tool-val">不再抽到 ›</text>
+      </view>
       <!-- #ifdef H5 -->
       <view class="tool-row" role="button" @click="toolsOpen = false; kbdOpen = true">
         <text class="tool-name">自定义快捷键</text>
@@ -478,6 +485,7 @@
       ref="scratchpad"
       v-model="scratchOpen"
       :question-key="scratchKey"
+      storage-key="kgScratch:practice"
       @stroke-change="onScratchChange"
     />
     <kg-shortcut-sheet v-if="kbdOpen || kbdEverOpen" v-model="kbdOpen" :shortcuts="shortcutMap" @change="onShortcutChange" />
@@ -487,11 +495,14 @@
 </template>
 
 <script>
-import { request, BASE_URL, anonUid, removeFav, setFav, getAuthUser, trackEvent, excludeQuestion, unexcludeQuestion } from '../../api/api.js';
+import { request, BASE_URL, anonUid, removeFav, setFav, getAuthUser, trackEvent, excludeQuestion, unexcludeQuestion, fetchQuestionVariants } from '../../api/api.js';
 import { toastOk, toastInfo, showUndoToast } from '../../utils/toast.js';
 import { markFavLocalOnly } from '../../exam/exam-fav.js';
 import { syncCloudFavs } from '../../fav/fav-sync.js';
-import { enqueueAnswers, enqueueMistake, drawOffline, flushOfflineQueue } from '../../services/offline.js';
+import { enqueueAnswers, enqueueMistake, drawOffline, flushOfflineQueue, loadUidPStats, saveUidPStats } from '../../services/offline.js';
+import { md } from '../../utils/md.js';
+import { normAnswerLetters } from '../../review/review-opts.js';
+import { clearPersistedScratch } from '../../utils/scratchpad.js';
 import { dayKey, loadSzDaily } from '../../home/checkin.js';
 import { dailySetLine, percentileLine } from '../../exam/exam-copy.js';
 import { splitMaterial } from '../../utils/material.js';
@@ -521,7 +532,7 @@ import { reviewedMasteredCount, fixReportText } from '../../review/review-advanc
 import { leadQidOf, leadPickOf, mergeLead, leadHintText } from '../../practice/leadq.js';
 import { allAnswered, quitSummary } from '../../practice/quit-summary.js';
 import { resumeDismissAction } from '../../ask/resume-ask.js';
-import { questionImages, preloadQuestionImages } from '../../utils/q-imgs.js';
+import { questionImages, optionImages, sanitizeTuDisplay, preloadQuestionImages } from '../../utils/q-imgs.js';
 import { backLabel } from '../../utils/back-label.js';
 import { practiceNavTitle, practicePageOnTop } from '../../practice/practice-title.js';
 import { loadShortcuts, matchShortcut, formatKeyLabel } from '../../services/shortcuts.js';
@@ -531,10 +542,10 @@ import { isNudgeCoolingDown } from '../../practice/nudge-policy.js';
 
 
 function loadPStats() {
-  return uni.getStorageSync('pstats') || { byModule: {}, days: {} };
+  return loadUidPStats(anonUid());
 }
 function savePStats(s) {
-  uni.setStorageSync('pstats', s);
+  saveUidPStats(anonUid(), s);
 }
 
 export default {
@@ -618,6 +629,7 @@ export default {
       kbdOpen: false,
       kbdEverOpen: false,
       shortcutMap: loadShortcuts(),
+      variantLoading: false,
     };
   },
   computed: {
@@ -633,7 +645,11 @@ export default {
       return `已答 ${done}/${this.items.length} 题，还有 ${left} 题未作答，未答题按不得分处理。`;
     },
     isMulti() {
-      return !!(this.cur && typeof this.cur.answer === 'string' && this.cur.answer.trim().length > 1);
+      if (!this.cur) return false;
+      if (this.cur.question_type === '多选题') return true;
+      const norm = normAnswerLetters(this.cur.answer);
+      if (norm) return norm.length > 1;
+      return typeof this.cur.answer === 'string' && this.cur.answer.trim().length > 1;
     },
     curAskSeen() {
       void this.askSeenTick;
@@ -645,7 +661,7 @@ export default {
         const m = q.module || 'other';
         if (!map[m]) map[m] = { mod: m, n: 0, right: 0 };
         map[m].n++;
-        if (q._picked && q._picked === q.answer) map[m].right++;
+        if (this.isAnswerRight(q._picked, q.answer)) map[m].right++;
       }
       const order = ['changshi', 'yanyu', 'shuliang', 'panduan', 'ziliao'];
       return Object.values(map)
@@ -725,7 +741,7 @@ export default {
       return !!this.draftMap[this.scratchKey];
     },
     wrongCount() {
-      return this.items.filter((q) => q._picked && q._picked !== q.answer).length;
+      return this.items.filter((q) => q._picked && !this.isAnswerRight(q._picked, q.answer)).length;
     },
     // 完成页登录引导：匿名重度用户（累计≥ 30 题）且未关闭过才显示，返回累计题数
     loginNudgeN() {
@@ -770,12 +786,12 @@ export default {
         dueMix: !!q.due_mid,
         groupSeq: q.group_seq || 0,
         multiple: this.isMulti,
+        lawStatus: q.law_status || '',
       };
     },
     optList() {
       const o = (this.cur && this.cur.options) || {};
-      const oi = (this.cur && this.cur.option_imgs) || {};
-      return Object.keys(o).map((k) => ({ key: k, text: String(o[k] == null ? '' : o[k]), images: ((oi[k] || []).map(this.imgUrl)) }));
+      return Object.keys(o).map((k) => ({ key: k, text: String(o[k] == null ? '' : o[k]), images: optionImages(this.cur, k).map(this.imgUrl) }));
     },
     mainExplanation() {
       const q = this.cur;
@@ -948,6 +964,10 @@ export default {
         this.startReinforce(launch);
         return;
       }
+      if (launch.kind === 'variants' && Array.isArray(launch.items) && launch.items.length) {
+        this.startVariantItems(launch.items, launch.module || null);
+        return;
+      }
       if (launch.kind === 'resume') {
         this.resumeNow();
         return;
@@ -970,6 +990,7 @@ export default {
       this.items = redoSet.map((q) => ({ ...q, _saved: false }));
       this.idx = 0;
       this.picked = '';
+      this.multiSel = [];
       this.right = 0;
       this.streak = 0;
       this.bestStreak = 0;
@@ -1078,13 +1099,23 @@ export default {
     kbdOpen(v) {
       if (v) this.kbdEverOpen = true;
     },
-    cur(v) {
-      if (!v) {
-        this.scratchOpen = false;
-        this.draftMap = {};
-      } else {
-        this.schedulePreloadImages();
-      }
+    cur: {
+      handler(v) {
+        if (!v) {
+          this.scratchOpen = false;
+          this.draftMap = {};
+        } else {
+          const na = normAnswerLetters(v.answer);
+          if (na && v.answer !== na) v.answer = na;
+          if (v._picked) {
+            const np = normAnswerLetters(v._picked);
+            if (np && v._picked !== np) v._picked = np;
+          }
+          this.schedulePreloadImages();
+        }
+      },
+      flush: 'sync',
+      immediate: true,
     },
   },
   methods: {
@@ -1096,6 +1127,66 @@ export default {
     percentileLine,
     exclVisible,
     isExplanationCovered,
+    renderAuxMd(text) {
+      return md(sanitizeTuDisplay(text || ''));
+    },
+    isAnswerRight(picked, answer) {
+      if (!picked) return false;
+      const p = normAnswerLetters(picked);
+      const a = normAnswerLetters(answer);
+      return a ? p === a : picked === answer;
+    },
+    startVariantItems(list, mod) {
+      if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; }
+      if (this._advTimer) { clearTimeout(this._advTimer); this._advTimer = null; }
+      if (this.beiMode) {
+        this.beiMode = false;
+        uni.setStorageSync('beiMode', '');
+      }
+      this._redoItems = null;
+      this._daily = false;
+      this._dailyDate = '';
+      this._dailyPast = false;
+      this._shizheng = false;
+      this._szDate = '';
+      this._szPast = false;
+      this._ptitle = null;
+      this._reinforce = void 0;
+      this._source = 'variant';
+      this.lastModule = mod || (list[0] && list[0].module) || null;
+      this.lastSubmodule = null;
+      this.items = list.map((q) => ({ ...q, _saved: false }));
+      this.idx = 0;
+      this.picked = '';
+      this.multiSel = [];
+      this.right = 0;
+      this.streak = 0;
+      this.bestStreak = 0;
+      this.autoSaved = false;
+      this.resultSent = false;
+      this.percentile = null;
+      this.session = true;
+      this.startQTimer();
+      this.saveSession();
+      toastOk('已进入同模板变式题（' + this.items.length + ' 题）');
+    },
+    async practiceVariants() {
+      if (!this.cur || !this.cur.id || this.cur._sz || this.variantLoading) return;
+      this.variantLoading = true;
+      try {
+        const d = await fetchQuestionVariants(this.cur.id, 5, anonUid());
+        const list = (d && Array.isArray(d.items) ? d.items : []).filter((q) => q && q.id !== this.cur.id);
+        if (!list.length) {
+          toastInfo('本题暂无现成变式题，可点 AI 解析延伸');
+          return;
+        }
+        this.startVariantItems(list, this.cur.module || this.lastModule);
+      } catch (e) {
+        toastInfo('本题暂无现成变式题，可点 AI 解析延伸');
+      } finally {
+        this.variantLoading = false;
+      }
+    },
     toggleMat() {
       this.matOpen = { ...this.matOpen, [this.idx]: !this.matOpen[this.idx] };
     },
@@ -1208,8 +1299,8 @@ export default {
       } else {
         const favQ = this.cur.question;
         if (qid) setFav(qid).catch(() => this.favLocalOnly(favQ));
-        const { question, options, answer, explanation, hs_explanation, xp_explanation, xp_school, module, submodule, is_real, exam_year, exam_region, image, image_credit } = this.cur;
-        this.favs.unshift({ t: Date.now(), id: qid || null, question, options, answer, explanation, hs_explanation, xp_explanation, xp_school, module: this.cur._sz ? '时政' : module, submodule, is_real, exam_year, exam_region, image, image_credit });
+        const { question, options, answer, explanation, hs_explanation, xp_explanation, xp_school, module, submodule, is_real, exam_year, exam_region, image, images, option_imgs, image_credit } = this.cur;
+        this.favs.unshift({ t: Date.now(), id: qid || null, question, options, answer, explanation, hs_explanation, xp_explanation, xp_school, module: this.cur._sz ? '时政' : module, submodule, is_real, exam_year, exam_region, image, images, option_imgs, image_credit });
         if (this.favs.length > 200) this.favs.length = 200;
         this.favPop = true;
         if (this._favPopT) clearTimeout(this._favPopT);
@@ -1306,6 +1397,7 @@ export default {
       this.items = wrong;
       this.idx = 0;
       this.picked = '';
+      this.multiSel = [];
       this.right = 0;
       this.streak = 0;
       this.bestStreak = 0;
@@ -1323,6 +1415,7 @@ export default {
         this.items = this._redoItems.map((q) => ({ ...q, _saved: false }));
         this.idx = 0;
         this.picked = '';
+        this.multiSel = [];
         this.right = 0;
         this.streak = 0;
         this.bestStreak = 0;
@@ -1439,6 +1532,7 @@ export default {
         this._prefetched = false;
         this.idx = 0;
         this.picked = '';
+        this.multiSel = [];
         this.right = 0;
         this.streak = 0;
         this.bestStreak = 0;
@@ -1470,6 +1564,7 @@ export default {
           this.items = offItems.map((q) => ({ ...q, _saved: false }));
           this.idx = 0;
           this.picked = '';
+          this.multiSel = [];
           this.right = 0;
           this.streak = 0;
           this.bestStreak = 0;
@@ -1562,11 +1657,31 @@ export default {
       if (i === this.idx) return 'cur';
       if (!q._picked) return '';
       if (this.examMode || (this.deferMode && !this.resultSent)) return 'cur';
-      return q._picked === q.answer ? 'ok' : 'bad';
+      return this.isAnswerRight(q._picked, q.answer) ? 'ok' : 'bad';
+    },
+    flushPendingMulti() {
+      if (!(this.deferMode || this.examMode) || this.resultSent || !this.cur || !this.isMulti || this.picked || !this.multiSel.length) return;
+      const raw = Object.keys(this.cur.options || {}).filter((x) => this.multiSel.includes(x)).join('');
+      const k = normAnswerLetters(raw || this.multiSel.join(''));
+      this.multiSel = [];
+      if (!k) return;
+      this.cur._excl = pickWithExcl(this.cur._excl, k);
+      this.picked = k;
+      this.cur._picked = k;
+      this.cur._secs = this.qsecs;
+      this.stopQTimer();
+      if (this.deferMode && !this.examMode) {
+        const ok = this.isAnswerRight(k, this.cur.answer);
+        this.recordStat(this.cur.module, ok, this.cur.submodule);
+        savePStats(this.pstats);
+        if (ok) this.right++;
+        this.saveSession();
+      }
     },
     jumpTo(i) {
       this.cardOpen = false;
       if (i === this.idx) return;
+      this.flushPendingMulti();
       if (this.autoTimer) {
         clearTimeout(this.autoTimer);
         this.autoTimer = null;
@@ -1625,6 +1740,9 @@ export default {
           e.preventDefault();
           this.pick(K);
         }
+      } else if (act === 'confirm' && this.isMulti && !this.picked && !this.beiMode && this.multiSel.length) {
+        e.preventDefault();
+        this.confirmMulti();
       } else if (act === 'confirm' && (this.picked || this.beiMode) && !this.examMode && (!this.deferMode || this.resultSent)) {
         e.preventDefault();
         this.next();
@@ -1723,6 +1841,7 @@ export default {
     },
     commitPick(k) {
       if (this.picked) return;
+      k = normAnswerLetters(k) || k;
       this.cur._excl = pickWithExcl(this.cur._excl, k);
       this.picked = k;
       this.cur._picked = k;
@@ -1748,8 +1867,9 @@ export default {
       }
       if (this.deferMode && !this.resultSent) {
         // 整组作答：判对错延后到提交——只记选择与用时、静默累计分数，不揭示答案
-        const ok = k === this.cur.answer.trim();
+        const ok = this.isAnswerRight(k, this.cur.answer);
         this.recordStat(this.cur.module, ok, this.cur.submodule);
+        savePStats(this.pstats);
         if (ok) this.right++;
         this.saveSession();
         if (this._advTimer) clearTimeout(this._advTimer);
@@ -1769,12 +1889,13 @@ export default {
         }, 350);
         return;
       }
-      const correct = k === this.cur.answer.trim();
+      const correct = this.isAnswerRight(k, this.cur.answer);
       // #ifdef H5
       announce(pickAnnounceText(correct, this.cur.answer, this.streak + (correct ? 1 : 0)));
       // #endif
       if (!this.beiMode) this.logAttempts([this.cur]);
       this.recordStat(this.cur.module, correct, this.cur.submodule);
+      savePStats(this.pstats);
       this.playSfx(correct);
       if (this.vibrateOn) {
         let nativeHandled = false;
@@ -1882,10 +2003,11 @@ export default {
       uni.showToast({ title: this.beiMode ? '背题模式：直接看答案解析，不计入正确率' : '已切回做题模式', icon: 'none', duration: 1500 });
     },
     hasKey(ans, k) {
-      return typeof ans === 'string' && ans.indexOf(k) !== -1;
+      return normAnswerLetters(ans).indexOf(k) !== -1;
     },
     ansKeys(ans) {
-      return typeof ans === 'string' ? ans.trim().split('') : [];
+      const n = normAnswerLetters(ans);
+      return n ? n.split('') : [];
     },
     optClass(k) {
       if (this.examMode || (this.deferMode && !this.resultSent)) return this.hasKey(this.picked, k) || this.multiSel.includes(k) ? 'sel' : '';
@@ -1897,7 +2019,8 @@ export default {
     },
     confirmMulti() {
       if (this.picked || !this.multiSel.length) return;
-      const k = Object.keys(this.cur.options || {}).filter((x) => this.multiSel.includes(x)).join('');
+      const raw = Object.keys(this.cur.options || {}).filter((x) => this.multiSel.includes(x)).join('');
+      const k = normAnswerLetters(raw || this.multiSel.join(''));
       this.multiSel = [];
       this.commitPick(k);
     },
@@ -1916,7 +2039,7 @@ export default {
             question_text: q.question + '\n' + optText,
             user_answer: this.picked,
             correct_answer: q.answer,
-            explanation: q.explanation || q.hs_explanation || '',
+            explanation: q.hs_explanation || q.explanation || '',
           },
         });
         q._mid = res.id;
@@ -1935,7 +2058,7 @@ export default {
           question_text: q.question + '\n' + optText,
           user_answer: this.picked,
           correct_answer: q.answer,
-          explanation: q.explanation || q.hs_explanation || '',
+          explanation: q.hs_explanation || q.explanation || '',
         });
         q._saved = true;
         this.autoSaved = true;
@@ -1956,6 +2079,7 @@ export default {
       uni.navigateTo({ url: '/pkgA/shenlun/shenlun' });
     },
     next() {
+      this.flushPendingMulti();
       if (this.autoTimer) {
         clearTimeout(this.autoTimer);
         this.autoTimer = null;
@@ -1974,19 +2098,31 @@ export default {
       else this.stopQTimer();
       if (!this.cur) {
         this.scratchOpen = false;
+        this.clearScratchData();
         this.markDailyDone();
         this.markShizhengDone();
         this.submitResult();
       }
     },
-    // 已全部答完却没走到完成页就离开（顶栏/浏览器返回、页内退出）：视同完成——落成绩、每日一练打卡，不再静默丢掉这一组
+    clearScratchData() {
+      clearPersistedScratch('kgScratch:practice');
+      if (this.$refs.scratchpad && this.$refs.scratchpad.resetAll) this.$refs.scratchpad.resetAll();
+      this.draftMap = {};
+    },
+    // 已全部答完却没走到完成页就离开（顶栏/浏览器返回、页内退出）：视同完成——落成绩、每日一练/时政打卡，不再静默丢掉这一组
     finalizeIfAnswered() {
+      if (this._shizheng && this.session && !this.resultSent && !this.examMode && !this.beiMode) {
+        if (!allAnswered(this.items)) return false;
+        this.markShizhengDone();
+        this.submitResult(true);
+        return true;
+      }
       if (!this.session || this.resultSent || this.examMode || this.beiMode || this._shizheng) return false;
       if (!allAnswered(this.items)) return false;
       // 整组作答未点提交就离开：按已作答判分补错题入库（与 finishDefer 同口径），再静默落成绩
       if (this.deferMode) {
         this.items.forEach((q) => {
-          if (q._picked && q._picked !== q.answer) this.saveExamWrong(q);
+          if (q._picked && !this.isAnswerRight(q._picked, q.answer)) this.saveExamWrong(q);
         });
       }
       this.markDailyDone(true);
@@ -2053,7 +2189,7 @@ export default {
       if (isRedo) {
         const answered = this.items.filter((q) => q._picked && q.mistake_id);
         if (!answered.length) return;
-        const fixed = answered.filter((q) => q._picked === q.answer).length;
+        const fixed = answered.filter((q) => this.isAnswerRight(q._picked, q.answer)).length;
         this.redoReport = { fixed, still: answered.length - fixed, mastered: reviewedMasteredCount(reviewed) };
         return;
       }
@@ -2084,7 +2220,7 @@ export default {
           mid: q.mistake_id || q.due_mid || undefined,
           module: q.module || this.lastModule || null,
           submodule: q.submodule || null,
-          correct: q._picked === q.answer,
+          correct: this.isAnswerRight(q._picked, q.answer),
           secs: q._secs || 0,
           picked: q._picked,
           source: this._source || null,
@@ -2109,7 +2245,7 @@ export default {
       } catch (e) { /* 非关键路径 */ }
     },
     quit() {
-      const sum = quitSummary(this.items, this.session && !this.examMode && !this.deferMode && !this.beiMode && !this._shizheng);
+      const sum = quitSummary(this.items, this.session && !this.examMode && !this.deferMode && !this.beiMode);
       if (!sum) {
         this.leave(false);
         return;
@@ -2124,12 +2260,14 @@ export default {
       this._logPending = [];
       if (done) {
         // 视同完成：submitResult 已清本机/远端快照
+        this.clearScratchData();
       } else if (keep) {
         clearTimeout(this._ppTimer);
         this.pushPracticeProgress();
       } else {
         uni.removeStorageSync('pendingSession');
         if (!this.beiMode && !this.examMode && !this._shizheng) this.clearServerProgress();
+        this.clearScratchData();
       }
       this.examMode = false;
       if (this.examTimer) {

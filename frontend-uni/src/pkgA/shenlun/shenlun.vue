@@ -10,9 +10,24 @@
         <kg-button :variant="region ? 'secondary' : 'ghost'" size="sm" icon="chevron-down" @click="fltOpen = true">{{ region || '地区' }}</kg-button>
         <kg-button :variant="year ? 'secondary' : 'ghost'" size="sm" icon="chevron-down" @click="fltOpen = true">{{ year || '年份' }}</kg-button>
         <kg-button :variant="qFavOnly ? 'secondary' : 'ghost'" size="sm" icon="star" :aria-pressed="qFavOnly ? 'true' : 'false'" @click="toggleQFavOnly">收藏{{ qFavIds.length ? ' ' + qFavIds.length : '' }}</kg-button>
+        <kg-button variant="secondary" size="sm" icon="sparkles" @click="openFreeSheet">自由题批改</kg-button>
         <view class="grow"></view>
         <kg-button v-if="fltCount || paper || qtype !== '全部' || qFavOnly" variant="text" size="sm" @click="clearFlt">重置</kg-button>
       </view>
+
+      <!-- 套卷模拟估分汇总条（筛选具体套卷时展示） -->
+      <kg-card v-if="paper && paperSummary && paperSummary.total_questions > 0" class="paper-sum">
+        <view class="ps-top">
+          <text class="ps-title">{{ paperSummary.paper }} · 整卷进度</text>
+          <text class="ps-stat num">已完成 {{ paperSummary.done_questions }} / {{ paperSummary.total_questions }} 题</text>
+        </view>
+        <view class="ps-mid">
+          <text class="ps-score num" v-if="paperSummary.done_questions > 0">
+            实得 {{ paperSummary.earned_score }} / {{ paperSummary.graded_max }} 分（折合整卷约 {{ paperSummary.estimated_total }} / {{ paperSummary.paper_max }} 分）
+          </text>
+          <text v-else class="ps-hint">整卷满分 {{ paperSummary.paper_max }} 分，逐题作答并批改后自动汇总整卷估分</text>
+        </view>
+      </kg-card>
 
       <kg-sheet v-model="fltOpen" title="筛选">
         <view class="sheet-body">
@@ -79,7 +94,12 @@
             <view class="d-l-hd">
               <text class="q-paper d-paper">{{ detail.paper || (detail.exam_year + ' · ' + (detail.exam_region || '')) }}</text>
               <view class="q-meta-bar">
-                <kg-tag tone="brand">{{ detail.qtype }}</kg-tag>
+                <view class="q-tags">
+                  <kg-tag tone="brand">{{ detail.qtype }}</kg-tag>
+                  <kg-tag v-if="detail.rubric_meta && detail.rubric_meta.max_score" tone="neutral">满分 {{ detail.rubric_meta.max_score }} 分</kg-tag>
+                  <kg-tag v-if="detail.rubric_meta && detail.rubric_meta.doc_type" tone="neutral">{{ detail.rubric_meta.doc_type }}</kg-tag>
+                  <kg-tag v-if="referencedMatNos.length && referencedMatNos.length <= 3" tone="neutral">依据材料 {{ referencedMatNos.join('、') }}</kg-tag>
+                </view>
                 <view class="q-meta-acts">
                   <view class="star-btn" role="button" :aria-label="qFavIds.includes(detail.id) ? '取消收藏本题' : '收藏本题'" @click="toggleQFav(detail)">
                     <l-icon name="star" :size="20" :tone="qFavIds.includes(detail.id) ? 'warn' : 'faint'" :fill="qFavIds.includes(detail.id) ? 'currentColor' : 'none'" />
@@ -88,16 +108,39 @@
                 </view>
               </view>
             </view>
-            <scroll-view scroll-y class="d-l-body" :show-scrollbar="false">
+            <scroll-view scroll-y class="d-l-body" :scroll-into-view="matScrollId" scroll-with-animation :show-scrollbar="false">
               <view :key="detail.id" :class="'kg-q-enter-' + navDir">
                 <text class="d-h">作答要求</text>
                 <text class="d-q">{{ detail.question }}</text>
                 <view class="d-toggle" role="button" :aria-expanded="showMat ? 'true' : 'false'" @click="showMat = !showMat">
                   <text class="d-h">给定资料</text>
-                  <l-icon name="chevron-down" :size="20" tone="muted" class="fold-ico" :class="{ flip: showMat }" />
+                  <view class="mat-hd-r">
+                    <text v-if="activeQuote" class="mat-clr" role="button" @click.stop="clearQuoteHighlight">清除高亮</text>
+                    <l-icon name="chevron-down" :size="20" tone="muted" class="fold-ico" :class="{ flip: showMat }" />
+                  </view>
                 </view>
                 <kg-collapse :open="showMat">
-                  <text class="d-mat">{{ detail.material }}</text>
+                  <view v-if="highlightedMaterialSections.length" class="mat-secs">
+                    <view
+                      v-for="sec in highlightedMaterialSections"
+                      :id="'mat-sec-' + sec.no"
+                      :key="sec.no"
+                      class="mat-sec"
+                      :class="{ 'is-ref': isReferencedMat(sec.no), 'is-hit': activeMatNo && activeMatNo === sec.no }"
+                    >
+                      <view class="mat-sec-hd">
+                        <text class="mat-sec-t">{{ sec.title }}</text>
+                        <text v-if="isReferencedMat(sec.no)" class="mat-sec-tag">本题依据</text>
+                      </view>
+                      <view class="d-mat">
+                        <template v-for="(part, pi) in sec.parts" :key="pi">
+                          <text v-if="part.hit" :id="part.firstHit ? 'mat-hl-hit' : undefined" class="mat-hl">{{ part.text }}</text>
+                          <text v-else>{{ part.text }}</text>
+                        </template>
+                      </view>
+                    </view>
+                  </view>
+                  <text v-else class="d-mat">{{ detail.material }}</text>
                 </kg-collapse>
               </view>
             </scroll-view>
@@ -113,30 +156,153 @@
             <!-- 作答头固定不滚：长文作答时字数统计始终可见 -->
             <view class="d-ans-h">
               <text class="d-h">我的作答</text>
-              <text v-if="qWordLim" class="d-save num" :class="qWordSt">{{ myAnswer ? ('已保存 · ' + myAnswer.length + ' / 限' + qWordLim.label + (qWordSt === 'over' ? '（超 ' + (myAnswer.length - qWordLim.max) + ' 字）' : '')) : '限' + qWordLim.label }}</text>
-              <text v-else-if="myAnswer" class="d-save">已自动保存 · <text class="num">{{ myAnswer.length }}</text> 字</text>
+              <text v-if="qWordLim" class="d-save num" :class="qWordSt">{{ myAnswer ? ((draftSyncErr ? '云同步失败 · ' : '已保存 · ') + answerChars + ' / 限' + qWordLim.label + (qWordSt === 'over' ? '（超 ' + (answerChars - qWordLim.max) + ' 字）' : (qWordSt === 'under' ? '（还差 ' + (qWordLim.min - answerChars) + ' 字）' : ''))) : '限' + qWordLim.label }}</text>
+              <text v-else-if="myAnswer" class="d-save">{{ draftSyncErr ? '云同步失败（已存本机）' : '已自动保存' }} · <text class="num">{{ answerChars }}</text> 字</text>
             </view>
             <scroll-view scroll-y class="d-ans-body" :show-scrollbar="false">
-              <textarea v-model="myAnswer" class="d-ta" :maxlength="3000" placeholder="在此作答后点击下方按钮，AI 按采分点批改（大作文为结构点评+参考档位）。草稿自动保存，换设备可续写" placeholder-style="color: var(--ink-4)" auto-height @input="saveDraft" />
-              <kg-button variant="primary" size="lg" block :disabled="grading || !myAnswer.trim()" :loading="grading" class="grade-btn" @click="grade">{{ grading ? 'AI 批改中…' : '提交 AI 批改' }}</kg-button>
+              <!-- 草稿云同步失败轻量提示 -->
+              <view v-if="draftSyncErr" class="draft-warn">
+                <text class="draft-warn-t">草稿云同步失败，已保留在本机</text>
+                <text class="draft-warn-act" role="button" @click="detail && pushDraft(detail.id)">重试同步</text>
+              </view>
+
+              <!-- 仿考场工具条：手写拍照 OCR / 倒计时 / 大作文立意提纲速审 -->
+              <view class="sl-tools">
+                <kg-button variant="secondary" size="sm" icon="camera" :loading="ocrLoading" :disabled="ocrLoading" @click="pickOcrPhoto">{{ ocrLoading ? '识别中…' : '拍照手写稿' }}</kg-button>
+                <kg-button :variant="timerRunning ? 'secondary' : 'ghost'" size="sm" icon="timer" @click="toggleTimer">{{ timerRunning ? '暂停 ' : '' }}{{ timerText }}</kg-button>
+                <kg-button v-if="timerDirty" variant="text" size="sm" icon="rotate-ccw" aria-label="重置计时" @click="resetTimer">重置</kg-button>
+                <kg-button v-if="isDetailEssay" :variant="outlineOpen ? 'secondary' : 'ghost'" size="sm" icon="lightbulb" @click="toggleOutlineOpen">立意提纲速审</kg-button>
+              </view>
+
+              <!-- 重进已批题智能衔接提示条 -->
+              <view v-if="matchedLastHist" class="resume-bar">
+                <text class="resume-bar-t">
+                  上次已批<template v-if="matchedLastHist.score !== null && matchedLastHist.score !== undefined && matchedLastHist.max_score"> · {{ matchedLastHist.score }}/{{ matchedLastHist.max_score }} 分</template><template v-if="matchedLastHist.band">（{{ matchedLastHist.band }}）</template>
+                </text>
+                <view class="resume-bar-acts">
+                  <kg-button variant="secondary" size="sm" @click="viewLastGraded(matchedLastHist)">查看上次报告</kg-button>
+                  <kg-button variant="ghost" size="sm" @click="startRewriteFromLast(matchedLastHist)">基于上次开始二改</kg-button>
+                </view>
+              </view>
+
+              <!-- 手写 OCR 核对提示条 -->
+              <view v-if="ocrInfo" class="ocr-bar">
+                <view class="ocr-top">
+                  <text class="ocr-t">手写识别完成（卷面 {{ ocrInfo.neatness_score }}/5）· {{ ocrInfo.neatness_note }}</text>
+                  <text class="ocr-close" role="button" @click="ocrInfo = null">知道了</text>
+                </view>
+                <view v-if="ocrInfo.uncertain_spans && ocrInfo.uncertain_spans.length" class="ocr-spans">
+                  <text class="ocr-k">请核对疑似模糊字词：</text>
+                  <text v-for="(sp, si) in ocrInfo.uncertain_spans" :key="si" class="ocr-chip">「{{ sp.word }}」{{ sp.suggestion ? '(' + sp.suggestion + ')' : '' }}</text>
+                </view>
+              </view>
+
+              <!-- 大作文先审立意与提纲面板（5秒防跑题） -->
+              <view v-if="isDetailEssay && outlineOpen" class="ol-box">
+                <text class="ol-h">大作文立意与提纲速审（动笔前 5 秒防跑题）</text>
+                <input v-model="outlineForm.title" class="note-input" placeholder="拟题（选填）" maxlength="80" @input="persistOutline()" />
+                <input v-model="outlineForm.thesis" class="note-input" placeholder="核心总论点（必填，一句话点题）" maxlength="200" @input="persistOutline()" />
+                <input v-model="outlineForm.sub1" class="note-input" placeholder="分论点 1" maxlength="160" @input="persistOutline()" />
+                <input v-model="outlineForm.sub2" class="note-input" placeholder="分论点 2" maxlength="160" @input="persistOutline()" />
+                <input v-model="outlineForm.sub3" class="note-input" placeholder="分论点 3（选填）" maxlength="160" @input="persistOutline()" />
+                <kg-button variant="secondary" size="md" block :loading="outlineLoading" :disabled="outlineLoading" @click="submitOutlineCheck">{{ outlineLoading ? '正在审定立意…' : '速审立意与结构' }}</kg-button>
+                <view v-if="outlineRes" class="ol-res">
+                  <view class="ol-res-top">
+                    <kg-tag :tone="outlineTone(outlineRes.verdict)">{{ outlineRes.verdict }}</kg-tag>
+                    <kg-tag tone="brand">{{ outlineRes.predicted_band }}</kg-tag>
+                  </view>
+                  <text v-if="outlineRes.thesis_comment" class="ol-line">总论点：{{ outlineRes.thesis_comment }}</text>
+                  <text v-if="outlineRes.title_comment" class="ol-line">标题：{{ outlineRes.title_comment }}</text>
+                  <text v-if="outlineRes.logic_structure" class="ol-line">结构：{{ outlineRes.logic_structure }}</text>
+                  <view v-for="sf in (outlineRes.sub_theses_feedback || [])" :key="sf.index" class="ol-sub">
+                    <text class="ol-sub-t">分论点{{ sf.index }}：{{ sf.comment }}</text>
+                  </view>
+                  <view v-if="outlineRes.improved_outline" class="ol-imp">
+                    <text class="ol-imp-h">优化提纲参考</text>
+                    <text class="ol-line">标题：{{ outlineRes.improved_outline.title }}</text>
+                    <text class="ol-line">总论点：{{ outlineRes.improved_outline.thesis }}</text>
+                    <text v-for="(st, sti) in (outlineRes.improved_outline.sub_theses || [])" :key="sti" class="ol-line">{{ sti + 1 }}. {{ st }}</text>
+                    <kg-button variant="text" size="sm" @click="applyOutlineToEditor">填入作答框作为骨架 ›</kg-button>
+                  </view>
+                </view>
+              </view>
+
+              <!-- 二改提分模式常驻漏点提示条 -->
+              <view v-if="rewriteParentId" class="rw-bar">
+                <view class="rw-top">
+                  <text class="rw-title">二改提分模式<template v-if="rewritePrevScore !== null && rewritePrevScore !== undefined">（对照上次 {{ rewritePrevScore }} 分）</template>{{ rewriteMissed.length ? '· 重点补齐：' : '· 对照上次批改润色后提交计算涨分' }}</text>
+                  <text class="rw-exit" role="button" @click="exitRewrite">退出二改</text>
+                </view>
+                <view v-if="rewriteMissed.length" class="rw-chips">
+                  <text v-for="(mp, mi) in rewriteMissed" :key="mp.id || mi" class="rw-chip" role="button" @click="mp.source_quote && onLocateQuote({ quote: mp.source_quote, materialNo: mp.material_no })">
+                    {{ mp.status === 'miss' ? '漏' : '补' }}·{{ mp.category }}
+                  </text>
+                </view>
+              </view>
+
+              <textarea v-model="myAnswer" class="d-ta" :maxlength="3500" :focus="ansFocus" placeholder="在此作答（或点上方「拍照手写稿」导入方格纸照片），提交后 AI 对照给定资料逐条按采分点批改。草稿自动保存，换设备可续写" placeholder-style="color: var(--ink-4)" auto-height @blur="ansFocus = false" @input="saveDraft" />
+              <kg-button variant="primary" size="lg" block :disabled="grading || !myAnswer.trim()" :loading="grading" class="grade-btn" @click="grade">{{ grading ? 'AI 阅卷批改中…' : (rewriteParentId ? '提交二改重批（计算涨分）' : '提交 AI 批改') }}</kg-button>
               <view v-if="showSyncTip" class="sl-sync" role="button" @click="goSyncLogin">
                 <l-icon name="cloud" :size="16" tone="brand-text" />
                 <text class="sl-sync-t">登录账号，申论草稿与 AI 批改记录多端永久同步</text>
                 <text class="sl-sync-go">去登录 ›</text>
               </view>
-              <view v-if="gradeResult" class="d-grade">
-                <text class="d-h">批改结果<text class="g-note">（AI 参考，非官方评分）</text></text>
-                <text class="g-body">{{ gradeResult }}</text>
+
+              <!-- 申论批改 2.0 结构化可视化报告 -->
+              <shenlun-grade-panel
+                v-if="grading || gradeError || gradeReport || gradeResult"
+                :grading="grading"
+                :precheck="gradePrecheck"
+                :thinking-secs="gradeThinkingSecs"
+                :error-text="gradeError"
+                :report="gradeReport"
+                :fallback-text="gradeResult"
+                :recommended-materials="recMaterials"
+                :saved-mat-ids="savedMatIds"
+                :saving-mat-id="savingMatId"
+                @locate-quote="onLocateQuote"
+                @start-rewrite="startRewrite()"
+                @save-material-note="saveMaterialAsNote"
+                @retry="grade"
+                @browse-materials="goBrowseMaterials"
+              />
+
+              <!-- 一稿 vs 二稿逐句差异对比（仅查看二改记录且找到父稿时展示） -->
+              <view v-if="rewriteDiff" class="diff-card">
+                <view class="d-toggle diff-hd" role="button" :aria-expanded="showDiff ? 'true' : 'false'" @click="showDiff = !showDiff">
+                  <view class="diff-hd-l">
+                    <text class="d-h">一稿 vs 二稿逐句差异对比</text>
+                    <text class="diff-stat num">+{{ rewriteDiff.added }} 增 · -{{ rewriteDiff.removed }} 删</text>
+                  </view>
+                  <l-icon name="chevron-down" :size="20" tone="muted" class="fold-ico" :class="{ flip: showDiff }" />
+                </view>
+                <kg-collapse :open="showDiff">
+                  <view class="diff-list">
+                    <view v-for="(row, ri) in rewriteDiff.rows" :key="ri" class="diff-row" :class="'is-' + row.type">
+                      <text class="diff-mark">{{ row.type === 'add' ? '+' : (row.type === 'del' ? '−' : '·') }}</text>
+                      <text class="diff-txt">{{ row.text }}</text>
+                    </view>
+                  </view>
+                </kg-collapse>
               </view>
+
               <view v-if="history.length" class="d-toggle" role="button" :aria-expanded="showHist ? 'true' : 'false'" @click="showHist = !showHist">
                 <text class="d-h">历史作答（{{ history.length }}）</text>
                 <l-icon name="chevron-down" :size="20" tone="muted" class="fold-ico" :class="{ flip: showHist }" />
               </view>
               <kg-collapse :open="showHist">
                 <view v-for="h in history" :key="h.id" class="hist-item" role="button" title="还原这次作答与批改" @click="applyHist(h)">
-                  <text class="hist-time num">{{ fmtTime(h.created_at) }}</text>
-                  <text class="hist-ans">{{ h.answer }}</text>
-                  <text v-if="h.result" class="hist-res">{{ h.result }}</text>
+                  <view class="hist-top">
+                    <text class="hist-time num">{{ fmtTime(h.created_at) }}</text>
+                    <view class="hist-tags">
+                      <kg-tag v-if="h.score !== null && h.score !== undefined && h.max_score" tone="brand">{{ h.score }}/{{ h.max_score }}分</kg-tag>
+                      <kg-tag v-if="h.band" tone="neutral">{{ h.band }}</kg-tag>
+                      <kg-tag v-if="h.mode === 'rewrite'" tone="info">二改</kg-tag>
+                      <kg-tag v-if="recordScoreDelta(h, history) !== null" :tone="recordScoreDelta(h, history) > 0 ? 'ok' : 'neutral'">{{ fmtDelta(recordScoreDelta(h, history)) }}</kg-tag>
+                    </view>
+                  </view>
+                  <text class="hist-ans ellip3">{{ h.answer }}</text>
+                  <text v-if="h.result" class="hist-res ellip3">{{ h.result }}</text>
                 </view>
               </kg-collapse>
               <view class="d-toggle ref" role="button" :aria-expanded="showRef ? 'true' : 'false'" @click="showRef = !showRef">
@@ -145,6 +311,17 @@
               </view>
               <kg-collapse :open="showRef">
                 <text class="d-ref">{{ detail.reference }}</text>
+                <view v-if="detail.rubric && detail.rubric.sample_answer" class="ref-sample">
+                  <text class="ref-sub-h">答题卡满分示范</text>
+                  <text class="d-ref">{{ detail.rubric.sample_answer }}</text>
+                </view>
+                <view v-if="detail.rubric && detail.rubric.points && detail.rubric.points.length" class="ref-pts">
+                  <text class="ref-sub-h">结构化采分点清单（共 {{ detail.rubric.points.length }} 项）</text>
+                  <view v-for="rp in detail.rubric.points" :key="rp.id" class="ref-pt-line">
+                    <text class="ref-pt-k num">{{ rp.id }}（{{ rp.weight }}分）</text>
+                    <text class="ref-pt-v">{{ rp.category }}：{{ rp.summary }}</text>
+                  </view>
+                </view>
                 <text v-if="detail.notes" class="d-notes">{{ detail.notes }}</text>
               </kg-collapse>
             </scroll-view>
@@ -283,7 +460,13 @@
         <kg-card v-for="r in recs" :key="r.id" class="r-item" clickable @click="openRec(r)">
           <view class="q-top">
             <text class="hist-time num">{{ fmtTime(r.created_at) }}</text>
-            <kg-tag tone="brand">{{ r.qtype || '申论' }}</kg-tag>
+            <view class="hist-tags">
+              <kg-tag v-if="r.score !== null && r.score !== undefined && r.max_score" tone="brand">{{ r.score }}/{{ r.max_score }}分</kg-tag>
+              <kg-tag v-if="r.band" tone="neutral">{{ r.band }}</kg-tag>
+              <kg-tag v-if="r.mode === 'rewrite'" tone="info">二改</kg-tag>
+              <kg-tag v-if="recordScoreDelta(r, recs) !== null" :tone="recordScoreDelta(r, recs) > 0 ? 'ok' : 'neutral'">{{ fmtDelta(recordScoreDelta(r, recs)) }}</kg-tag>
+              <kg-tag tone="brand">{{ r.qtype || '申论' }}</kg-tag>
+            </view>
           </view>
           <text class="q-text link" role="link" @click.stop="openRec(r)">{{ r.question || '（题目已下线）' }}</text>
           <text class="m-content" :class="{ ellip3: expanded !== 'r' + r.id }" @click.stop="expanded = expanded === 'r' + r.id ? 0 : 'r' + r.id">{{ '【我的作答】\n' + r.answer + (r.result ? '\n\n【批改结果】\n' + r.result : '') }}</text>
@@ -291,6 +474,48 @@
         </kg-card>
       </view>
     </template>
+
+    <!-- 自由题 / 外部模考题批改弹窗 -->
+    <kg-sheet v-model="freeForm.open" title="自由题 / 外部模考批改" size="lg" aria-label="自由题批改">
+      <view class="note-form">
+        <view v-if="freeReport || freeResult" class="free-fold-bar" role="button" :aria-expanded="freeInputCollapsed ? 'false' : 'true'" @click="freeInputCollapsed = !freeInputCollapsed">
+          <text class="free-fold-t">{{ freeInputCollapsed ? '展开 / 编辑题目与作答' : '收起题目与作答输入区' }}</text>
+          <l-icon name="chevron-down" :size="16" tone="brand-text" class="fold-ico" :class="{ flip: !freeInputCollapsed }" />
+        </view>
+        <view v-show="!freeInputCollapsed" class="free-inputs">
+          <text class="sheet-k">选择题型</text>
+          <kg-chip-row :model-value="FREE_QTYPES.indexOf(freeForm.qtype)" :options="freeQtypeChips" size="sm" @update:model-value="onFreeQtypeChange($event)" />
+          <view class="free-nums">
+            <input v-model="freeForm.maxScore" class="note-input grow" type="number" :placeholder="freeForm.qtype === '大作文' ? '满分（如 40）' : '满分（如 20）'" @input="saveFreeDraft" />
+            <input v-model="freeForm.wordLimit" class="note-input grow" type="number" :placeholder="freeForm.qtype === '大作文' ? '总字数上限（如 1200）' : '限字（如 250）'" @input="saveFreeDraft" />
+          </view>
+          <text class="sheet-k">题目要求（必填）</text>
+          <textarea v-model="freeForm.question" class="note-ta" placeholder="粘贴任意模考题干与作答要求…" maxlength="1500" @input="saveFreeDraft" />
+          <text class="sheet-k">给定资料（强烈建议粘贴，以便按原词采分）</text>
+          <textarea v-model="freeForm.material" class="note-ta" placeholder="粘贴对应给定资料段落…" maxlength="12000" @input="saveFreeDraft" />
+          <text class="sheet-k">我的作答（必填 · <text class="num">{{ freeAnswerChars }}</text> 字）</text>
+          <textarea v-model="freeForm.answer" class="note-ta" placeholder="粘贴或输入你的作答…" :maxlength="3500" @input="saveFreeDraft" />
+          <kg-button variant="primary" size="lg" block :disabled="freeGrading" :loading="freeGrading" @click="submitFreeGrade">{{ freeGrading ? 'AI 批改中…' : '立即按采分点批改' }}</kg-button>
+        </view>
+        <shenlun-grade-panel
+          v-if="freeGrading || freeGradeError || freeReport || freeResult"
+          :grading="freeGrading"
+          :precheck="freePrecheck"
+          :thinking-secs="freeThinkingSecs"
+          :error-text="freeGradeError"
+          :report="freeReport"
+          :fallback-text="freeResult"
+          :allow-rewrite="false"
+          :can-locate-quote="Boolean(freeForm.material && freeForm.material.trim())"
+          :saved-mat-ids="savedMatIds"
+          :saving-mat-id="savingMatId"
+          @locate-quote="onFreeLocateQuote"
+          @retry="submitFreeGrade"
+          @save-material-note="saveMaterialAsNote"
+          @browse-materials="goBrowseMaterials"
+        />
+      </view>
+    </kg-sheet>
 
     <!-- 写/编辑笔记 -->
     <kg-sheet v-model="noteForm.open" :title="noteForm.id ? '编辑笔记' : '写笔记'">
@@ -322,16 +547,24 @@
 <script>
 import { fmtYMDHM } from '../../utils/fmt.js';
 import { request, anonUid, snapPeek, hasAccessCode, fetchAccessInfo, promptAccessCode, getAuthUser, trackEvent } from '../../api/api.js';
+import {
+  streamShenlunGrade, streamShenlunGradeFree, uploadShenlunOcr, checkShenlunOutline, fetchShenlunPaperSummary,
+} from '../../shenlun/shenlun-api.js';
 import { buildShenlunUrl, buildShenlunFilterUrl, buildShenlunTabUrl, buildShenlunMatUrl } from '../../shenlun/shenlun-url.js';
 import { toggleQFav as qfavToggle, missingSnapIds, mergeQFavSync } from '../../shenlun/shenlun-qfav.js';
 import { qNavState } from '../../shenlun/shenlun-qnav.js';
-import { parseWordLimit, wordState } from '../../shenlun/shenlun-words.js';
+import {
+  countExamChars, resolveWordLimit, wordState, defaultTimerMinutes, fmtCountdown,
+  splitMaterialSections, parseMaterialRefsFromQuestion, buildHighlightParts, missedPointsOf, diffSentences,
+} from '../../shenlun/shenlun-words.js';
 import { adoptServerDraft } from '../../shenlun/shenlun-draft.js';
+import ShenlunGradePanel from '../../shenlun/shenlun-grade-panel.vue';
 import { segResizeMixin } from '../../utils/seg-resize.js';
 import { withBasePath } from '../../utils/hash-url.js';
-import { toastOk, toastInfo, toastErrFrom, showUndoToast, dismissUndoToast } from '../../utils/toast.js';
+import { toastOk, toastInfo, toastErr, toastErrFrom, humanErrorText, showUndoToast, dismissUndoToast } from '../../utils/toast.js';
 
 const QTYPES = ['全部', '归纳概括', '综合分析', '提出对策', '贯彻执行', '大作文'];
+const FREE_QTYPES = ['归纳概括', '综合分析', '提出对策', '贯彻执行', '大作文'];
 const MTYPES = ['全部', '热点', '金句', '案例', '政策理论', '范文', '我的笔记'];
 const TABS = [
   { label: '真题题库', value: 'q' },
@@ -340,10 +573,12 @@ const TABS = [
 ];
 
 export default {
+  components: { ShenlunGradePanel },
   mixins: [segResizeMixin],
   data() {
     return {
       QTYPES,
+      FREE_QTYPES,
       MTYPES,
       tab: 'q',
       qtype: '全部',
@@ -359,8 +594,44 @@ export default {
       mErr: '',
       rErr: '',
       myAnswer: '',
+      ansFocus: false,
+      draftSyncErr: false,
       grading: false,
+      gradeThinkingSecs: 0,
+      gradeError: '',
+      gradePrecheck: null,
+      gradeReport: null,
       gradeResult: '',
+      lastAnswerId: 0,
+      rewriteParentId: 0,
+      rewriteMissedList: [],
+      rewritePrevScore: null,
+      showDiff: false,
+      recMaterials: [],
+      savedMatIds: [],
+      savingMatId: 0,
+      notesDirty: false,
+      activeQuote: '',
+      activeMatNo: 0,
+      matScrollId: '',
+      ocrLoading: false,
+      ocrInfo: null,
+      timerSecs: 1200,
+      timerRunning: false,
+      timerDirty: false,
+      outlineOpen: false,
+      outlineLoading: false,
+      outlineForm: { title: '', thesis: '', sub1: '', sub2: '', sub3: '' },
+      outlineRes: null,
+      freeForm: { open: false, qtype: '归纳概括', maxScore: '', wordLimit: '', question: '', material: '', answer: '' },
+      freeGrading: false,
+      freePrecheck: null,
+      freeThinkingSecs: 0,
+      freeGradeError: '',
+      freeInputCollapsed: false,
+      freeReport: null,
+      freeResult: '',
+      paperSummary: null,
       history: [],
       showHist: false,
       recs: [],
@@ -400,6 +671,7 @@ export default {
   },
   watch: {
     detail(v) {
+      if (!v) this.abortGrading();
       // #ifdef H5
       if (typeof window !== 'undefined' && window.history) {
         window.history.replaceState(window.history.state, '', withBasePath(v && v.id ? buildShenlunUrl(v.id) : this.filterUrl()));
@@ -437,42 +709,150 @@ export default {
     qNav() {
       return qNavState(this.shownQs.map((q) => q && q.id), this.detail ? this.detail.id : 0);
     },
+    answerChars() {
+      return countExamChars(this.myAnswer);
+    },
+    freeAnswerChars() {
+      return countExamChars(this.freeForm && this.freeForm.answer);
+    },
     qWordLim() {
-      return this.detail ? parseWordLimit(this.detail.question) : null;
+      return this.detail ? resolveWordLimit(this.detail.question, this.detail.rubric_meta) : null;
     },
     qWordSt() {
-      return wordState(this.myAnswer.length, this.qWordLim);
+      return wordState(this.answerChars, this.qWordLim);
     },
     showSyncTip() {
-      return !this.authed && (Boolean(this.gradeResult) || (this.myAnswer && this.myAnswer.trim().length >= 30));
+      return !this.authed && (Boolean(this.gradeResult || this.gradeReport) || (this.myAnswer && this.myAnswer.trim().length >= 30));
+    },
+    freeQtypeChips() {
+      return FREE_QTYPES.map((t, i) => ({ label: t, value: i }));
+    },
+    isDetailEssay() {
+      return Boolean(this.detail && String(this.detail.qtype || '').includes('大作文'));
+    },
+    referencedMatNos() {
+      const refs = this.detail && this.detail.rubric_meta && this.detail.rubric_meta.material_refs;
+      if (Array.isArray(refs) && refs.length) return refs;
+      return this.detail ? parseMaterialRefsFromQuestion(this.detail.question) : [];
+    },
+    materialSections() {
+      return this.detail ? splitMaterialSections(this.detail.material) : [];
+    },
+    highlightedMaterialSections() {
+      const secs = this.materialSections;
+      if (!this.activeQuote) {
+        return secs.map((sec) => ({ ...sec, parts: [{ text: sec.body, hit: false, firstHit: false }] }));
+      }
+      let matchedAny = false;
+      let rawParts = secs.map((sec) => {
+        if (this.activeMatNo && sec.no && this.activeMatNo !== sec.no) {
+          return [{ text: sec.body, hit: false }];
+        }
+        const parts = buildHighlightParts(sec.body, this.activeQuote);
+        if (parts.some((p) => p.hit)) matchedAny = true;
+        return parts;
+      });
+      if (!matchedAny && this.activeMatNo) {
+        rawParts = secs.map((sec) => buildHighlightParts(sec.body, this.activeQuote));
+      }
+      let hitAssigned = false;
+      return secs.map((sec, idx) => ({
+        ...sec,
+        parts: rawParts[idx].map((p) => {
+          let firstHit = false;
+          if (p.hit && !hitAssigned) {
+            hitAssigned = true;
+            firstHit = true;
+          }
+          return { ...p, firstHit };
+        }),
+      }));
+    },
+    timerText() {
+      return fmtCountdown(this.timerSecs);
+    },
+    rewriteMissed() {
+      if (this.rewriteMissedList && this.rewriteMissedList.length) return this.rewriteMissedList;
+      return missedPointsOf(this.gradeReport);
+    },
+    rewriteDiff() {
+      if (!this.lastAnswerId || !this.history.length) return null;
+      const cur = this.history.find((h) => h && h.id === this.lastAnswerId);
+      if (!cur || cur.mode !== 'rewrite' || !cur.parent_id) return null;
+      const parent = this.history.find((h) => h && h.id === cur.parent_id);
+      if (!parent) return null;
+      const rows = diffSentences(parent.answer || '', cur.answer || '');
+      return {
+        parentScore: parent.score,
+        curScore: cur.score,
+        delta: this.recordScoreDelta(cur, this.history),
+        added: rows.filter((r) => r.type === 'add').length,
+        removed: rows.filter((r) => r.type === 'del').length,
+        rows,
+      };
+    },
+    matchedLastHist() {
+      if (!this.detail || !this.history.length || this.grading || this.gradeReport || this.gradeResult || this.rewriteParentId) {
+        return null;
+      }
+      const latest = this.history[0];
+      if (!latest || !latest.answer) return null;
+      const cur = (this.myAnswer || '').trim();
+      if (!cur || cur !== String(latest.answer || '').trim()) return null;
+      return latest;
     },
   },
   onShow() {
     this.authed = !!getAuthUser();
     // #ifdef H5
-    if (!this._slKeyHandler && typeof window !== 'undefined') {
-      this._slKeyHandler = (e) => this.onSlKeydown(e);
-      window.addEventListener('keydown', this._slKeyHandler);
+    if (typeof window !== 'undefined') {
+      if (!this._slKeyHandler) {
+        this._slKeyHandler = (e) => this.onSlKeydown(e);
+        window.addEventListener('keydown', this._slKeyHandler);
+      }
+      if (!this._slHashHandler) {
+        this._slHashHandler = () => this.onSlHashChange();
+        window.addEventListener('hashchange', this._slHashHandler);
+      }
     }
     // #endif
   },
   onHide() {
     this.flushDraft();
     // #ifdef H5
-    if (this._slKeyHandler && typeof window !== 'undefined') {
-      window.removeEventListener('keydown', this._slKeyHandler);
-      this._slKeyHandler = null;
+    if (typeof window !== 'undefined') {
+      if (this._slKeyHandler) {
+        window.removeEventListener('keydown', this._slKeyHandler);
+        this._slKeyHandler = null;
+      }
+      if (this._slHashHandler) {
+        window.removeEventListener('hashchange', this._slHashHandler);
+        this._slHashHandler = null;
+      }
     }
     // #endif
   },
   onUnload() {
     this._unmounted = true;
+    this.abortGrading();
+    this.abortFreeGrading();
+    this.stopTimer();
+    if (this._locateTimer) {
+      clearTimeout(this._locateTimer);
+      this._locateTimer = null;
+    }
     dismissUndoToast(true);
     this.flushDraft();
     // #ifdef H5
-    if (this._slKeyHandler && typeof window !== 'undefined') {
-      window.removeEventListener('keydown', this._slKeyHandler);
-      this._slKeyHandler = null;
+    if (typeof window !== 'undefined') {
+      if (this._slKeyHandler) {
+        window.removeEventListener('keydown', this._slKeyHandler);
+        this._slKeyHandler = null;
+      }
+      if (this._slHashHandler) {
+        window.removeEventListener('hashchange', this._slHashHandler);
+        this._slHashHandler = null;
+      }
     }
     // #endif
   },
@@ -480,13 +860,20 @@ export default {
     if (this.detail) this.measureSplit();
   },
   onLoad(opts) {
+    this.restoreFreeDraft();
     const tab = (opts && opts.tab) || 'q';
     if (opts && typeof opts.paper === 'string' && opts.paper && opts.paper.length <= 100) this.paper = opts.paper;
+    if (this.paper && tab === 'q') this.loadPaperSummary();
     this.loadFilters().then(() => {
       if (!opts || tab !== 'q' || this.qFavOnly || !(opts.year || opts.region)) return;
       const y = Number(opts.year || '');
-      if (this.years.includes(y)) this.year = y;
-      if (this.regions.includes(opts.region || '')) this.region = opts.region;
+      if (Number.isInteger(y) && y >= 2000 && y <= 2100 && (!this.years.length || this.years.includes(y))) {
+        this.year = y;
+      }
+      const rg = typeof opts.region === 'string' ? opts.region.trim() : '';
+      if (rg && rg.length <= 40 && (!this.regions.length || this.regions.includes(rg))) {
+        this.region = rg;
+      }
       this.qOffset = 0;
       this.qEnd = false;
       this.syncFilterUrl();
@@ -590,10 +977,27 @@ export default {
       if (next === this.paper) return;
       this.qFavOnly = false;
       this.paper = next;
+      if (next) {
+        this.qtype = '全部';
+        this.year = 0;
+        this.region = '';
+      }
       this.qOffset = 0;
       this.qEnd = false;
       this.syncFilterUrl();
       this.loadQs();
+      this.loadPaperSummary();
+    },
+    async loadPaperSummary() {
+      if (!this.paper) {
+        this.paperSummary = null;
+        return;
+      }
+      try {
+        this.paperSummary = await fetchShenlunPaperSummary(this.paper);
+      } catch (e) {
+        this.paperSummary = null;
+      }
     },
     filterUrl() {
       if (this.tab !== 'q') return buildShenlunTabUrl(this.tab, this.mtype, this.favOnly);
@@ -610,6 +1014,7 @@ export default {
       const label = opt && typeof opt === 'object' ? opt.value : opt;
       const t = TABS.find((x) => x.label === label);
       if (!t || t.value === this.tab) return;
+      this.abortGrading();
       if (t.value === 'q') this.tapQ();
       else if (t.value === 'm') this.tapMat();
       else this.tapRec();
@@ -622,11 +1027,13 @@ export default {
       this.syncFilterUrl();
     },
     tapMat() {
+      this.abortGrading();
       this.detail = null;
       this.switchMat();
       this.syncFilterUrl();
     },
     tapRec() {
+      this.abortGrading();
       this.detail = null;
       this.switchRec();
       this.syncFilterUrl();
@@ -637,6 +1044,7 @@ export default {
       this.year = 0;
       this.region = '';
       this.paper = '';
+      this.paperSummary = null;
       this.syncFilterUrl();
       this.qOffset = 0;
       this.qEnd = false;
@@ -653,12 +1061,20 @@ export default {
     },
     switchMat() {
       this.tab = 'm';
-      const empty = this.mtype === '热点' ? !this.hots.length : this.mtype === '我的笔记' ? !this.notes.length : !this.mats.length;
-      if (empty) this.loadMats();
+      if (this.mtype === '我的笔记' && this.notesDirty) {
+        this.notesDirty = false;
+        this.loadNotes();
+      } else {
+        const empty = this.mtype === '热点' ? !this.hots.length : this.mtype === '我的笔记' ? !this.notes.length : !this.mats.length;
+        if (empty) this.loadMats();
+      }
       if (!this.favSynced) {
         this.favSynced = true;
         this.syncFavs();
       }
+    },
+    loadRecs() {
+      return this.switchRec();
     },
     async switchRec() {
       this.tab = 'r';
@@ -696,7 +1112,8 @@ export default {
     qMeta(text) {
       const s = String(text || '');
       const score = (s.match(/(\d+)\s*分/) || [])[1];
-      const words = (s.match(/不超过\s*(\d+)\s*字/) || [])[1];
+      const wm = s.match(/(?:不超过|不多于)\s*(\d+)\s*字|(\d+)\s*字以内/);
+      const words = wm && (wm[1] || wm[2]);
       const parts = [];
       if (score) parts.push(score + ' 分');
       if (words) parts.push('≤' + words + ' 字');
@@ -838,6 +1255,7 @@ export default {
     async loadNotes() {
       this.loading = true;
       this.mErr = '';
+      this.notesDirty = false;
       try {
         const uid = anonUid();
         const d = await request('/api/shenlun/notes?uid=' + encodeURIComponent(uid));
@@ -905,6 +1323,22 @@ export default {
       if (e.key === 'ArrowLeft' && this.qNav.prevId) { e.preventDefault(); this.openQ(this.qNav.prevId, 'prev'); }
       else if (e.key === 'ArrowRight' && this.qNav.nextId) { e.preventDefault(); this.openQ(this.qNav.nextId, 'next'); }
     },
+    onSlHashChange() {
+      if (this._unmounted || typeof window === 'undefined') return;
+      const hash = String(window.location.hash || '');
+      if (!hash.includes('/pkgA/shenlun/shenlun')) return;
+      const qIdx = hash.indexOf('?');
+      if (qIdx < 0) return;
+      const params = new URLSearchParams(hash.slice(qIdx + 1));
+      const idRaw = params.get('id') || '';
+      if (/^\d+$/.test(idRaw)) {
+        const newId = Number(idRaw);
+        if (newId > 0 && (!this.detail || this.detail.id !== newId)) {
+          this.tab = 'q';
+          this.openQ(newId);
+        }
+      }
+    },
     // #endif
     // ≥768 双栏独立滚动：量出分栏顶部到视口底的高度，交给两列 scroll-view
     measureSplit() {
@@ -927,6 +1361,7 @@ export default {
       });
     },
     async openQ(id, dir = 'fade') {
+      this.abortGrading();
       if (this.detail && this.detail.id && this.detail.id !== id) this.flushDraft();
       const seq = (this._openSeq = (this._openSeq || 0) + 1);
       try {
@@ -937,8 +1372,49 @@ export default {
         this.showMat = true;
         this.showRef = false;
         this.myAnswer = uni.getStorageSync('slDraft:' + id) || '';
+        this.draftSyncErr = false;
         this.syncDraft(id);
+        this.gradePrecheck = null;
+        this.gradeReport = null;
         this.gradeResult = '';
+        this.gradeError = '';
+        this.lastAnswerId = 0;
+        this.recMaterials = [];
+        this.showDiff = false;
+        this.activeQuote = '';
+        this.activeMatNo = 0;
+        this.matScrollId = '';
+        this.ocrInfo = null;
+        // 恢复本题持久化立意提纲
+        const savedOl = uni.getStorageSync('slOutline:' + id);
+        if (savedOl && typeof savedOl === 'object') {
+          const f = savedOl.form || {};
+          this.outlineForm = {
+            title: f.title || '',
+            thesis: f.thesis || '',
+            sub1: f.sub1 || '',
+            sub2: f.sub2 || '',
+            sub3: f.sub3 || '',
+          };
+          this.outlineRes = savedOl.res || null;
+          this.outlineOpen = Boolean(savedOl.open);
+        } else {
+          this.outlineOpen = false;
+          this.outlineRes = null;
+          this.outlineForm = { title: '', thesis: '', sub1: '', sub2: '', sub3: '' };
+        }
+        // 恢复本题持久化二改上下文
+        const savedRw = uni.getStorageSync('slRewrite:' + id);
+        if (savedRw && typeof savedRw === 'object' && savedRw.parentId) {
+          this.rewriteParentId = Number(savedRw.parentId) || 0;
+          this.rewriteMissedList = Array.isArray(savedRw.missed) ? savedRw.missed : [];
+          this.rewritePrevScore = savedRw.prevScore !== undefined ? savedRw.prevScore : null;
+        } else {
+          this.rewriteParentId = 0;
+          this.rewriteMissedList = [];
+          this.rewritePrevScore = null;
+        }
+        this.resetTimer();
         this.history = [];
         this.showHist = false;
         this.loadHistory(id);
@@ -956,11 +1432,17 @@ export default {
       await this.openQ(r.qid);
       if (!this.detail || this.detail.id !== r.qid) return;
       const prevRes = this.gradeResult;
+      const prevRep = this.gradeReport;
       if (r.answer) {
         this.myAnswer = r.answer;
         uni.setStorageSync('slDraft:' + r.qid, r.answer);
       }
+      this.gradeError = '';
       this.gradeResult = r.result || '';
+      this.gradeReport = r.report || null;
+      this.lastAnswerId = r.id || 0;
+      this.showDiff = false;
+      this.recMaterials = (r.report && r.report.recommended_materials) || [];
       if (curDraft && curDraft !== r.answer) {
         const qid = r.qid;
         showUndoToast({
@@ -970,6 +1452,7 @@ export default {
             if (this.detail && this.detail.id === qid) {
               this.myAnswer = curDraft;
               this.gradeResult = prevRes;
+              this.gradeReport = prevRep;
             }
             toastOk('已恢复原草稿');
           },
@@ -984,12 +1467,19 @@ export default {
       const target = h.answer || '';
       const prevDraft = this.myAnswer || '';
       const prevRes = this.gradeResult;
+      const prevRep = this.gradeReport;
       const qid = this.detail.id;
       if (target) {
         this.myAnswer = target;
         uni.setStorageSync('slDraft:' + qid, target);
       }
+      this.gradeError = '';
       this.gradeResult = h.result || '';
+      this.gradeReport = h.report || null;
+      this.lastAnswerId = h.id || 0;
+      this.showDiff = false;
+      this.recMaterials = (h.report && h.report.recommended_materials) || [];
+      this.exitRewrite();
       if (prevDraft && prevDraft !== target) {
         showUndoToast({
           text: '已还原历史作答，原草稿可撤销恢复',
@@ -998,6 +1488,7 @@ export default {
             if (this.detail && this.detail.id === qid) {
               this.myAnswer = prevDraft;
               this.gradeResult = prevRes;
+              this.gradeReport = prevRep;
             }
             toastOk('已恢复原草稿');
           },
@@ -1005,6 +1496,45 @@ export default {
       } else {
         toastOk('已还原这次作答与批改');
       }
+    },
+    viewLastGraded(h) {
+      if (!h) return;
+      this.gradeError = '';
+      this.gradeResult = h.result || '';
+      this.gradeReport = h.report || null;
+      this.lastAnswerId = h.id || 0;
+      this.showDiff = false;
+      this.recMaterials = (h.report && h.report.recommended_materials) || [];
+      toastOk('已展开上次批改报告');
+    },
+    startRewriteFromLast(h) {
+      if (!h) return;
+      this.gradeError = '';
+      this.gradeResult = h.result || '';
+      this.gradeReport = h.report || null;
+      this.lastAnswerId = h.id || 0;
+      this.recMaterials = (h.report && h.report.recommended_materials) || [];
+      this.startRewrite(h);
+    },
+    recordScoreDelta(item, list) {
+      if (!item) return null;
+      if (item.score_delta !== null && item.score_delta !== undefined) return Number(item.score_delta);
+      if (item.report && item.report.score_delta !== null && item.report.score_delta !== undefined) {
+        return Number(item.report.score_delta);
+      }
+      if (item.parent_id && item.score !== null && item.score !== undefined && Array.isArray(list)) {
+        const parent = list.find((x) => x && x.id === item.parent_id);
+        if (parent && parent.score !== null && parent.score !== undefined) {
+          return Math.round((Number(item.score) - Number(parent.score)) * 10) / 10;
+        }
+      }
+      return null;
+    },
+    fmtDelta(d) {
+      const n = Number(d);
+      if (!Number.isFinite(n)) return '';
+      const s = Number.isInteger(n) ? String(n) : n.toFixed(1);
+      return (n >= 0 ? '+' : '') + s + '分';
     },
     copyQLink() {
       if (!this.detail) return;
@@ -1035,7 +1565,13 @@ export default {
       const uid = anonUid();
       if (!uid) return;
       const c = content !== undefined ? content : (this.detail && this.detail.id === qid ? this.myAnswer : uni.getStorageSync('slDraft:' + qid) || '');
-      request('/api/shenlun/draft', { method: 'POST', data: { uid, qid, content: c } }).catch(() => {});
+      request('/api/shenlun/draft', { method: 'POST', data: { uid, qid, content: c } })
+        .then(() => {
+          if (!this._unmounted && this.detail && this.detail.id === qid) this.draftSyncErr = false;
+        })
+        .catch(() => {
+          if (!this._unmounted && this.detail && this.detail.id === qid) this.draftSyncErr = true;
+        });
     },
     async syncDraft(id) {
       const uid = anonUid();
@@ -1055,7 +1591,20 @@ export default {
       if (!uid) return;
       try {
         const d = await request('/api/shenlun/history?qid=' + id + '&uid=' + encodeURIComponent(uid));
-        if (this.detail && this.detail.id === id) this.history = d.items || [];
+        if (this.detail && this.detail.id === id) {
+          this.history = d.items || [];
+          const latest = this.history[0];
+          if (
+            latest &&
+            latest.answer &&
+            !this.lastAnswerId &&
+            !this.gradeReport &&
+            !this.gradeResult &&
+            (this.myAnswer || '').trim() === String(latest.answer).trim()
+          ) {
+            this.lastAnswerId = latest.id || 0;
+          }
+        }
       } catch (e) {
         /* 历史加载失败不阻断 */
       }
@@ -1067,42 +1616,675 @@ export default {
       trackEvent('login_nudge_click', 'shenlun_sync');
       uni.navigateTo({ url: '/pkgA/user/login' });
     },
+    goBrowseMaterials() {
+      this.freeForm.open = false;
+      this.tapMat();
+    },
+    async ensureAccessForAi() {
+      if (hasAccessCode()) return true;
+      const info = await fetchAccessInfo();
+      if (info && info.required) {
+        const ok = await promptAccessCode();
+        if (!ok) {
+          if (this.detail && (this.myAnswer || '').trim()) {
+            uni.showToast({ title: '已取消，作答内容已保留为草稿', icon: 'none' });
+            this.saveDraft();
+          } else {
+            toastInfo('已取消');
+          }
+          return false;
+        }
+      }
+      return true;
+    },
+    isReferencedMat(no) {
+      return no > 0 && this.referencedMatNos.includes(no);
+    },
+    onLocateQuote({ quote, materialNo }) {
+      const wasCollapsed = !this.showMat;
+      this.showMat = true;
+      this.activeQuote = quote || '';
+      this.activeMatNo = Number(materialNo) || 0;
+      this.matScrollId = '';
+      if (this._locateTimer) {
+        clearTimeout(this._locateTimer);
+        this._locateTimer = null;
+      }
+      const doScroll = () => {
+        this._locateTimer = null;
+        if (this._unmounted || !this.detail) return;
+        const hasHit = this.highlightedMaterialSections.some((sec) => sec.parts.some((p) => p.firstHit));
+        const targetId = hasHit ? 'mat-hl-hit' : (this.activeMatNo > 0 ? 'mat-sec-' + this.activeMatNo : '');
+        if (targetId) this.matScrollId = targetId;
+        // #ifdef H5
+        if (typeof document !== 'undefined') {
+          const el =
+            (targetId && document.getElementById(targetId)) ||
+            (this.activeMatNo > 0 && document.getElementById('mat-sec-' + this.activeMatNo)) ||
+            document.querySelector('.d-col-l');
+          if (el && typeof el.scrollIntoView === 'function') {
+            const block = el.classList && el.classList.contains('d-col-l') ? 'start' : 'center';
+            el.scrollIntoView({ behavior: 'smooth', block });
+          }
+        }
+        // #endif
+      };
+      this.$nextTick(() => {
+        if (wasCollapsed) this._locateTimer = setTimeout(doScroll, 260);
+        else doScroll();
+      });
+      toastInfo(this.activeMatNo ? `已定位至给定资料 ${this.activeMatNo}` : '已标黄原文依据');
+    },
+    onFreeLocateQuote() {
+      if (this.freeForm.material && this.freeForm.material.trim()) {
+        this.freeInputCollapsed = false;
+        toastInfo('自由题原文在上方材料区');
+      } else {
+        toastInfo('未粘贴给定资料，自由题原文可在上方材料区补充');
+      }
+    },
+    clearQuoteHighlight() {
+      this.activeQuote = '';
+      this.activeMatNo = 0;
+      this.matScrollId = '';
+    },
+    // ---------- 考场倒计时 ----------
+    resetTimer() {
+      this.stopTimer();
+      this.timerSecs = defaultTimerMinutes(this.detail && this.detail.qtype) * 60;
+      this.timerDirty = false;
+    },
+    stopTimer() {
+      if (this._timerHandle) {
+        clearInterval(this._timerHandle);
+        this._timerHandle = null;
+      }
+      this.timerRunning = false;
+    },
+    toggleTimer() {
+      if (this.timerRunning) {
+        this.stopTimer();
+        return;
+      }
+      if (this.timerSecs <= 0) this.resetTimer();
+      this.timerRunning = true;
+      this.timerDirty = true;
+      this._timerHandle = setInterval(() => {
+        if (this.timerSecs > 0) this.timerSecs -= 1;
+        else {
+          this.stopTimer();
+          toastInfo('参考作答时间到，可以收尾提交批改');
+        }
+      }, 1000);
+    },
+    // ---------- 拍照识别手写稿（H5 端侧 Canvas 压缩 + 3500 字截断 + 撤销保护） ----------
+    // #ifdef H5
+    compressOcrImageH5(src) {
+      return new Promise((resolve) => {
+        if (!src || typeof document === 'undefined' || typeof Image === 'undefined') {
+          resolve(src);
+          return;
+        }
+        const isFile = typeof File !== 'undefined' && src instanceof File;
+        const url = isFile && typeof URL !== 'undefined' ? URL.createObjectURL(src) : (typeof src === 'string' ? src : '');
+        if (!url) {
+          resolve(src);
+          return;
+        }
+        const revoke = () => {
+          if (isFile && typeof URL !== 'undefined') {
+            try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+          }
+        };
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const w0 = img.naturalWidth || img.width || 0;
+            const h0 = img.naturalHeight || img.height || 0;
+            if (!w0 || !h0) {
+              revoke();
+              resolve(src);
+              return;
+            }
+            const maxSide = 1600;
+            let w = w0;
+            let h = h0;
+            if (w0 > maxSide || h0 > maxSide) {
+              if (w0 >= h0) {
+                w = maxSide;
+                h = Math.max(1, Math.round((h0 * maxSide) / w0));
+              } else {
+                h = maxSide;
+                w = Math.max(1, Math.round((w0 * maxSide) / h0));
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              revoke();
+              resolve(src);
+              return;
+            }
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob(
+              (blob) => {
+                revoke();
+                if (blob && blob.size > 0 && (!isFile || blob.size < src.size || w !== w0 || h !== h0 || src.size > 4 * 1024 * 1024)) {
+                  const base = isFile ? String(src.name || 'handwriting').replace(/\.[^.]+$/, '') : 'handwriting';
+                  resolve(typeof File !== 'undefined' ? new File([blob], base + '.jpg', { type: 'image/jpeg' }) : blob);
+                } else {
+                  resolve(src);
+                }
+              },
+              'image/jpeg',
+              0.82,
+            );
+          } catch (e) {
+            revoke();
+            resolve(src);
+          }
+        };
+        img.onerror = () => {
+          revoke();
+          resolve(src);
+        };
+        img.src = url;
+      });
+    },
+    // #endif
+    async pickOcrPhoto() {
+      if (this.ocrLoading) return;
+      if (!(await this.ensureAccessForAi())) return;
+      uni.chooseImage({
+        count: 4,
+        sizeType: ['compressed'],
+        success: async (res) => {
+          const rawFiles = (res.tempFiles || []).slice(0, 4);
+          const paths = (res.tempFilePaths || []).slice(0, 4);
+          if (!rawFiles.length && !paths.length) return;
+          const qid = this.detail && this.detail.id;
+          this.ocrLoading = true;
+          this.ocrInfo = null;
+          try {
+            let uploadFiles = rawFiles.filter((f) => typeof File !== 'undefined' && f instanceof File);
+            // #ifdef H5
+            const sources = uploadFiles.length ? uploadFiles : paths;
+            if (sources.length) {
+              const compressed = await Promise.all(sources.map((s) => this.compressOcrImageH5(s)));
+              const validFiles = compressed.filter((f) => typeof File !== 'undefined' && (f instanceof File || (typeof Blob !== 'undefined' && f instanceof Blob)));
+              if (validFiles.length) uploadFiles = validFiles;
+            }
+            // #endif
+            const d = await uploadShenlunOcr({
+              files: uploadFiles,
+              filePaths: paths,
+            });
+            if (this._unmounted || (qid && (!this.detail || this.detail.id !== qid))) return;
+            if (d && d.text) {
+              const prevDraft = this.myAnswer || '';
+              const combined = prevDraft.trim() ? prevDraft.trim() + '\n' + d.text : d.text;
+              const truncated = combined.length > 3500;
+              this.myAnswer = truncated ? combined.slice(0, 3500) : combined;
+              this.saveDraft();
+              this.ocrInfo = d;
+              if (truncated) {
+                toastInfo('拼接后超出 3500 字上限，已自动截断保留前 3500 字');
+              }
+              if (prevDraft.trim()) {
+                showUndoToast({
+                  text: truncated
+                    ? '已追加手写识别稿（超 3500 字已截断），可撤销恢复原稿'
+                    : `已追加识别 ${d.char_count || countExamChars(d.text)} 字，可撤销恢复原稿`,
+                  duration: 4500,
+                  onUndo: () => {
+                    if (qid) {
+                      uni.setStorageSync('slDraft:' + qid, prevDraft);
+                      if (this.detail && this.detail.id === qid) {
+                        this.myAnswer = prevDraft;
+                        this.saveDraft();
+                      }
+                    }
+                    toastOk('已恢复原草稿');
+                  },
+                });
+              } else if (!truncated) {
+                toastOk(`已识别 ${d.char_count || countExamChars(d.text)} 字，请核对后提交批改`);
+              }
+            } else {
+              toastInfo('未识别到手写正文，请重新拍摄清晰照片');
+            }
+          } catch (e) {
+            toastErrFrom(e, '手写识别失败，请稍后重试');
+          } finally {
+            this.ocrLoading = false;
+          }
+        },
+      });
+    },
+    // ---------- 大作文立意提纲速审 ----------
+    outlineTone(verdict) {
+      if (verdict === '准确深刻') return 'brand';
+      if (verdict === '基本切题') return 'neutral';
+      return 'warn';
+    },
+    toggleOutlineOpen() {
+      this.outlineOpen = !this.outlineOpen;
+      this.persistOutline();
+    },
+    persistOutline(qid) {
+      const id = qid || (this.detail && this.detail.id);
+      if (!id) return;
+      const f = this.outlineForm || {};
+      const hasInput = Boolean(
+        (f.title && f.title.trim()) ||
+        (f.thesis && f.thesis.trim()) ||
+        (f.sub1 && f.sub1.trim()) ||
+        (f.sub2 && f.sub2.trim()) ||
+        (f.sub3 && f.sub3.trim())
+      );
+      if (!hasInput && !this.outlineRes && !this.outlineOpen) {
+        uni.removeStorageSync('slOutline:' + id);
+        return;
+      }
+      uni.setStorageSync('slOutline:' + id, {
+        form: {
+          title: f.title || '',
+          thesis: f.thesis || '',
+          sub1: f.sub1 || '',
+          sub2: f.sub2 || '',
+          sub3: f.sub3 || '',
+        },
+        res: this.outlineRes || null,
+        open: Boolean(this.outlineOpen),
+      });
+    },
+    async submitOutlineCheck() {
+      const qid = this.detail && this.detail.id;
+      if (!qid || this.outlineLoading) return;
+      const f = this.outlineForm;
+      const subs = [f.sub1, f.sub2, f.sub3].map((s) => (s || '').trim()).filter(Boolean);
+      if (!f.thesis.trim() && !subs.length) {
+        toastInfo('请至少填写核心总论点或分论点');
+        return;
+      }
+      if (!(await this.ensureAccessForAi())) return;
+      this.outlineLoading = true;
+      try {
+        const res = await checkShenlunOutline({
+          qid,
+          title: f.title,
+          thesis: f.thesis,
+          subTheses: subs,
+        });
+        if (!this._unmounted && this.detail && this.detail.id === qid) {
+          this.outlineRes = res;
+          this.persistOutline(qid);
+        }
+      } catch (e) {
+        toastErrFrom(e, '立意速审失败，请稍后重试');
+      } finally {
+        this.outlineLoading = false;
+      }
+    },
+    applyOutlineToEditor() {
+      const imp = this.outlineRes && this.outlineRes.improved_outline;
+      if (!imp) return;
+      const lines = [];
+      if (imp.title) lines.push(imp.title);
+      if (imp.thesis) lines.push('\n【总论点】' + imp.thesis);
+      (imp.sub_theses || []).forEach((s, i) => lines.push(`\n分论点${i + 1}：${s}`));
+      const nextText = lines.join('\n').trim();
+      const prevDraft = this.myAnswer || '';
+      const qid = this.detail && this.detail.id;
+      this.myAnswer = nextText;
+      this.saveDraft();
+      this.outlineOpen = false;
+      if (qid) this.persistOutline(qid);
+      if (prevDraft.trim() && prevDraft !== nextText) {
+        showUndoToast({
+          text: '已填入优化提纲骨架，原草稿可撤销恢复',
+          duration: 4500,
+          onUndo: () => {
+            if (qid) {
+              uni.setStorageSync('slDraft:' + qid, prevDraft);
+              if (this.detail && this.detail.id === qid) {
+                this.myAnswer = prevDraft;
+                this.saveDraft();
+              }
+            }
+            toastOk('已恢复原草稿');
+          },
+        });
+      } else {
+        toastOk('已将优化提纲填入作答框');
+      }
+    },
+    // ---------- 二改提分 ----------
+    focusAnswerEditor() {
+      this.ansFocus = false;
+      this.$nextTick(() => {
+        this.ansFocus = true;
+        // #ifdef H5
+        if (typeof document !== 'undefined') {
+          const box = document.querySelector('.d-ans-body .uni-scroll-view-wrap') || document.querySelector('.d-ans-body');
+          if (box && typeof box.scrollTo === 'function') {
+            box.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          const colR = document.querySelector('.d-col-r');
+          if (colR && typeof window !== 'undefined' && window.innerWidth < 768 && typeof colR.scrollIntoView === 'function') {
+            colR.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+          const ta = document.querySelector('.d-ta textarea') || document.querySelector('textarea.d-ta');
+          if (ta && typeof ta.focus === 'function') {
+            setTimeout(() => {
+              try { ta.focus(); } catch (e) { /* ignore */ }
+            }, 120);
+          }
+        }
+        // #endif
+      });
+    },
+    startRewrite(fromHist) {
+      const rep = (fromHist && fromHist.report) || this.gradeReport;
+      const parentId = (fromHist && fromHist.id) || this.lastAnswerId || 0;
+      if (!rep && !parentId) return;
+      const missed = missedPointsOf(rep);
+      const prevScore =
+        rep && rep.score !== undefined && rep.score !== null
+          ? rep.score
+          : (fromHist && fromHist.score !== undefined && fromHist.score !== null ? fromHist.score : null);
+      this.rewriteParentId = parentId;
+      this.rewriteMissedList = missed;
+      this.rewritePrevScore = prevScore;
+      const qid = this.detail && this.detail.id;
+      if (qid) {
+        uni.setStorageSync('slRewrite:' + qid, {
+          parentId: this.rewriteParentId,
+          missed,
+          prevScore,
+        });
+      }
+      toastInfo('已进入二改模式：请对照上方漏点修改后重新提交');
+      this.focusAnswerEditor();
+    },
+    exitRewrite(qidArg) {
+      const qid = qidArg || (this.detail && this.detail.id);
+      this.rewriteParentId = 0;
+      this.rewriteMissedList = [];
+      this.rewritePrevScore = null;
+      if (qid) uni.removeStorageSync('slRewrite:' + qid);
+    },
+    // ---------- 批改素材一键存笔记（防重防连点 + 切回笔记 Tab 自动刷新） ----------
+    async saveMaterialAsNote(m) {
+      if (!m || !m.content) return;
+      const mid = m.id;
+      if (mid !== undefined && mid !== null && (this.savingMatId === mid || this.savedMatIds.includes(mid))) return;
+      if (mid !== undefined && mid !== null) this.savingMatId = mid;
+      try {
+        await request('/api/shenlun/notes', {
+          method: 'POST',
+          data: {
+            uid: anonUid(),
+            topic: m.topic || '',
+            title: (m.type ? m.type + ' · ' : '') + (m.topic || '申论素材'),
+            content: m.content + (m.source ? `\n（出处：${m.source}）` : ''),
+          },
+        });
+        if (mid !== undefined && mid !== null && !this.savedMatIds.includes(mid)) {
+          this.savedMatIds = this.savedMatIds.concat([mid]);
+        }
+        this.notesDirty = true;
+        toastOk('已存入「素材/范文 → 我的笔记」');
+      } catch (e) {
+        toastErrFrom(e, '存入笔记失败');
+      } finally {
+        if (this.savingMatId === mid) this.savingMatId = 0;
+      }
+    },
+    // ---------- 自由题批改（持久化 + SSE 流式 + 出结果自动折叠输入区） ----------
+    restoreFreeDraft() {
+      try {
+        const saved = uni.getStorageSync('slFreeDraft');
+        if (!saved || typeof saved !== 'object') return;
+        if (FREE_QTYPES.includes(saved.qtype)) this.freeForm.qtype = saved.qtype;
+        this.freeForm.maxScore = saved.maxScore != null ? String(saved.maxScore) : '';
+        this.freeForm.wordLimit = saved.wordLimit != null ? String(saved.wordLimit) : '';
+        this.freeForm.question = typeof saved.question === 'string' ? saved.question : '';
+        this.freeForm.material = typeof saved.material === 'string' ? saved.material : '';
+        this.freeForm.answer = typeof saved.answer === 'string' ? saved.answer : '';
+        this.freeReport = saved.report && typeof saved.report === 'object' ? saved.report : null;
+        this.freeResult = typeof saved.result === 'string' ? saved.result : '';
+        this.freeInputCollapsed = Boolean(this.freeReport || this.freeResult);
+      } catch (e) { /* ignore */ }
+    },
+    saveFreeDraft() {
+      const f = this.freeForm;
+      try {
+        const hasData = Boolean(
+          (f.question && f.question.trim()) ||
+          (f.material && f.material.trim()) ||
+          (f.answer && f.answer.trim()) ||
+          f.maxScore ||
+          f.wordLimit ||
+          this.freeReport ||
+          this.freeResult
+        );
+        if (!hasData) {
+          uni.removeStorageSync('slFreeDraft');
+          return;
+        }
+        uni.setStorageSync('slFreeDraft', {
+          qtype: f.qtype,
+          maxScore: f.maxScore,
+          wordLimit: f.wordLimit,
+          question: f.question,
+          material: f.material,
+          answer: f.answer,
+          report: this.freeReport,
+          result: this.freeResult,
+        });
+      } catch (e) { /* ignore */ }
+    },
+    onFreeQtypeChange(idx) {
+      const qt = FREE_QTYPES[idx];
+      if (!qt) return;
+      this.freeForm.qtype = qt;
+      this.saveFreeDraft();
+    },
+    openFreeSheet() {
+      this.freeForm.open = true;
+    },
+    startGradeTicker() {
+      this.stopGradeTicker();
+      this._gradeTicker = setInterval(() => {
+        if (this.grading) this.gradeThinkingSecs += 1;
+      }, 1000);
+    },
+    stopGradeTicker() {
+      if (this._gradeTicker) {
+        clearInterval(this._gradeTicker);
+        this._gradeTicker = null;
+      }
+    },
+    startFreeTicker() {
+      this.stopFreeTicker();
+      this._freeTicker = setInterval(() => {
+        if (this.freeGrading) this.freeThinkingSecs += 1;
+      }, 1000);
+    },
+    stopFreeTicker() {
+      if (this._freeTicker) {
+        clearInterval(this._freeTicker);
+        this._freeTicker = null;
+      }
+    },
+    abortGrading() {
+      if (this._gradeAbort) {
+        try { this._gradeAbort.abort(); } catch (e) { /* ignore */ }
+        this._gradeAbort = null;
+      }
+      this.stopGradeTicker();
+      this.grading = false;
+      this.gradeThinkingSecs = 0;
+    },
+    abortFreeGrading() {
+      if (this._freeGradeAbort) {
+        try { this._freeGradeAbort.abort(); } catch (e) { /* ignore */ }
+        this._freeGradeAbort = null;
+      }
+      this.stopFreeTicker();
+      this.freeGrading = false;
+      this.freeThinkingSecs = 0;
+    },
+    formatGradeError(e) {
+      const raw = String((e && (e.message || e.errMsg)) || '');
+      const is429 = (e && e.status === 429) || /\b429\b|请求过于频繁|限流|太快/.test(raw);
+      if (is429) {
+        const ra = e && Number(e.retryAfter);
+        if (Number.isFinite(ra) && ra > 0) {
+          return `批改触发频控，请冷却 ${ra} 秒后点击「重新批改」`;
+        }
+        const mSec = raw.match(/(\d+)\s*秒/);
+        if (mSec) return `批改触发频控，请冷却 ${mSec[1]} 秒后点击「重新批改」`;
+        const mMin = raw.match(/(\d+)\s*分钟/);
+        if (mMin) return `批改触发频控（${mMin[1]} 分钟内次数达上限），请稍后点击「重新批改」`;
+        return '批改请求过于频繁，请冷却约 1 分钟后再点击「重新批改」';
+      }
+      return humanErrorText(e, '批改失败，请稍后重试');
+    },
+    async submitFreeGrade() {
+      const f = this.freeForm;
+      if (this.freeGrading) return;
+      if (!f.question.trim() || !f.answer.trim()) {
+        toastInfo('请填写题目要求与你的作答内容');
+        return;
+      }
+      if (!(await this.ensureAccessForAi())) return;
+      this.abortFreeGrading();
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      this._freeGradeAbort = ac;
+      this.freeGrading = true;
+      this.freePrecheck = null;
+      this.freeThinkingSecs = 0;
+      this.freeGradeError = '';
+      this.freeReport = null;
+      this.freeResult = '';
+      this.startFreeTicker();
+      try {
+        const d = await streamShenlunGradeFree(
+          {
+            qtype: f.qtype,
+            question: f.question,
+            material: f.material,
+            answer: f.answer,
+            maxScore: Number(f.maxScore) || undefined,
+            wordLimit: Number(f.wordLimit) || undefined,
+          },
+          {
+            signal: ac ? ac.signal : undefined,
+            onPrecheck: (pre) => {
+              if (!this._unmounted) this.freePrecheck = pre;
+            },
+            onThinking: (secs) => {
+              if (!this._unmounted && secs > this.freeThinkingSecs) this.freeThinkingSecs = secs;
+            },
+            onReport: (rep) => {
+              if (!this._unmounted) {
+                this.freeReport = rep.report || null;
+                this.freeResult = rep.result || '';
+              }
+            },
+          },
+        );
+        if (!this._unmounted) {
+          this.freeReport = d.report || null;
+          this.freeResult = d.result || '';
+          this.freeInputCollapsed = true;
+          this.saveFreeDraft();
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        const msg = this.formatGradeError(e);
+        if (!this._unmounted) {
+          this.freeGradeError = msg;
+          toastErr(msg);
+        }
+      } finally {
+        if (this._freeGradeAbort === ac) this._freeGradeAbort = null;
+        this.stopFreeTicker();
+        this.freeGrading = false;
+        this.freeThinkingSecs = 0;
+      }
+    },
     async grade() {
       const qid = this.detail && this.detail.id;
       const ans = (this.myAnswer || '').trim();
       if (!qid || this.grading || !ans) return;
-      // AI 批改需访问码（内测）：提前提示；取消时草稿保留
-      if (!hasAccessCode()) {
-        const info = await fetchAccessInfo();
-        if (info && info.required) {
-          const ok = await promptAccessCode();
-          if (!ok) {
-            uni.showToast({ title: '已取消，作答内容已保留为草稿', icon: 'none' });
-            this.saveDraft();
-            return;
-          }
-        }
-      }
+      if (!(await this.ensureAccessForAi())) return;
+      this.abortGrading();
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      this._gradeAbort = ac;
       this.grading = true;
+      this.gradeThinkingSecs = 0;
+      this.gradeError = '';
+      this.gradePrecheck = null;
+      this.gradeReport = null;
       this.gradeResult = '';
+      this.stopTimer();
+      this.startGradeTicker();
       try {
-        const d = await request('/api/shenlun/grade', {
-          method: 'POST',
-          data: { qid, answer: this.myAnswer, uid: anonUid() },
+        const d = await streamShenlunGrade({
+          qid,
+          answer: this.myAnswer,
+          parentId: this.rewriteParentId || undefined,
+          signal: ac ? ac.signal : undefined,
+          onPrecheck: (pre) => {
+            if (!this._unmounted && this.detail && this.detail.id === qid) this.gradePrecheck = pre;
+          },
+          onThinking: (secs) => {
+            if (!this._unmounted && this.detail && this.detail.id === qid && secs > this.gradeThinkingSecs) {
+              this.gradeThinkingSecs = secs;
+            }
+          },
+          onReport: (rep) => {
+            if (!this._unmounted && this.detail && this.detail.id === qid) {
+              this.gradeReport = rep.report || null;
+              this.gradeResult = rep.result || '';
+              this.lastAnswerId = rep.answer_id || 0;
+              this.recMaterials = rep.recommended_materials || (rep.report && rep.report.recommended_materials) || [];
+            }
+          },
         });
-        uni.removeStorageSync('slDraft:' + qid);
-        clearTimeout(this._draftTimer);
-        this.pushDraft(qid, '');
+        // 保留当前编辑框文本方便二改提分，同时清除本题二改上下文
+        this.exitRewrite(qid);
         if (!this._unmounted && this.detail && this.detail.id === qid) {
-          this.gradeResult = d.result;
+          this.gradeReport = d.report || null;
+          this.gradeResult = d.result || '';
+          this.lastAnswerId = d.answer_id || 0;
+          this.showDiff = false;
+          this.recMaterials = d.recommended_materials || (d.report && d.report.recommended_materials) || [];
           this.loadHistory(qid);
+          if (this.paper) this.loadPaperSummary();
         } else if (!this._unmounted) {
           toastOk('AI 批改已完成，可前往「作答记录」查看');
         }
       } catch (e) {
-        toastErrFrom(e, '批改失败，请稍后重试');
+        if (e && e.name === 'AbortError') return;
+        const msg = this.formatGradeError(e);
+        if (!this._unmounted && this.detail && this.detail.id === qid) {
+          this.gradeError = msg;
+        }
+        toastErr(msg);
+      } finally {
+        if (this._gradeAbort === ac) this._gradeAbort = null;
+        this.stopGradeTicker();
+        this.grading = false;
+        this.gradeThinkingSecs = 0;
       }
-      this.grading = false;
     },
   },
 };
@@ -1189,8 +2371,26 @@ export default {
 .d-ans-h .d-h { margin-top: 0; }
 .rec-cta { display: block; margin-top: var(--sp-8); font-size: var(--fs-caption); color: var(--brand-text); }
 .d-save { font-size: var(--fs-caption); color: var(--ink-3); }
-.d-save.near { color: var(--warn-strong); }
+.d-save.near, .d-save.under { color: var(--warn-strong); }
 .d-save.over { color: var(--bad-strong); font-weight: 600; }
+.draft-warn { margin-top: var(--sp-8); padding: var(--sp-4) var(--sp-12); border-radius: var(--r-sm); background: var(--warn-soft); border: 1px solid var(--warn-line); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.draft-warn-t { font-size: var(--fs-caption); color: var(--warn-strong); }
+.draft-warn-act { flex-shrink: 0; font-size: var(--fs-caption); font-weight: var(--fw-semibold); color: var(--brand-text); cursor: pointer; }
+.resume-bar { margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--r-sm); background: var(--brand-soft); border: 1px solid var(--brand-soft-2); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); flex-wrap: wrap; }
+.resume-bar-t { font-size: var(--fs-caption); font-weight: var(--fw-semibold); color: var(--brand-text); }
+.resume-bar-acts { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+.diff-card { margin-top: var(--sp-12); border-top: 1px solid var(--line); }
+.diff-hd-l { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+.diff-stat { font-size: var(--fs-caption); color: var(--ink-3); }
+.diff-list { display: flex; flex-direction: column; gap: var(--sp-4); padding-bottom: var(--sp-8); }
+.diff-row { display: flex; align-items: flex-start; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8); border-radius: var(--r-xs); font-size: var(--fs-sub); line-height: var(--lh-sub); color: var(--ink-2); }
+.diff-row.is-add { background: var(--ok-soft); color: var(--ok-strong); }
+.diff-row.is-del { background: var(--bad-soft); color: var(--bad-strong); text-decoration: line-through; }
+.diff-mark { flex-shrink: 0; font-weight: var(--fw-semibold); width: 12px; text-align: center; }
+.diff-txt { flex: 1; white-space: pre-wrap; word-break: break-word; }
+.free-fold-bar { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: var(--sp-4) var(--sp-12); border-radius: var(--r-sm); background: var(--brand-soft); cursor: pointer; }
+.free-fold-t { font-size: var(--fs-caption); font-weight: var(--fw-semibold); color: var(--brand-text); }
+.free-inputs { display: flex; flex-direction: column; gap: var(--sp-8); }
 .d-ta { width: 100%; box-sizing: border-box; min-height: 160px; margin-top: var(--sp-8); padding: var(--sp-12); background: var(--fill); border-radius: var(--r-sm); color: var(--ink); font-size: var(--fs-body); line-height: var(--lh-body); }
 .grade-btn { margin-top: var(--sp-12); }
 .sl-sync { display: flex; align-items: center; gap: var(--sp-8); min-height: 40px; margin-top: var(--sp-8); padding: var(--sp-4) var(--sp-12); border-radius: var(--r-sm); background: var(--brand-soft); box-sizing: border-box; cursor: pointer; }
@@ -1207,6 +2407,61 @@ export default {
 .d-notes { color: var(--ink-2); }
 .d-nav { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-top: var(--sp-8); }
 .d-nav-pos { font-size: var(--fs-sub); color: var(--ink-2); }
+
+/* 申论批改 2.0：套卷估分 / 分段材料溯源 / 工具条 / OCR / 提纲速审 / 二改 */
+.paper-sum { margin-bottom: var(--sp-12); }
+.ps-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.ps-title { font-size: var(--fs-sub); font-weight: var(--fw-semibold); color: var(--ink); }
+.ps-stat { font-size: var(--fs-caption); color: var(--brand-text); }
+.ps-mid { margin-top: var(--sp-4); }
+.ps-score { font-size: var(--fs-sub); color: var(--ok-strong); font-weight: var(--fw-medium); }
+.ps-hint { font-size: var(--fs-caption); color: var(--ink-3); }
+
+.mat-hd-r { display: flex; align-items: center; gap: var(--sp-8); }
+.mat-clr { font-size: var(--fs-caption); color: var(--brand-text); cursor: pointer; }
+.mat-secs { display: flex; flex-direction: column; gap: var(--sp-12); }
+.mat-sec { padding: var(--sp-8) var(--sp-12); border-radius: var(--r-sm); background: var(--bg); border: 1px solid var(--line); scroll-margin-top: 72px; }
+.mat-sec.is-ref { border-color: var(--brand-soft-2); }
+.mat-sec.is-hit { border-color: var(--warn); background: var(--warn-soft); }
+.mat-sec-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-4); }
+.mat-sec-t { font-size: var(--fs-caption); font-weight: var(--fw-semibold); color: var(--ink-2); }
+.mat-sec-tag { padding: 2px var(--sp-8); border-radius: var(--r-full); background: var(--brand-soft); color: var(--brand-text); font-size: var(--fs-caption); }
+.mat-hl { background: var(--hl-bg); color: var(--hl-ink); border-radius: 2px; padding: 0 2px; scroll-margin-top: 72px; }
+
+.sl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin-top: var(--sp-8); }
+.ocr-bar { margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--r-sm); background: var(--info-soft); border: 1px solid var(--info-line); }
+.ocr-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.ocr-t { flex: 1; font-size: var(--fs-caption); color: var(--info-strong); line-height: var(--lh-caption); }
+.ocr-close { flex-shrink: 0; font-size: var(--fs-caption); color: var(--brand-text); cursor: pointer; }
+.ocr-spans { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-4); }
+.ocr-k { font-size: var(--fs-caption); color: var(--ink-2); }
+.ocr-chip { padding: 2px var(--sp-8); border-radius: var(--r-xs); background: var(--warn-soft); color: var(--warn-strong); font-size: var(--fs-caption); }
+
+.ol-box { margin-top: var(--sp-8); padding: var(--sp-12); border-radius: var(--r-md); background: var(--bg); border: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-8); }
+.ol-h { font-size: var(--fs-sub); font-weight: var(--fw-semibold); color: var(--ink); }
+.ol-res { padding-top: var(--sp-8); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--sp-4); }
+.ol-res-top { display: flex; gap: var(--sp-8); align-items: center; }
+.ol-line { font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-sub); }
+.ol-sub { padding: var(--sp-4) var(--sp-8); border-radius: var(--r-xs); background: var(--card); }
+.ol-sub-t { font-size: var(--fs-caption); color: var(--ink-2); line-height: var(--lh-caption); }
+.ol-imp { margin-top: var(--sp-4); padding: var(--sp-8); border-radius: var(--r-sm); background: var(--brand-soft); display: flex; flex-direction: column; gap: var(--sp-4); }
+.ol-imp-h { font-size: var(--fs-caption); font-weight: var(--fw-semibold); color: var(--brand-text); }
+
+.rw-bar { margin-top: var(--sp-8); padding: var(--sp-8) var(--sp-12); border-radius: var(--r-sm); background: var(--warn-soft); border: 1px solid var(--warn-line); }
+.rw-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.rw-title { flex: 1; font-size: var(--fs-caption); font-weight: var(--fw-semibold); color: var(--warn-strong); }
+.rw-exit { flex-shrink: 0; font-size: var(--fs-caption); color: var(--ink-2); cursor: pointer; }
+.rw-chips { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-4); }
+.rw-chip { padding: 2px var(--sp-8); border-radius: var(--r-full); background: var(--card); color: var(--bad-strong); font-size: var(--fs-caption); cursor: pointer; }
+
+.hist-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.hist-tags { display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
+.ref-sample, .ref-pts { margin-top: var(--sp-12); padding-top: var(--sp-8); border-top: 1px solid var(--line); }
+.ref-sub-h { display: block; font-size: var(--fs-caption); font-weight: var(--fw-semibold); color: var(--brand-text); margin-bottom: var(--sp-4); }
+.ref-pt-line { display: flex; gap: var(--sp-4); margin-top: var(--sp-4); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.ref-pt-k { flex-shrink: 0; color: var(--brand-text); font-weight: var(--fw-semibold); }
+.ref-pt-v { flex: 1; color: var(--ink-2); }
+.free-nums { display: flex; gap: var(--sp-8); }
 
 .m-topic { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .m-content { display: block; margin-top: var(--sp-8); font-size: var(--fs-sub); line-height: var(--lh-body); color: var(--ink); white-space: pre-wrap; }

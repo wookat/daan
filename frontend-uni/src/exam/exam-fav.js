@@ -28,6 +28,8 @@ export function toggleFav(favs, item) {
     exam_year: item.exam_year,
     exam_region: item.exam_region,
     image: item.image,
+    ...(item.images ? { images: item.images } : {}),
+    ...(item.option_imgs ? { option_imgs: item.option_imgs } : {}),
     image_credit: item.image_credit,
   });
   if (list.length > FAV_LIMIT) list.length = FAV_LIMIT;
@@ -61,6 +63,8 @@ export function favFromCloud(it) {
     exam_year: it.exam_year,
     exam_region: it.exam_region,
     image: it.image,
+    ...(it.images ? { images: it.images } : {}),
+    ...(it.option_imgs ? { option_imgs: it.option_imgs } : {}),
     image_credit: it.image_credit,
   };
 }

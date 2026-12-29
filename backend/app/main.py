@@ -504,6 +504,7 @@ push_api.start_push_thread()
 
 _ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 _H5_DIR = os.path.join(_ROOT, "frontend-uni", "dist", "build", "h5")
+_LP_ASSETS_DIR = os.path.join(_ROOT, "landing", "lp-assets")
 FRONTEND_DIR = _H5_DIR if os.path.isdir(_H5_DIR) else os.path.join(_ROOT, "frontend")
 
 app.mount("/admin/static", StaticFiles(directory=admin_api.ADMIN_DIR), name="admin_static")
@@ -628,4 +629,8 @@ class ImmutableStaticFiles(StaticFiles):
 
 
 app.mount("/qimg", ImmutableStaticFiles(directory=qbank_api.QIMG_DIR), name="qimg")
+if os.path.isdir(_H5_DIR):
+    app.mount("/app", AssetStaticFiles(directory=_H5_DIR, html=True), name="h5_app")
+if os.path.isdir(_LP_ASSETS_DIR):
+    app.mount("/lp-assets", StaticFiles(directory=_LP_ASSETS_DIR), name="lp_assets")
 app.mount("/", AssetStaticFiles(directory=FRONTEND_DIR, html=True), name="static")

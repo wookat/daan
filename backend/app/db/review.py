@@ -35,9 +35,18 @@ def mistakes_redo(limit: int = 10, qtype: str | None = None, module: str | None 
         args.append(module)
     if noqt:
         where += " AND (question_type IS NULL OR question_type='')"
+    has_canon = "canonical_id" in db.table_cols(conn, "questions")
     if sub:
         subs = taxonomy.group_submodules(module, sub)
-        where += f" AND question_id IN (SELECT id FROM questions WHERE submodule IN ({','.join('?' * len(subs))}))"
+        ph = ",".join("?" * len(subs))
+        if has_canon:
+            where += (
+                f" AND question_id IN (SELECT q0.id FROM questions q0 "
+                f"LEFT JOIN questions q ON q.id=COALESCE(CASE WHEN q0.disabled=1 THEN q0.canonical_id END, q0.id) "
+                f"WHERE q.submodule IN ({ph}))"
+            )
+        else:
+            where += f" AND question_id IN (SELECT id FROM questions WHERE submodule IN ({ph}))"
         args.extend(subs)
     if reason == "未标注":
         where += " AND (error_reason IS NULL OR error_reason='')"
@@ -49,7 +58,14 @@ def mistakes_redo(limit: int = 10, qtype: str | None = None, module: str | None 
     elif source == "practice":
         where += " AND (source IS NULL OR source!='exam')"
     if tag3:
-        where += " AND question_id IN (SELECT id FROM questions WHERE tag3=?)"
+        if has_canon:
+            where += (
+                " AND question_id IN (SELECT q0.id FROM questions q0 "
+                "LEFT JOIN questions q ON q.id=COALESCE(CASE WHEN q0.disabled=1 THEN q0.canonical_id END, q0.id) "
+                "WHERE q.tag3=?)"
+            )
+        else:
+            where += " AND question_id IN (SELECT id FROM questions WHERE tag3=?)"
         args.append(tag3)
     rows = conn.execute(
         f"SELECT id, question_text, question_id, source FROM mistakes WHERE {where} ORDER BY COALESCE(next_review, created_at), created_at DESC LIMIT ?",
@@ -57,15 +73,41 @@ def mistakes_redo(limit: int = 10, qtype: str | None = None, module: str | None 
     ).fetchall()
     qids = list({r["question_id"] for r in rows if r["question_id"]})
     by_qid: dict = {}
+    canon_needed: dict[int, int] = {}
     for chunk_start in range(0, len(qids), 900):
         chunk = qids[chunk_start:chunk_start + 900]
-        for qr in conn.execute(
-            f"SELECT * FROM questions WHERE id IN ({','.join('?' * len(chunk))}) AND (disabled IS NULL OR disabled=0)",
-            chunk,
-        ):
-            by_qid[qr["id"]] = qr
+        if has_canon:
+            for qr in conn.execute(
+                f"SELECT * FROM questions WHERE id IN ({','.join('?' * len(chunk))})",
+                chunk,
+            ):
+                if qr["disabled"] in (None, 0):
+                    by_qid[qr["id"]] = qr
+                elif qr["canonical_id"]:
+                    canon_needed[qr["id"]] = qr["canonical_id"]
+        else:
+            for qr in conn.execute(
+                f"SELECT * FROM questions WHERE id IN ({','.join('?' * len(chunk))}) AND (disabled IS NULL OR disabled=0)",
+                chunk,
+            ):
+                by_qid[qr["id"]] = qr
+    if canon_needed:
+        cids = list(set(canon_needed.values()))
+        c_by_id: dict = {}
+        for chunk_start in range(0, len(cids), 900):
+            chunk = cids[chunk_start:chunk_start + 900]
+            for qr in conn.execute(
+                f"SELECT * FROM questions WHERE id IN ({','.join('?' * len(chunk))}) AND (disabled IS NULL OR disabled=0)",
+                chunk,
+            ):
+                c_by_id[qr["id"]] = qr
+        for orig_id, cid in canon_needed.items():
+            if cid in c_by_id:
+                by_qid[orig_id] = c_by_id[cid]
     out = []
     seen = set()
+    seen_qids: set[int] = set()
+    seen_sz_ids: set[int] = set()
     skipped = 0
     for r in rows:
         full = (r["question_text"] or "").strip()
@@ -78,6 +120,9 @@ def mistakes_redo(limit: int = 10, qtype: str | None = None, module: str | None 
             byid = by_qid.get(r["question_id"])
             if byid:
                 d = dict(byid)
+                if d["id"] in seen_qids:
+                    continue
+                seen_qids.add(d["id"])
                 d["options"] = json.loads(d.get("options") or "{}")
                 d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
                 db.attach_question_images(d)
@@ -91,6 +136,9 @@ def mistakes_redo(limit: int = 10, qtype: str | None = None, module: str | None 
         else:
             d = _shizheng_redo_item(conn, head)
             if d:
+                if d["id"] in seen_sz_ids:
+                    continue
+                seen_sz_ids.add(d["id"])
                 d["mistake_id"] = r["id"]
                 out.append(d)
                 if len(out) >= limit:
@@ -137,6 +185,9 @@ def mistakes_redo(limit: int = 10, qtype: str | None = None, module: str | None 
             skipped += 1
             continue
         d = dict(q)
+        if d["id"] in seen_qids:
+            continue
+        seen_qids.add(d["id"])
         d["options"] = json.loads(d.get("options") or "{}")
         d["option_imgs"] = json.loads(d.get("option_imgs") or "{}")
         db.attach_question_images(d)
@@ -271,6 +322,8 @@ def _save_mistake_on_conn(conn, rec: dict, probe: bool = False) -> int:
     qid = rec.get("question_id")
     if db.foreign_module_qid(rec.get("module"), qid):
         qid = None
+    if qid:
+        qid = db.resolve_canonical_qid(conn, int(qid))
     dup = None
     uc, ua = db._uid_clause(rec.get("uid") or None)
     if qid:
@@ -392,34 +445,62 @@ def mistakes_by_qids(uid: str, qids: list[int]) -> dict[int, dict]:
     return {r["question_id"]: {"id": r["id"], "error_reason": r["error_reason"]} for r in rows}
 
 
+def _dedupe_by_canonical(items: list[dict]) -> list[dict]:
+    """对历史上指向同一规范 canonical_qid 的遗留多条错题去重：优先保留未掌握，其次保留最新一条。"""
+    best_idx: dict[int, int] = {}
+    out: list[dict] = []
+    for d in items:
+        cq = d.get("canonical_qid")
+        if not cq:
+            out.append(d)
+            continue
+        prev_i = best_idx.get(cq)
+        if prev_i is None:
+            best_idx[cq] = len(out)
+            out.append(d)
+        else:
+            prev = out[prev_i]
+            cur_key = (0 if not d.get("mastered") else 1, -(d.get("created_at") or 0), -(d.get("id") or 0))
+            prev_key = (0 if not prev.get("mastered") else 1, -(prev.get("created_at") or 0), -(prev.get("id") or 0))
+            if cur_key < prev_key:
+                out[prev_i] = d
+    return out
+
+
 def list_mistakes(limit: int = 500, uid: str | None = None) -> list[dict]:
     conn = db.get_conn()
     _ensure_mistake_uid(conn)
     db._ensure_question_stat_cols(conn)
     cl = " AND m.uid=?" if uid else " AND m.uid IS NULL"
     args = (uid,) if uid else ()
+    q_join = (
+        "LEFT JOIN questions q0 ON q0.id=m.question_id "
+        "LEFT JOIN questions q ON q.id=COALESCE(CASE WHEN q0.disabled=1 THEN q0.canonical_id END, q0.id)"
+        if "canonical_id" in db.table_cols(conn, "questions")
+        else "LEFT JOIN questions q ON q.id=m.question_id"
+    )
     rows = conn.execute(
-        f"""SELECT m.*, q.tag3, q.options AS q_options, q.question AS q_question,
+        f"""SELECT m.*, q.id AS q_canonical_id, q.tag3, q.options AS q_options, q.question AS q_question,
             q.hs_explanation AS q_hs, q.submodule AS q_submodule,
             q.image AS q_image, q.extra_imgs AS q_extra_imgs, q.option_imgs AS q_option_imgs,
             q.disabled AS q_disabled,
             q.attempt_count, q.correct_ratio, q.most_wrong,
             q.source AS q_source, q.is_real AS q_is_real FROM mistakes m
-            LEFT JOIN questions q ON q.id=m.question_id
+            {q_join}
             WHERE 1=1{cl} ORDER BY m.created_at DESC LIMIT ?""",
         (*args, limit),
     ).fetchall()
     papers = db._paper_by_psource(conn) if any(r["q_is_real"] and r["q_source"] for r in rows) else {}
-    conn.close()
     out = []
     for r in rows:
         d = dict(r)
-        _hydrate_mistake(d)
+        _hydrate_mistake(d, conn=conn)
         src = d.pop("q_source", None)
         hit = papers.get(src) if d.pop("q_is_real", None) and src else None
         d["paper"] = dict(hit) if hit else None
         out.append(d)
-    return out
+    conn.close()
+    return _dedupe_by_canonical(out)
 
 
 def update_mistake(mid: int, fields: dict, uid: str | None = None) -> bool:
@@ -493,7 +574,7 @@ def due_mix_questions(
     now = time.time()
     where = ["m.uid=?", "(m.mastered IS NULL OR m.mastered=0)", "(m.next_review IS NULL OR m.next_review<=?)",
              "m.question_id IS NOT NULL", "q.disabled=0",
-             "NOT EXISTS (SELECT 1 FROM answer_log a WHERE a.uid=m.uid AND a.question_id=m.question_id AND a.created_at>?)"]
+             "NOT EXISTS (SELECT 1 FROM answer_log a WHERE a.uid=m.uid AND a.question_id=q.id AND a.created_at>?)"]
     args: list = [uid, now, now - db._HISTORY_SESSION_GAP]
     if module:
         where.append("q.module=?")
@@ -508,9 +589,15 @@ def due_mix_questions(
             where.append(f"(q.submodule IS NULL OR q.submodule NOT IN ({ph}))")
             args.extend(excl_subs)
     excl_qids = db.excluded_question_ids(conn, uid)
+    q_join = (
+        "JOIN questions q0 ON q0.id=m.question_id "
+        "JOIN questions q ON q.id=COALESCE(CASE WHEN q0.disabled=1 THEN q0.canonical_id END, q0.id)"
+        if "canonical_id" in db.table_cols(conn, "questions")
+        else "JOIN questions q ON q.id=m.question_id"
+    )
     rows = conn.execute(
         "SELECT q.*, m.id AS due_mid, m.module AS m_module, COALESCE(m.review_streak,0) AS due_streak "
-        f"FROM mistakes m JOIN questions q ON q.id=m.question_id WHERE {' AND '.join(where)} "
+        f"FROM mistakes m {q_join} WHERE {' AND '.join(where)} "
         "ORDER BY m.next_review IS NOT NULL, m.next_review, m.created_at, m.id LIMIT ?",
         (*args, limit * 4),
     ).fetchall()
@@ -535,31 +622,39 @@ def due_reviews(limit: int = 20, uid: str | None = None) -> list[dict]:
     conn = db.get_conn()
     _ensure_mistake_uid(conn)
     cl, args = db._uid_clause(uid)
+    q_join = (
+        "LEFT JOIN questions q0 ON q0.id=m.question_id "
+        "LEFT JOIN questions q ON q.id=COALESCE(CASE WHEN q0.disabled=1 THEN q0.canonical_id END, q0.id)"
+        if "canonical_id" in db.table_cols(conn, "questions")
+        else "LEFT JOIN questions q ON q.id=m.question_id"
+    )
     rows = conn.execute(
-        "SELECT m.*, q.options AS q_options, q.question AS q_question, "
+        "SELECT m.*, q.id AS q_canonical_id, q.options AS q_options, q.question AS q_question, "
         "q.hs_explanation AS q_hs, q.submodule AS q_submodule, "
         "q.image AS q_image, q.extra_imgs AS q_extra_imgs, q.option_imgs AS q_option_imgs, "
-        "q.disabled AS q_disabled FROM mistakes m "
-        "LEFT JOIN questions q ON q.id=m.question_id "
+        f"q.disabled AS q_disabled FROM mistakes m {q_join} "
         "WHERE (m.mastered IS NULL OR m.mastered=0) "
         f"AND (m.next_review IS NULL OR m.next_review <= ?){cl} "
         "ORDER BY m.next_review IS NOT NULL, m.next_review, m.created_at LIMIT ?",
-        (time.time(), *args, limit),
+        (time.time(), *args, limit * 2),
     ).fetchall()
-    conn.close()
     out = []
     for r in rows:
         d = dict(r)
-        _hydrate_mistake(d)
+        _hydrate_mistake(d, conn=conn)
         out.append(d)
-    return out
+    conn.close()
+    return _dedupe_by_canonical(out)[:limit]
 
 
-def _hydrate_mistake(d: dict) -> None:
+def _hydrate_mistake(d: dict, conn=None) -> None:
     """联查到题库题时 question_text 取规范题干（历史写入把选项行拼进了 question_text，
-    与结构化 options 同时展示会重复）；未联查到（手录/已下架）保持原文。"""
+    与结构化 options 同时展示会重复）；时政错题按题干首行回查 shizheng_questions 还原结构化选项；
+    未联查到（手录/已下架）保持原文。"""
     d["methods"] = json.loads(d.get("methods") or "[]")
     d.pop("probe", None)
+    q_cid = d.pop("q_canonical_id", None)
+    d["canonical_qid"] = q_cid if q_cid is not None else d.get("question_id")
     d["options"] = db._parse_options(d.pop("q_options", None))
     d["image"] = d.pop("q_image", None)
     d["extra_imgs"] = d.pop("q_extra_imgs", None)
@@ -570,6 +665,26 @@ def _hydrate_mistake(d: dict) -> None:
     stem = (d.pop("q_question", None) or "").strip()
     if stem and d["options"]:
         d["question_text"] = stem
+    elif d.get("question_id") is None and d.get("module") == "时政" and not d["options"]:
+        head = (d.get("question_text") or "").strip().split("\n")[0].strip()
+        if head:
+            own_conn = conn is None
+            c = db.get_conn() if own_conn else conn
+            try:
+                sz = c.execute(
+                    "SELECT question, options FROM shizheng_questions WHERE question=?", (head,)
+                ).fetchone()
+            except Exception:
+                sz = None
+            finally:
+                if own_conn:
+                    c.close()
+            if sz:
+                opts = db._parse_options(sz["options"])
+                if opts:
+                    d["options"] = opts
+                    d["question_text"] = (sz["question"] or "").strip()
+                    d["source_disabled"] = False
     hs = d.pop("q_hs", None)
     d["explanation"] = d.get("explanation") or hs or ""
     d["submodule"] = (d.pop("q_submodule", None) or "").strip() or None
@@ -738,21 +853,26 @@ def _hydrate_review_snap(conn, uid: str, snap: dict) -> dict | None:
         return snap
     _ensure_mistake_uid(conn)
     cl, uargs = db._uid_clause(uid)
+    q_join = (
+        "LEFT JOIN questions q0 ON q0.id=m.question_id "
+        "LEFT JOIN questions q ON q.id=COALESCE(CASE WHEN q0.disabled=1 THEN q0.canonical_id END, q0.id)"
+        if "canonical_id" in db.table_cols(conn, "questions")
+        else "LEFT JOIN questions q ON q.id=m.question_id"
+    )
     by_mid: dict[int, dict] = {}
     for start in range(0, len(ref_mids), 900):
         chunk = ref_mids[start : start + 900]
         rows = conn.execute(
-            "SELECT m.*, q.options AS q_options, q.question AS q_question, "
+            "SELECT m.*, q.id AS q_canonical_id, q.options AS q_options, q.question AS q_question, "
             "q.hs_explanation AS q_hs, q.submodule AS q_submodule, "
             "q.image AS q_image, q.extra_imgs AS q_extra_imgs, q.option_imgs AS q_option_imgs, "
-            "q.disabled AS q_disabled FROM mistakes m "
-            "LEFT JOIN questions q ON q.id=m.question_id "
+            f"q.disabled AS q_disabled FROM mistakes m {q_join} "
             f"WHERE m.id IN ({','.join('?' * len(chunk))}){cl.replace('uid', 'm.uid')}",
             (*chunk, *uargs),
         ).fetchall()
         for r in rows:
             item = dict(r)
-            _hydrate_mistake(item)
+            _hydrate_mistake(item, conn=conn)
             by_mid[int(item["id"])] = item
     out_items: list[dict] = []
     for x in items:

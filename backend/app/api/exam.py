@@ -20,10 +20,29 @@ router = APIRouter()
 @router.post("/api/export/pdf")
 def api_export_pdf(body: dict, request: Request):
     rl(request, "export_pdf", 20, 300, body.get("uid"))
-    ids = [int(i) for i in (body.get("question_ids") or [])[:140]]
+    raw_ids = [int(i) for i in (body.get("question_ids") or [])[:140]]
     items = body.get("items") or []
-    questions = db.questions_by_ids(ids) if ids else []
-    notes = pdf_export.parse_mistake_notes(body.get("mistakes"))
+    raw_notes = pdf_export.parse_mistake_notes(body.get("mistakes"))
+    questions = []
+    notes: dict[int, dict] = {}
+    if raw_ids or raw_notes:
+        conn = db.get_conn()
+        try:
+            cmap = db.resolve_canonical_qids(
+                conn, list(dict.fromkeys(raw_ids + list(raw_notes.keys())))
+            )
+        finally:
+            conn.close()
+        for k, v in raw_notes.items():
+            notes.setdefault(cmap.get(k, k), v)
+        resolved_ids = list(dict.fromkeys(cmap.get(i, i) for i in raw_ids))
+        if resolved_ids:
+            q_by_id = {
+                q["id"]: q
+                for q in db.questions_by_ids(resolved_ids)
+                if q.get("disabled") in (None, 0)
+            }
+            questions = [q_by_id[i] for i in resolved_ids if i in q_by_id]
     for q in questions:
         if q.get("id") in notes:
             q.update(notes[int(q["id"])])
@@ -322,7 +341,7 @@ def _clean_marks(raw, total: int) -> list[int]:
     return sorted(out)
 
 _EXAM_ITEM_FIELDS = ("id", "question", "options", "option_imgs", "module", "submodule", "image", "images",
-                     "is_real", "exam_year", "exam_region", "material_hash")
+                     "is_real", "exam_year", "exam_region", "material_hash", "law_status")
 
 
 def _exam_item(q: dict) -> dict:
@@ -344,7 +363,7 @@ def api_exam_papers(kind: str | None = None, year: int | None = None,
 
 @router.get("/api/exam/papers/{pid}")
 def api_exam_paper_detail(pid: int):
-    paper = db.get_exam_paper(pid)
+    paper = db.resolve_exam_paper(pid)
     if not paper:
         raise HTTPException(404, "试卷不存在")
     paper["question_ids"] = db.exam_active_qids(paper["question_ids"])
@@ -378,13 +397,13 @@ def api_exam_start(body: dict, request: Request):
         if not pid:
             raise HTTPException(400, "缺少 paper_id")
         pid = int(pid)
-    paper = db.get_exam_paper(pid)
+    paper = db.resolve_exam_paper(pid)
     if not paper:
         raise HTTPException(404, "试卷不存在")
     pinfo, ordered = _exam_paper_payload(paper)
     if len(ordered) < 5:
         raise HTTPException(400, "试卷题目不足")
-    attempt_id = db.start_exam_attempt(uid, pid, probe=auth.probe_request(request),
+    attempt_id = db.start_exam_attempt(uid, paper["id"], probe=auth.probe_request(request),
                                        question_ids=[i["id"] for i in ordered])
     return {"attempt_id": attempt_id, "paper": pinfo, "items": ordered}
 
@@ -669,6 +688,8 @@ def api_exam_report(attempt_id: int, uid: str = ""):
             "region": paper["region"],
             "duration_min": paper["duration_min"],
             "question_ids": qids,
+            "merged_into_pid": paper.get("merged_into_pid"),
+            "tier": paper.get("tier") or "A",
         },
         "total": len(items),
         "answered": answered,
@@ -679,10 +700,18 @@ def api_exam_report(attempt_id: int, uid: str = ""):
 
 @router.get("/api/paper_questions")
 def api_paper_questions(src: str, uid: str | None = None, pid: int | None = None):
+    resolved_pid = None
+    if pid and pid > 0:
+        raw_paper = db.get_exam_paper(pid)
+        if raw_paper is not None:
+            paper = db.resolve_exam_paper(pid)
+            if not paper:
+                raise HTTPException(404, "试卷不存在")
+            resolved_pid = paper["id"]
     items = db.paper_questions(
         src,
         uid=(uid or "").strip()[:64] or None,
-        pid=pid if pid and pid > 0 else None,
+        pid=resolved_pid,
     )
     if not items:
         raise HTTPException(404, "试卷不存在或题目不足")

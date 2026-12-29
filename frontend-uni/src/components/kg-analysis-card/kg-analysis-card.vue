@@ -1,14 +1,17 @@
 <template>
   <kg-card variant="soft" class="kg-ana">
     <view class="kg-ana__hd">
-      <text class="kg-ana__t">正确答案 <text class="kg-ana__ans num">{{ answerText }}</text></text>
+      <view class="kg-ana__hl">
+        <text class="kg-ana__t">正确答案 <text class="kg-ana__ans num">{{ answerText }}</text></text>
+        <kg-tag v-if="badgeText" tone="brand" class="kg-ana__badge">{{ badgeText }}</kg-tag>
+      </view>
       <kg-tag v-if="picked" :tone="isRight ? 'ok' : 'bad'">{{ isRight ? '答对了' : `你选 ${pickedText}` }}</kg-tag>
     </view>
     <view class="kg-ana__body" :class="{ 'is-collapsed': isCollapsed }">
       <rich-text class="kg-ana__md q-text" :nodes="html" />
     </view>
     <view v-if="hasTuFormula" class="kg-ana__tu-note">
-      <text class="kg-ana__tu-t">原解析含缺失公式，点下方「AI 详解本题」可查看完整推导</text>
+      <text class="kg-ana__tu-t">原解析含缺失公式，点下方「{{ aiActionText }}」可查看完整推导</text>
     </view>
     <kg-button v-if="canToggle" variant="text" size="sm" @click="open = !open">{{ open ? '收起解析' : '展开全文' }}</kg-button>
     <view v-if="statLine || (stats && stats.avgSecs)" class="kg-ana__stats">
@@ -43,6 +46,8 @@ export default {
     source: { type: String, default: '' },
     tags: { type: Array, default: () => [] },
     collapsed: { type: Boolean, default: true },
+    badgeText: { type: String, default: '' },
+    aiActionText: { type: String, default: 'AI 详解本题' },
   },
   data() { return { open: false }; },
   watch: {
@@ -64,7 +69,7 @@ export default {
       return raw ? { len: raw.length, lines: raw.split(/\n+/).length } : { len: 0, lines: 0 };
     },
     canToggle() {
-      return this.collapsed && (this.plainLen.len > 85 || this.plainLen.lines > 3 || this.open);
+      return this.collapsed && (this.plainLen.len > 50 || this.plainLen.lines > 1 || this.open);
     },
     hasTuFormula() {
       return hasTuPlaceholder(this.analysis);
@@ -82,7 +87,8 @@ export default {
 </script>
 
 <style scoped>
-.kg-ana__hd { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-8); }
+.kg-ana__hd { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-bottom: var(--sp-8); flex-wrap: wrap; }
+.kg-ana__hl { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .kg-ana__t { font-size: var(--fs-h3); font-weight: 600; color: var(--ink); }
 .kg-ana__ans { color: var(--ok-strong); }
 .kg-ana__body { color: var(--ink-2); font-size: var(--fs-body); line-height: var(--lh-question); position: relative; transition: opacity var(--dur-fast) var(--ease-decel); }

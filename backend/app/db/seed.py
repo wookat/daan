@@ -153,11 +153,13 @@ def _seed_questions_file(path: str | None) -> int:
 
 
 def _seed_shizheng():
-    """启动时从 knowledge/shizheng_bank.jsonl 导入时政题库（按题干去重）。"""
+    """启动时从 knowledge/shizheng_bank.jsonl 导入时政题库（按题干去重，并回填旧行 topic_id/topic）。"""
     path = _seed_bank_path("shizheng_bank.jsonl")
     if not path:
         return
     conn = db.get_conn()
+    db.add_column_if_missing(conn, "shizheng_questions", "topic_id", "TEXT")
+    db.add_column_if_missing(conn, "shizheng_questions", "topic", "TEXT")
     now = time.time()
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -170,8 +172,12 @@ def _seed_shizheng():
                 continue
             if not q.get("question") or not q.get("answer"):
                 continue
+            tid = (q.get("topic_id") or "").strip() or None
+            topic = (q.get("topic") or "").strip() or None
             conn.execute(
-                "INSERT OR IGNORE INTO shizheng_questions (date, question, options, answer, explanation, source_note, created_at) VALUES (?,?,?,?,?,?,?)",
+                "INSERT OR IGNORE INTO shizheng_questions "
+                "(date, question, options, answer, explanation, source_note, topic_id, topic, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
                 (
                     q.get("date"),
                     q.get("question"),
@@ -179,9 +185,19 @@ def _seed_shizheng():
                     q.get("answer"),
                     q.get("explanation"),
                     q.get("source_note"),
+                    tid,
+                    topic,
                     now,
                 ),
             )
+            if tid or topic:
+                conn.execute(
+                    "UPDATE shizheng_questions SET "
+                    "topic_id=COALESCE(NULLIF(topic_id,''), ?), "
+                    "topic=COALESCE(NULLIF(topic,''), ?) "
+                    "WHERE question=? AND (topic_id IS NULL OR topic_id='' OR topic IS NULL OR topic='')",
+                    (tid, topic, q.get("question")),
+                )
     conn.commit()
     conn.close()
 

@@ -50,7 +50,21 @@
             <kg-tag tone="brand">{{ question.category }}</kg-tag>
             <text class="q-src">{{ question.source }}</text>
           </view>
+          <view v-if="qTags.length" class="q-tags">
+            <kg-tag v-for="t in qTags" :key="t" tone="neutral">{{ t }}</kg-tag>
+          </view>
           <text class="q-text stem">{{ question.question }}</text>
+        </kg-card>
+        <kg-card v-if="qFramework.length" variant="soft" class="fw-card">
+          <view class="fw-hd" role="button" :aria-expanded="fwOpen ? 'true' : 'false'" @click="fwOpen = !fwOpen">
+            <text class="fw-t">审题破题框架（点击{{ fwOpen ? '收起' : '查看提示' }}）</text>
+            <l-icon name="chevron-down" :size="16" tone="muted" class="chev" :class="{ 'is-open': fwOpen }" />
+          </view>
+          <kg-collapse :open="fwOpen">
+            <view class="fw-list">
+              <text v-for="(step, si) in qFramework" :key="si" class="pt">{{ si + 1 }}. {{ step }}</text>
+            </view>
+          </kg-collapse>
         </kg-card>
         <view class="timer-row">
           <view class="timer"><l-icon name="timer" :size="16" tone="ink-2" /><text class="num">{{ fmtDur(elapsed) }}</text></view>
@@ -101,6 +115,11 @@
           <kg-section-header title="题目" />
           <kg-card class="q-card"><text class="q-text stem">{{ question.question }}</text></kg-card>
 
+          <kg-card v-if="qFramework.length" class="card">
+            <text class="card-t">参考答题框架</text>
+            <text v-for="(step, i) in qFramework" :key="i" class="pt">{{ i + 1 }}. {{ step }}</text>
+          </kg-card>
+
           <kg-card v-if="points.length" class="card">
             <text class="card-t">参考思路要点</text>
             <text v-for="(p, i) in points" :key="i" class="pt">{{ i + 1 }}. {{ p }}</text>
@@ -112,13 +131,41 @@
             <rich-text v-if="reviewHtml" :nodes="reviewHtml" />
             <view v-if="reviewMissing && !streaming" class="regen">
               <text class="regen-tip">{{ review ? '点评可能不完整（生成被中断）' : '上次点评生成被中断，评分已保留' }}</text>
-              <!-- #ifdef H5 -->
               <kg-button variant="secondary" size="md" icon="rotate-ccw" @click="regenReview">重新生成点评</kg-button>
-              <!-- #endif -->
             </view>
             <view v-if="!reviewHtml && (!reviewMissing || streaming)" class="loading" aria-busy="true">
               <kg-skeleton preset="lines" />
               <text class="loading-t">{{ loadingLabel }}</text>
+            </view>
+          </kg-card>
+
+          <kg-card v-if="qDemo" class="card">
+            <view class="fw-hd" role="button" :aria-expanded="demoOpen ? 'true' : 'false'" @click="demoOpen = !demoOpen">
+              <text class="card-t card-t--inline">考场高分示范稿（可跟读）</text>
+              <text class="fw-act">{{ demoOpen ? '收起' : '展开跟读' }}</text>
+            </view>
+            <kg-collapse :open="demoOpen">
+              <text class="demo-t q-text">{{ qDemo }}</text>
+            </kg-collapse>
+          </kg-card>
+
+          <kg-card v-if="qFollowUps.length" class="card">
+            <text class="card-t">考官追问自测</text>
+            <view v-for="(fu, fi) in qFollowUps" :key="fi" class="fu-item">
+              <view class="fu-hd" role="button" :aria-expanded="followOpen[fi] ? 'true' : 'false'" @click="toggleFollow(fi)">
+                <text class="fu-q">追问 {{ fi + 1 }}：{{ fu.q }}</text>
+                <l-icon name="chevron-down" :size="16" tone="muted" class="chev" :class="{ 'is-open': !!followOpen[fi] }" />
+              </view>
+              <kg-collapse :open="!!followOpen[fi]">
+                <view class="fu-body">
+                  <text v-if="fu.tip" class="fu-tip">{{ fu.tip }}</text>
+                  <template v-else-if="points.length">
+                    <text class="fu-tip-k">可紧扣本题核心要点作答：</text>
+                    <text v-for="(p, pi) in points" :key="pi" class="pt">{{ pi + 1 }}. {{ p }}</text>
+                  </template>
+                  <text v-else class="fu-tip">建议结合岗位职责、落地难点与长效机制分层次作答</text>
+                </view>
+              </kg-collapse>
             </view>
           </kg-card>
 
@@ -135,7 +182,7 @@
 
 <script>
 import { fmtDur as fmtDurShared } from '../../utils/fmt.js';
-import { interviewCategories, interviewDraw, interviewSession, streamInterview } from '../../api/api.js';
+import { request, anonUid, interviewCategories, interviewDraw, interviewSession, streamInterview } from '../../api/api.js';
 // #ifdef H5
 import { streamInterviewReviewRegen } from '../../api/api.js';
 // #endif
@@ -162,6 +209,12 @@ export default {
       reviewMissing: false,
       thinkSecs: 0,
       points: [],
+      framework: [],
+      demoTranscript: '',
+      followUps: [],
+      fwOpen: false,
+      demoOpen: false,
+      followOpen: {},
     };
   },
   created() {
@@ -170,6 +223,35 @@ export default {
   computed: {
     doneTotal() {
       return this.categories.reduce((n, c) => n + (Number(c.done) || 0), 0);
+    },
+    qTags() {
+      const t = this.question && this.question.tags;
+      return Array.isArray(t) ? t.filter((x) => typeof x === 'string' && x.trim()) : [];
+    },
+    qFramework() {
+      const f = this.framework.length ? this.framework : (this.question && this.question.framework);
+      if (Array.isArray(f)) return f.filter((x) => typeof x === 'string' && x.trim());
+      return typeof f === 'string' && f.trim() ? [f.trim()] : [];
+    },
+    qDemo() {
+      return String(this.demoTranscript || (this.question && this.question.demo_transcript) || '').trim();
+    },
+    qFollowUps() {
+      const raw = this.followUps.length ? this.followUps : (this.question && this.question.follow_up);
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .map((item) => {
+          if (typeof item === 'string' && item.trim()) return { q: item.trim(), tip: '' };
+          if (item && typeof item === 'object') {
+            const q = String(item.question || item.q || '').trim();
+            const tip = Array.isArray(item.points)
+              ? item.points.join('；')
+              : String(item.tip || item.hint || item.answer || '').trim();
+            return q ? { q, tip } : null;
+          }
+          return null;
+        })
+        .filter(Boolean);
     },
     reviewHtml() {
       return this.review ? md(this.review) : '';
@@ -216,6 +298,12 @@ export default {
         this.reviewMissing = false;
         this._sid = null;
         this.points = [];
+        this.framework = Array.isArray(d.question && d.question.framework) ? d.question.framework : [];
+        this.demoTranscript = (d.question && d.question.demo_transcript) || '';
+        this.followUps = Array.isArray(d.question && d.question.follow_up) ? d.question.follow_up : [];
+        this.fwOpen = false;
+        this.demoOpen = false;
+        this.followOpen = {};
         uni.removeStorageSync('ivDraft');
         this.step = 'answer';
         this.startTimer();
@@ -307,10 +395,18 @@ export default {
         this.streaming = false;
       }
     },
+    toggleFollow(idx) {
+      this.followOpen = { ...this.followOpen, [idx]: !this.followOpen[idx] };
+    },
     async loadPoints(sid) {
       try {
         const d = await interviewSession(sid);
-        this.points = (d.session && d.session.points) || [];
+        const s = (d && d.session) || {};
+        this.points = s.points || [];
+        if (Array.isArray(s.framework) && s.framework.length) this.framework = s.framework;
+        if (s.demo_transcript) this.demoTranscript = s.demo_transcript;
+        if (Array.isArray(s.follow_up) && s.follow_up.length) this.followUps = s.follow_up;
+        if (!this.report.summary && s.summary) this.report = { ...this.report, summary: s.summary };
       } catch (e) { /* 非关键路径 */ }
     },
     async loadSession(sid) {
@@ -319,12 +415,21 @@ export default {
         const d = await interviewSession(sid);
         this._sid = sid;
         const s = d.session;
-        this.question = { id: s.question_id, category: s.category, question: s.question_text, source: s.source };
+        this.question = {
+          id: s.question_id,
+          category: s.category,
+          question: s.question_text,
+          source: s.source,
+          tags: s.tags || [],
+          framework: s.framework || [],
+          demo_transcript: s.demo_transcript || '',
+          follow_up: s.follow_up || [],
+        };
         this.answer = s.answer_text || '';
         this.report = {
           scores: s.scores || {},
           total: s.total || 0,
-          summary: '',
+          summary: s.summary || '',
           duration: s.duration_sec || 0,
           answerLen: (s.answer_text || '').length,
           category: s.category,
@@ -332,6 +437,11 @@ export default {
         this.review = s.review || '';
         this.reviewMissing = this.review.trim().length < 300;
         this.points = s.points || [];
+        this.framework = Array.isArray(s.framework) ? s.framework : [];
+        this.demoTranscript = s.demo_transcript || '';
+        this.followUps = Array.isArray(s.follow_up) ? s.follow_up : [];
+        this.demoOpen = false;
+        this.followOpen = {};
         this.step = 'report';
       } catch (e) {
         uni.showToast({ title: e.message || '记录加载失败', icon: 'none' });
@@ -340,7 +450,6 @@ export default {
         this.sessionLoading = false;
       }
     },
-    // #ifdef H5
     async regenReview() {
       if (this.streaming) return;
       if (!this._sid) {
@@ -351,10 +460,11 @@ export default {
       this.review = '';
       this.reviewMissing = false;
       this.thinkSecs = 0;
+      const sid = this._sid;
+      // #ifdef H5
       if (this._streamAc) this._streamAc.abort();
       this._streamAc = typeof AbortController !== 'undefined' ? new AbortController() : null;
       try {
-        const sid = this._sid;
         await streamInterviewReviewRegen({
           sessionId: sid,
           signal: this._streamAc ? this._streamAc.signal : undefined,
@@ -369,8 +479,22 @@ export default {
         this._streamAc = null;
         this.streaming = false;
       }
+      // #endif
+      // #ifndef H5
+      try {
+        const d = await request('/api/interview/sessions/' + sid + '/review', {
+          method: 'POST',
+          data: { uid: anonUid() },
+        });
+        this.review = (d && d.review) || '';
+        this.reviewMissing = this.review.trim().length < 300;
+      } catch (e) {
+        uni.showToast({ title: e.message || '点评生成失败，请重试', icon: 'none' });
+      } finally {
+        this.streaming = false;
+      }
+      // #endif
     },
-    // #endif
     retry() {
       this.answer = '';
       this.review = '';
@@ -396,8 +520,25 @@ export default {
 
 .q-card { margin-bottom: var(--sp-12); }
 .q-meta { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-8); }
+.q-tags { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin-bottom: var(--sp-8); }
 .q-src { font-size: var(--fs-caption); color: var(--ink-2); }
 .stem { display: block; font-size: var(--fs-body); line-height: var(--lh-question); color: var(--ink); }
+.fw-card { margin-bottom: var(--sp-12); }
+.fw-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); min-height: var(--hit-min); cursor: pointer; }
+.fw-t { font-size: var(--fs-sub); font-weight: 600; color: var(--ink-2); }
+.fw-act { font-size: var(--fs-sub); color: var(--brand-text); flex-shrink: 0; }
+.fw-list { padding-top: var(--sp-4); }
+.chev { transition: transform var(--dur-fast) var(--ease-standard); flex-shrink: 0; }
+.chev.is-open { transform: rotate(180deg); }
+.card-t--inline { margin-bottom: 0; }
+.demo-t { display: block; font-size: var(--fs-body); line-height: var(--lh-question); color: var(--ink-2); padding-top: var(--sp-8); white-space: pre-wrap; }
+.fu-item { border-top: 1px solid var(--line); }
+.fu-item:first-of-type { border-top: none; }
+.fu-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); min-height: var(--hit-min); padding: var(--sp-4) 0; cursor: pointer; }
+.fu-q { flex: 1; font-size: var(--fs-sub); font-weight: 500; color: var(--ink); line-height: var(--lh-sub); }
+.fu-body { padding: var(--sp-4) 0 var(--sp-8); }
+.fu-tip-k { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-bottom: var(--sp-4); }
+.fu-tip { display: block; font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-sub); }
 
 .timer-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-12); }
 .timer-acts { display: flex; align-items: center; gap: var(--sp-8); }

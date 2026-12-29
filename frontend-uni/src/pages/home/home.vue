@@ -27,11 +27,11 @@
         </view>
         <kg-hero-card
           v-else
-          :label="todayCount >= dailyGoal ? '今日已练 · 已达成' : '今日已练'"
+          :label="todayCount >= effectiveDailyGoal ? '今日已练 · 已达成' : '今日已练'"
           :value="todayCount"
-          :total="dailyGoal"
+          :total="effectiveDailyGoal"
           unit="题"
-          :progress="Math.min((todayCount / dailyGoal) * 100, 100)"
+          :progress="Math.min((todayCount / effectiveDailyGoal) * 100, 100)"
           :streak="streakShown"
           :primary="{ text: heroPrimaryText }"
           @primary="heroPrimary"
@@ -41,7 +41,7 @@
             <text v-else class="hero-ds">今日全站同题 10 题{{ dsMeta ? ' · ' + (dsMeta.participants ? '已有 ' + dsMeta.participants + ' 人完成' : '来做今天第 1 人') : '' }}</text>
             <view class="hero-lnk-row">
               <text class="hero-lnk" role="button" @click.stop="openDailyArchive">补练往期 ›</text>
-              <text v-if="todayCount >= dailyGoal" class="hero-lnk" role="button" @click.stop="openPoster">生成打卡海报 ›</text>
+              <text v-if="todayCount >= effectiveDailyGoal" class="hero-lnk" role="button" @click.stop="openPoster">生成打卡海报 ›</text>
             </view>
           </view>
         </kg-hero-card>
@@ -166,17 +166,21 @@
         </view>
         <view v-else class="modlist kg-cards kg-cards--grid">
           <kg-module-card v-for="c in modCounts" :key="c.module" :module="c.module" :progress="modProgress(c)" :sub="modSub(c)" @click="openModule(c.module)" />
-          <kg-card clickable chevron class="modrow" @click="szTodayDone ? launch({ kind: 'szreview' }) : launch({ kind: 'shizheng' })">
+          <kg-card class="modrow modrow--sz">
             <view class="modrow-in">
-              <view class="modrow-ico is-warn"><l-icon name="newspaper" :size="24" tone="warn" /></view>
-              <view class="grow">
-                <view class="modrow-tr">
-                  <text class="modrow-t">时政每日一练</text>
-                  <kg-tag v-if="!szTodayDone" tone="warn">今日更新</kg-tag>
-                  <kg-tag v-else tone="ok">已完成</kg-tag>
+              <view class="modrow-main" role="button" @click="szTodayDone ? launch({ kind: 'szreview' }) : launch({ kind: 'shizheng' })">
+                <view class="modrow-ico is-warn"><l-icon name="newspaper" :size="24" tone="warn" /></view>
+                <view class="grow">
+                  <view class="modrow-tr">
+                    <text class="modrow-t">时政每日一练</text>
+                    <kg-tag v-if="!szTodayDone" tone="warn">今日更新</kg-tag>
+                    <kg-tag v-else tone="ok">已完成</kg-tag>
+                  </view>
+                  <text class="modrow-s">每日 10 题 · 全站同题</text>
                 </view>
-                <text class="modrow-s">每日 10 题 · 全站同题&nbsp;<text class="modrow-lnk" @click.stop="openSzArchive"> · 往期 ›</text></text>
               </view>
+              <text class="modrow-lnk" @click.stop="openSzArchive"> · 往期 ›</text>
+              <view class="modrow-chev" aria-hidden="true" @click="szTodayDone ? launch({ kind: 'szreview' }) : launch({ kind: 'shizheng' })"><l-icon name="chevron-right" :size="16" tone="faint" /></view>
             </view>
           </kg-card>
           <kg-card clickable chevron class="modrow" @click="startPreset(null)">
@@ -223,6 +227,14 @@
             <view class="more-ico"><l-icon name="camera" :size="24" tone="brand" /></view>
             <text class="more-t">拍题讲解</text>
             <text class="more-s">花生十三方法体系</text>
+          </kg-card>
+          <kg-card clickable class="more-c more-c--wide" @click="goInterview">
+            <view class="more-ico"><l-icon name="mic" :size="24" tone="brand" /></view>
+            <view class="grow">
+              <text class="more-t">AI 面试陪练</text>
+              <text class="more-s">结构化面试 · 五维点评 · 示范稿跟读</text>
+            </view>
+            <l-icon name="chevron-right" :size="16" tone="faint" />
           </kg-card>
         </view>
 
@@ -366,14 +378,15 @@
 import { defineAsyncComponent } from 'vue';
 import { registerNativeBackHandler } from '../../services/native.js';
 // #endif
-import { request, snapPeek, anonUid, exportPdf, trackEvent, fetchCheckinBadges, fetchCheckinSummary, flushDailySubmit, isStaleUidErr, staleAt } from '../../api/api.js';
+import { request, snapPeek, anonUid, exportPdf, trackEvent, fetchCheckinBadges, fetchCheckinSummary, flushDailySubmit, isStaleUidErr, staleAt, fetchShizhengStatus } from '../../api/api.js';
 import { toastOk, toastInfo, toastErrFrom } from '../../utils/toast.js';
 import { snapshotProgressNote, netOnlineNow } from '../../practice/snapshot-notice.js';
-import { checkinStreak, dayKey, loadSzDaily } from '../../home/checkin.js';
+import { checkinStreak, dayKey, loadSzDaily, saveSzDaily } from '../../home/checkin.js';
 import { parseExamProgress, fmtLeftSecs } from '../../exam/exam-resume.js';
 import { setBookBadge } from '../../utils/tabbar-badge.js';
 import { adoptServerExamProgress } from '../../exam/exam-progress-sync.js';
 import { parsePendingPractice, parseRemotePractice, markRemoteResume, dailyPendingTitle, cnDayOf, REDO_PENDING_TITLE } from '../../practice/practice-progress.js';
+import { loadUidPStats } from '../../services/offline.js';
 import { parseReviewSnap } from '../../review/review-snap.js';
 import { adoptServerDailyGoal } from '../../home/daily-goal.js';
 import { adoptServerPracticePrefs } from '../../practice/practice-prefs.js';
@@ -415,8 +428,10 @@ export default {
       subProg: {},
       submodules: [],
       pstats: { byModule: {}, days: {} },
+      growthModules: null,
       daily: { days: {} },
       szDaily: { days: {} },
+      szCloudDone: false,
       realMode: uni.getStorageSync('realMode') ? true : false,
       realYears: [],
       realRegions: [],
@@ -490,11 +505,24 @@ export default {
       // 本地 pstats 不分身份，仅在服务端未返回（离线）时单独使用
       return todayShown(this.svTodayN, this.svLocalAtSync, this.todayLocal);
     },
+    planTaskGoal() {
+      if (!this.planToday || !this.planToday.profile || !Array.isArray(this.planToday.tasks)) return 0;
+      const sum = this.planToday.tasks.reduce((acc, t) => {
+        if (!t || t.type === 'mock') return acc;
+        const n = Number(t.target) || 0;
+        return acc + (n > 0 ? n : 0);
+      }, 0);
+      return sum > 0 ? sum : 0;
+    },
+    effectiveDailyGoal() {
+      return this.planTaskGoal || this.dailyGoal;
+    },
     weakModule() {
       let worst = null;
       let worstAcc = 1;
-      for (const [m, s] of Object.entries(this.pstats.byModule)) {
-        if (s.done < 5) continue;
+      for (const m of MODULE_KEYS) {
+        const s = this.modStat(m);
+        if (!s || s.done < 5) continue;
         const acc = s.correct / s.done;
         if (acc < 0.8 && acc < worstAcc) {
           worstAcc = acc;
@@ -514,10 +542,11 @@ export default {
     heroPrimaryText() {
       if (this.todayDone) return '再练 10 题';
       const r = this.dailyPendingToday;
+      if (!r && this.todayCount >= this.effectiveDailyGoal) return '去做今日同题';
       return r ? '继续今日一练 · 第 ' + r.next + '/' + r.total + ' 题' : '继续目标';
     },
     szTodayDone() {
-      return !!this.szDaily.days[dayKey()];
+      return !!(this.szDaily && this.szDaily.days && this.szDaily.days[dayKey()]) || this.szCloudDone;
     },
     dailyModule() {
       const mods = ['ziliao', 'shuliang', 'yanyu', 'panduan', 'changshi'];
@@ -528,20 +557,21 @@ export default {
     },
     streakRisk() {
       const days = (this.pstats && this.pstats.days) || {};
+      const goal = this.effectiveDailyGoal;
       const y = new Date();
       y.setDate(y.getDate() - 1);
       const yKey = dayKey(y);
       const yN = days[yKey] || 0;
-      if (this.todayCount >= this.dailyGoal) return null;
+      if (this.todayCount >= goal) return null;
       if (!yN) {
         // 昨天完全没练：若之前有打卡记录，提示找回节奏
         const d2 = new Date();
         d2.setDate(d2.getDate() - 2);
         if (!days[dayKey(d2)]) return null;
-        return { title: '昨天没打卡，连续记录中断了', sub: `今天练 ${this.dailyGoal} 题，重新出发不掉队` };
+        return { title: '昨天没打卡，连续记录中断了', sub: `今天练 ${goal} 题，重新出发不掉队` };
       }
-      if (yN < this.dailyGoal) {
-        return { title: `昨天只练了 ${yN}/${this.dailyGoal} 题，未达标`, sub: '今天补上进度，守住你的连续打卡' };
+      if (yN < goal) {
+        return { title: `昨天只练了 ${yN}/${goal} 题，未达标`, sub: '今天补上进度，守住你的连续打卡' };
       }
       return null;
     },
@@ -603,7 +633,7 @@ export default {
       });
     }
     // #endif
-    this.pstats = uni.getStorageSync('pstats') || { byModule: {}, days: {} };
+    this.pstats = loadUidPStats(anonUid());
     this.daily = uni.getStorageSync('dailyPlan') || { days: {} };
     this.groupSize = uni.getStorageSync('groupSize') || 10;
     this.excludeSz = uni.getStorageSync('excludeShuzituili') ? true : false;
@@ -638,11 +668,14 @@ export default {
     // 账号（uid）专属数据统一从这里拉：onShow 与登录态变化（authChanged）共用
     refreshAccountData() {
       this._acctUid = anonUid();
+      this.pstats = loadUidPStats(this._acctUid);
       this.szDaily = loadSzDaily(this._acctUid);
       this.loadExamResume();
       this.loadPracticeResume();
       this.loadReviewResume();
       this.syncDsDone();
+      this.loadGrowthBackfill();
+      this.loadSzCloudStatus();
       return this.loadHome();
     },
     resetAccountState() {
@@ -655,7 +688,45 @@ export default {
       this.svTodayN = null;
       this.svLocalAtSync = 0;
       this.dsDone = null;
+      this.growthModules = null;
+      this.szCloudDone = false;
       this.refreshAccountData();
+    },
+    loadGrowthBackfill() {
+      const uid = this._acctUid || anonUid();
+      if (!uid) return;
+      request('/api/growth?uid=' + encodeURIComponent(uid))
+        .then((d) => {
+          if (anonUid() !== uid) return;
+          if (d && d.modules && typeof d.modules === 'object') this.growthModules = d.modules;
+        })
+        .catch(() => {});
+    },
+    loadSzCloudStatus() {
+      const uid = this._acctUid || anonUid();
+      if (!uid) return;
+      const today = dayKey();
+      fetchShizhengStatus(uid, today)
+        .then((d) => {
+          if (anonUid() !== uid) return;
+          const done = !!(d && (d.done || d.completed || (d.record && d.record.total > 0)));
+          this.szCloudDone = done;
+          if (done) {
+            const cur = loadSzDaily(uid);
+            if (!cur.days) cur.days = {};
+            if (!cur.days[today]) {
+              const rec = d.record || d;
+              cur.days[today] = {
+                right: Number(rec.right) || 0,
+                total: Number(rec.total) || 10,
+                picks: rec.picks && typeof rec.picks === 'object' ? rec.picks : [],
+              };
+              saveSzDaily(uid, cur);
+              this.szDaily = cur;
+            }
+          }
+        })
+        .catch(() => {});
     },
     closeLanding() {
       this.landingHide = true;
@@ -691,7 +762,9 @@ export default {
       return modLabel(m) || m || '未知';
     },
     modStat(m) {
-      return this.pstats.byModule[m] || { done: 0, correct: 0 };
+      const g = this.growthModules && this.growthModules[m];
+      if (g && Number(g.n) > 0) return { done: Number(g.n) || 0, correct: Number(g.c) || 0 };
+      return (this.pstats && this.pstats.byModule && this.pstats.byModule[m]) || { done: 0, correct: 0 };
     },
     /** KgModuleCard progress：{done,total,acc}；未开始/题数未知时返回 null 走 sub 文案 */
     modProgress(c) {
@@ -777,10 +850,14 @@ export default {
       uni.navigateTo({ url: '/pkgA/stats/weekly-report' });
     },
     loadPracticeResume() {
-      const local = parsePendingPractice(uni.getStorageSync('pendingSession'), Date.now());
-      if (local) {
-        this.practiceResume = local;
-        return;
+      const rawPend = uni.getStorageSync('pendingSession');
+      const curUid = anonUid();
+      if (!(rawPend && rawPend.uid && curUid && rawPend.uid !== curUid)) {
+        const local = parsePendingPractice(uni.getStorageSync('pendingSession'), Date.now());
+        if (local) {
+          this.practiceResume = local;
+          return;
+        }
       }
       this.practiceResume = null;
       const clearedAt = uni.getStorageSync('ppClearedAt');
@@ -848,6 +925,12 @@ export default {
     },
     loadExamResume() {
       const saved = uni.getStorageSync('examProgress');
+      const uid = anonUid();
+      if (saved && saved.uid && uid && saved.uid !== uid) {
+        this.examResume = null;
+        this.syncExamResume();
+        return;
+      }
       this.examResume = parseExamProgress(saved, Date.now());
       if (saved && saved.attemptId && !this.examResume) uni.removeStorageSync('examProgress');
       if (!this.examResume) this.syncExamResume();
@@ -954,6 +1037,9 @@ export default {
     },
     goShenlun() {
       uni.navigateTo({ url: '/pkgA/shenlun/shenlun' });
+    },
+    goInterview() {
+      uni.navigateTo({ url: '/pkgA/interview/interview' });
     },
     goBook() {
       uni.switchTab({ url: '/pages/book/book' });
@@ -1309,17 +1395,21 @@ export default {
 .modrow { min-height: 72px; box-sizing: border-box; display: flex; align-items: center; }
 .modrow--weak { border-color: var(--brand-soft-2); }
 .modrow-in { width: 100%; display: flex; align-items: center; gap: var(--sp-12); box-sizing: border-box; }
+.modrow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-12); cursor: pointer; }
+.modrow-chev { flex-shrink: 0; display: flex; align-items: center; cursor: pointer; }
 .modrow-ico { width: 44px; height: 44px; border-radius: var(--r-sm); background: var(--brand-soft); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .modrow-ico.is-warn { background: var(--warn-soft); }
 .modrow-tr { display: flex; align-items: center; gap: var(--sp-8); }
 .modrow-t { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .modrow-s { font-size: var(--fs-sub); color: var(--ink-3); line-height: var(--lh-sub); }
-.modrow-lnk { display: inline-block; padding: 11px 0 11px 4px; margin: -11px 0 -11px -4px; color: var(--brand-text); }
+.modrow-lnk { display: inline-block; padding: 11px 0 11px 4px; margin: -11px 0 -11px -4px; color: var(--brand-text); font-size: var(--fs-sub); flex-shrink: 0; cursor: pointer; }
 .dot { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--bad); }
 
-/* 更多练习 4 格 */
+/* 更多练习 4 格 + 面试宽卡 */
 .more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap); margin-top: var(--sp-12); }
 .more-c { display: flex; flex-direction: column; gap: var(--sp-4); min-height: 96px; box-sizing: border-box; }
+.more-c--wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: var(--sp-12); min-height: 72px; }
+.more-c--wide .more-ico { margin-bottom: 0; flex-shrink: 0; }
 .more-ico { width: 40px; height: 40px; border-radius: var(--r-sm); background: var(--brand-soft); display: flex; align-items: center; justify-content: center; margin-bottom: var(--sp-4); }
 .more-t { font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
 .more-s { font-size: var(--fs-caption); color: var(--ink-3); line-height: var(--lh-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

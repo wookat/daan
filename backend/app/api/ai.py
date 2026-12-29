@@ -57,7 +57,9 @@ async def _collect_images(
                 if b64.startswith("data:"):
                     b64 = b64.split(",", 1)[-1]
                 mime = str(item.get("mime") or "image/jpeg")[:32]
-                if b64 and len(b64) * 3 // 4 <= MAX_IMAGE_BYTES:
+                if b64:
+                    if len(b64) * 3 // 4 > MAX_IMAGE_BYTES:
+                        raise HTTPException(400, "单张图片超过 8MB，请压缩后重试")
                     imgs.append((b64, mime))
     return imgs
 
@@ -71,12 +73,30 @@ async def _shared_mistake_analysis(uid: str, prompt: str) -> str:
     return await asyncio.shield(fut)
 
 
+def _cache_matches_qid(hit: dict | None, question_id: int | None) -> bool:
+    """当请求明确携带 question_id > 0 时，前置裸缓存（qid 为空或与目标 qid 不一致）不得直接命中，
+    以确保走题库 _linked() 并施加 known_answer 约束。"""
+    if not hit:
+        return False
+    if question_id and question_id > 0:
+        return hit.get("qid") == question_id
+    return True
+
+
+def _linked_qbank(imgs: list, text: str | None, question_id: int | None) -> dict | None:
+    if imgs or not text or not question_id or question_id <= 0:
+        return None
+    rows = db.questions_by_ids([question_id])
+    return engine.extract_from_qbank(rows[0] if rows else None, text)
+
+
 @router.post("/api/explain")
 async def api_explain(
     request: Request,
     image: list[UploadFile] | None = File(None),
     text: str | None = Form(None),
     user_answer: str | None = Form(None),
+    question_id: int | None = Form(None),
     images_b64: str | None = Form(None),
     x_access_code: str | None = Header(None),
 ):
@@ -85,27 +105,47 @@ async def api_explain(
     imgs = await _collect_images(image, images_b64)
     if not imgs and not text:
         raise HTTPException(400, "需要图片或题目文字")
+    pre_hit = None
     if text and not imgs:
         raw_key = cache_key(text, user_answer)
-        hit = await run_in_threadpool(db.get_explain_cache, raw_key)
-        if hit:
+        pre_hit = await run_in_threadpool(db.get_explain_cache, raw_key)
+        if pre_hit and _cache_matches_qid(pre_hit, question_id):
             record_llm("feat:explain_cache", None, True, 0, False, False)
             return {
-                "module": hit.get("module"),
-                "module_name": kb.MODULES.get(hit.get("module") or "", {}).get("name"),
-                "question_type": hit.get("question_type"),
-                "question_text": hit.get("question_text"),
-                "user_answer": hit.get("user_answer") or user_answer,
+                "module": pre_hit.get("module"),
+                "module_name": kb.MODULES.get(pre_hit.get("module") or "", {}).get("name"),
+                "question_type": pre_hit.get("question_type"),
+                "question_text": pre_hit.get("question_text"),
+                "user_answer": pre_hit.get("user_answer") or user_answer,
                 "explain_key": raw_key,
                 "cached": True,
-                "explanation": hit["explanation"],
+                "qid": _cached_qid(pre_hit, question_id),
+                "explanation": pre_hit["explanation"],
             }
     try:
-        extracted = await engine.extract_question(imgs, None, text)
+        extracted = await run_in_threadpool(_linked_qbank, imgs, text, question_id)
+        if extracted is None and pre_hit and pre_hit.get("qid"):
+            # 传入了无效/错配的 question_id（题库未命中）但前置缓存本身已有权威 qid，直接复用缓存
+            record_llm("feat:explain_cache", None, True, 0, False, False)
+            return {
+                "module": pre_hit.get("module"),
+                "module_name": kb.MODULES.get(pre_hit.get("module") or "", {}).get("name"),
+                "question_type": pre_hit.get("question_type"),
+                "question_text": pre_hit.get("question_text"),
+                "user_answer": pre_hit.get("user_answer") or user_answer,
+                "explain_key": cache_key(text, user_answer),
+                "cached": True,
+                "qid": _cached_qid(pre_hit, question_id),
+                "explanation": pre_hit["explanation"],
+            }
+        if extracted is None:
+            extracted = await engine.extract_question(imgs, None, text)
         ua = user_answer or extracted.get("user_answer")
         key = cache_key(extracted.get("question_text"), ua)
         raw_key = cache_key(text, ua) if text else None
         cached = await run_in_threadpool(_explain_cached, key, raw_key)
+        if cached and extracted.get("qid") and cached.get("qid") != extracted.get("qid"):
+            cached = None
         if cached:
             record_llm("feat:explain_cache", None, True, 0, bool(imgs), False)
             explanation = cached["explanation"]
@@ -123,6 +163,7 @@ async def api_explain(
         "user_answer": ua,
         "explain_key": key,
         "cached": bool(cached),
+        "qid": extracted.get("qid"),
     }
     if not cached and not suspect:
         await run_in_threadpool(_save_explain, key, raw_key, meta, explanation)
@@ -166,33 +207,48 @@ async def api_explain_stream(
         raise HTTPException(400, "需要图片或题目文字")
 
     def _linked() -> dict | None:
-        if imgs or not text or not question_id or question_id <= 0:
-            return None
-        rows = db.questions_by_ids([question_id])
-        return engine.extract_from_qbank(rows[0] if rows else None, text)
+        return _linked_qbank(imgs, text, question_id)
 
     async def gen():
         try:
+            pre_hit = None
+            pre_rk = None
             if text and not imgs:
-                rk = cache_key(text, user_answer)
-                hit = await run_in_threadpool(db.get_explain_cache, rk)
-                if hit:
+                pre_rk = cache_key(text, user_answer)
+                pre_hit = await run_in_threadpool(db.get_explain_cache, pre_rk)
+                if pre_hit and _cache_matches_qid(pre_hit, question_id):
                     record_llm("feat:explain_cache", None, True, 0, False, True)
                     meta0 = {
-                        "module": hit.get("module"),
-                        "module_name": kb.MODULES.get(hit.get("module") or "", {}).get("name"),
-                        "question_type": hit.get("question_type"),
-                        "question_text": hit.get("question_text"),
-                        "user_answer": hit.get("user_answer") or user_answer,
-                        "explain_key": rk,
+                        "module": pre_hit.get("module"),
+                        "module_name": kb.MODULES.get(pre_hit.get("module") or "", {}).get("name"),
+                        "question_type": pre_hit.get("question_type"),
+                        "question_text": pre_hit.get("question_text"),
+                        "user_answer": pre_hit.get("user_answer") or user_answer,
+                        "explain_key": pre_rk,
                         "cached": True,
-                        "qid": _cached_qid(hit, question_id),
+                        "qid": _cached_qid(pre_hit, question_id),
                     }
                     yield "event: meta\ndata: " + json.dumps(meta0, ensure_ascii=False) + "\n\n"
-                    yield "data: " + json.dumps({"d": hit["explanation"]}, ensure_ascii=False) + "\n\n"
+                    yield "data: " + json.dumps({"d": pre_hit["explanation"]}, ensure_ascii=False) + "\n\n"
                     yield "event: done\ndata: {}\n\n"
                     return
             extracted = await run_in_threadpool(_linked)
+            if extracted is None and pre_hit and pre_hit.get("qid"):
+                record_llm("feat:explain_cache", None, True, 0, False, True)
+                meta0 = {
+                    "module": pre_hit.get("module"),
+                    "module_name": kb.MODULES.get(pre_hit.get("module") or "", {}).get("name"),
+                    "question_type": pre_hit.get("question_type"),
+                    "question_text": pre_hit.get("question_text"),
+                    "user_answer": pre_hit.get("user_answer") or user_answer,
+                    "explain_key": pre_rk,
+                    "cached": True,
+                    "qid": _cached_qid(pre_hit, question_id),
+                }
+                yield "event: meta\ndata: " + json.dumps(meta0, ensure_ascii=False) + "\n\n"
+                yield "data: " + json.dumps({"d": pre_hit["explanation"]}, ensure_ascii=False) + "\n\n"
+                yield "event: done\ndata: {}\n\n"
+                return
             if extracted is None:
                 ex_box: list[dict] = []
                 async for ping in sse.pump_keepalive(engine.extract_question(imgs, None, text), ex_box):
@@ -202,6 +258,8 @@ async def api_explain_stream(
             key = cache_key(extracted.get("question_text"), ua)
             raw_key = cache_key(text, ua) if text else None
             cached = await run_in_threadpool(_explain_cached, key, raw_key)
+            if cached and extracted.get("qid") and cached.get("qid") != extracted.get("qid"):
+                cached = None
             suspect = engine.is_suspect(extracted.get("question_text", ""))
             meta = {
                 "module": None if suspect else extracted.get("module"),

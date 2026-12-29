@@ -7,6 +7,7 @@
     :z-index="zIndex"
     :custom-class="cls"
     :custom-style="sheetStyle"
+    :aria-label="ariaLabel || title || undefined"
     @update:model-value="$emit('update:modelValue', $event)"
     @after-enter="onEntered"
     @close="$emit('close')"
@@ -78,6 +79,7 @@ export default {
   props: {
     modelValue: Boolean,
     title: { type: String, default: '' },
+    ariaLabel: { type: String, default: '' },
     size: { type: String, default: 'md' }, // md=480px 表单类；lg=640px 长文阅读型（仅桌面 center 生效）
   },
   emits: ['update:modelValue', 'close'],
@@ -234,21 +236,59 @@ export default {
       }
       // #endif
     },
+    isTouchInInputOrScroll(target, rootBox) {
+      if (!target) return false;
+      const tag0 = String(target.tagName || '').toUpperCase();
+      if (tag0 === 'TEXTAREA' || tag0 === 'INPUT' || tag0 === 'SELECT' || tag0 === 'UNI-TEXTAREA' || tag0 === 'UNI-INPUT') {
+        return true;
+      }
+      // #ifdef H5
+      let el = target;
+      while (el && el !== rootBox && el.nodeType === 1) {
+        const tag = String(el.tagName || '').toUpperCase();
+        if (
+          tag === 'TEXTAREA' ||
+          tag === 'INPUT' ||
+          tag === 'SELECT' ||
+          tag === 'UNI-TEXTAREA' ||
+          tag === 'UNI-INPUT' ||
+          el.isContentEditable
+        ) {
+          return true;
+        }
+        if (
+          el.classList &&
+          !el.classList.contains('kg-sheet__body') &&
+          !el.classList.contains('uni-scroll-view-wrap') &&
+          !el.classList.contains('kg-sheet__in') &&
+          el.scrollHeight > el.clientHeight + 2 &&
+          typeof window !== 'undefined' &&
+          typeof window.getComputedStyle === 'function'
+        ) {
+          const ov = window.getComputedStyle(el).overflowY;
+          if (ov === 'auto' || ov === 'scroll') return true;
+        }
+        el = el.parentElement;
+      }
+      // #endif
+      return false;
+    },
     startDrag(e, fromBody) {
       if (this.position === 'center' || !this.modelValue || this.snapping) return;
+      const { box } = this.sheetRoot();
+      if (fromBody && this.isTouchInInputOrScroll(e && e.target, box)) return;
       const pt = this.getPoint(e);
       if (!pt) return;
       let atTop = true;
       let sheetH = 420;
       // #ifdef H5
-      const { box } = this.sheetRoot();
       if (fromBody && box) {
         const scroller = box.querySelector('.uni-scroll-view-wrap') || box.querySelector('.kg-sheet__body');
         atTop = (!scroller || (scroller.scrollTop || 0) <= 1) && this._bodyScrollTop <= 1;
       }
       if (box && box.getBoundingClientRect) sheetH = box.getBoundingClientRect().height || 420;
       // #endif
-      if (fromBody && !atTop && this._bodyScrollTop > 1) return;
+      if (fromBody && (!atTop || this._bodyScrollTop > 1)) return;
       const now = Date.now();
       this._dragCtx = {
         sx: pt.x,

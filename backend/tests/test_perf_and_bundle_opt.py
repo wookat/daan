@@ -175,11 +175,11 @@ def test_shenlun_grade_disables_thinking(client, monkeypatch):
 
     captured = {}
 
-    async def fake_chat_fast(messages, **kwargs):
+    async def fake_chat(messages, **kwargs):
         captured.update(kwargs)
-        return "【命中要点】1\n【参考得分】8/10"
+        return '{"score": 8, "max_score": 10, "band": "二类", "summary": "较好", "point_hits": [], "dimensions": [], "sentence_annotations": [], "top_fixes": [], "upgraded_answer": "", "sample_answer": ""}'
 
-    monkeypatch.setattr(llm, "chat_fast", fake_chat_fast)
+    monkeypatch.setattr(llm, "chat", fake_chat)
     try:
         r = client.post(
             "/api/shenlun/grade",

@@ -15,6 +15,14 @@
         </view>
       </view>
       <view :key="rIdx" class="rev-stage" :class="'kg-q-enter-' + navDir" @touchstart="onRevSwipeStart" @touchend="onRevSwipeEnd">
+      <kg-banner
+        v-if="cur.law_status === 'deprecated'"
+        class="law-banner"
+        tone="warn"
+        icon="triangle-alert"
+        text="提示：本题涉及《民法典》施行前旧法条文，现行口径请以《民法典》为准，仅供历年真题对照"
+        :closable="false"
+      />
       <view class="q" :style="qStyle">{{ cur.question_text }}</view>
       <kg-fit-img v-if="cur.image" :key="cur.image" :src="imgUrl(cur.image)" mode="widthFix" class="optimg rev-img" @click="previewImg(cur.image)" />
       <kg-fit-img v-for="(im, ii) in (cur.images && cur.images.length > 1 ? cur.images.slice(1) : [])" :key="im + '-' + ii" :src="imgUrl(im)" mode="widthFix" class="optimg rev-img" @click="previewImg(im)" />
@@ -46,6 +54,7 @@
         <view :style="optStyle"><rich-text :nodes="curHtml" /></view>
         <view class="sim-rows">
           <kg-button v-if="!wasCorrect && similarableReview && !cur._extra" variant="text" size="md" block @click="similarFromReview">还不稳？练 3 道同类题巩固 ›</kg-button>
+          <kg-button v-if="cur.question_id" variant="text" size="md" block @click="variantsFromMistake(cur)">练同模板变式题 ›</kg-button>
           <kg-button v-if="askableReview" variant="text" size="md" block aria-label="看不懂？AI 详解本题" @click="askFromReview">看不懂？AI 详解本题 ›</kg-button>
           <kg-button v-if="reviewAskSeen" variant="text" size="md" block aria-label="回看 AI 详解" @click="openSeenAsk">回看 AI 详解 ›</kg-button>
         </view>
@@ -275,6 +284,14 @@
             <view class="q" :class="{ clamp: !m.open }">{{ m.open ? (m.question_text || '') : (m.question_text || '').slice(0, 200) }}</view>
             <kg-collapse :open="!!m.open">
               <template v-if="m.open || m._everOpen">
+                <kg-banner
+                  v-if="m.law_status === 'deprecated'"
+                  class="law-banner"
+                  tone="warn"
+                  icon="triangle-alert"
+                  text="提示：本题涉及《民法典》施行前旧法条文，现行口径请以《民法典》为准，仅供历年真题对照"
+                  :closable="false"
+                />
                 <kg-fit-img v-if="m.image" :src="imgUrl(m.image)" mode="widthFix" class="optimg" @click.stop="previewImg(m.image)" />
                 <kg-fit-img v-for="(im, ii) in (m.images && m.images.length > 1 ? m.images.slice(1) : [])" :key="'me' + ii" :src="imgUrl(im)" mode="widthFix" class="optimg" @click.stop="previewImg(im)" />
                 <view v-if="m.options" class="mopts">
@@ -315,6 +332,7 @@
                 <kg-button v-if="askSeenTick >= 0 && mAskSeen(m)" variant="text" size="sm" aria-label="回看 AI 详解" @click.stop="openSeenAskM(m)">回看 AI 详解</kg-button>
                 <kg-button v-if="!m.mastered" variant="secondary" size="sm" @click.stop="redo(m)">AI 详解</kg-button>
                 <kg-button v-else variant="secondary" size="sm" @click.stop="master(m, false)">恢复复习</kg-button>
+                <kg-button v-if="m.question_id" variant="text" size="sm" @click.stop="variantsFromMistake(m)">练变式题</kg-button>
                 <kg-button v-if="m.question_id" variant="text" size="sm" @click.stop="openReport(m)">{{ m._reported ? '已纠错' : '纠错' }}</kg-button>
                 <kg-button variant="text" size="sm" @click.stop="toggleCard(m)">收起</kg-button>
               </view>
@@ -699,9 +717,10 @@ import { registerNativeBackHandler } from '../../services/native.js';
 // #endif
 import { md } from '../../utils/md.js';
 import { sanitizeTuDisplay, preloadQuestionImages } from '../../utils/q-imgs.js';
-import { request, anonUid, shareCreate, trackEvent, qShareText, shareVariant, isStaleUidErr, fetchFavs, setFav, removeFav, imgUrl } from '../../api/api.js';
+import { request, anonUid, shareCreate, trackEvent, qShareText, shareVariant, isStaleUidErr, fetchFavs, setFav, removeFav, imgUrl, fetchQuestionVariants } from '../../api/api.js';
 import { staleAt } from '../../api/api.js';
-import { toastOk, toastErrFrom, showUndoToast } from '../../utils/toast.js';
+import { toastOk, toastInfo, toastErrFrom, showUndoToast } from '../../utils/toast.js';
+import { normAnswerLetters } from '../../review/review-opts.js';
 import { motionDuration } from '../../a11y/a11y-motion.js';
 import { snapshotNotice } from '../../practice/snapshot-notice.js';
 import { cloudFavId } from '../../exam/exam-fav.js';
@@ -1577,8 +1596,7 @@ export default {
       });
     },
     ansLetter(s) {
-      const m = /[A-D]+/.exec(String(s || '').toUpperCase());
-      return m ? [...new Set(m[0])].sort().join('') : '';
+      return normAnswerLetters(s);
     },
     async master(m, on = true) {
       try {
@@ -1882,6 +1900,28 @@ export default {
       uni.setStorageSync('practicePreset', { module: m.module, submodule: similarSubmodule(m), count: 3 });
       uni.navigateTo({ url: '/pages/practice/practice' });
     },
+    async variantsFromMistake(m) {
+      const qid = m && m.question_id;
+      if (!qid || this._varBusy) return;
+      this._varBusy = true;
+      uni.showLoading({ title: '查找变式题…', mask: true });
+      try {
+        const d = await fetchQuestionVariants(qid, 5, anonUid());
+        uni.hideLoading();
+        const list = (d && Array.isArray(d.items) ? d.items : []).filter((x) => x && x.id !== qid);
+        if (!list.length) {
+          toastInfo('本题暂无现成变式题，可点 AI 解析延伸');
+          return;
+        }
+        uni.setStorageSync('practiceLaunch', { kind: 'variants', items: list, module: m.module || null });
+        uni.navigateTo({ url: '/pages/practice/practice' });
+      } catch (e) {
+        uni.hideLoading();
+        toastInfo('本题暂无现成变式题，可点 AI 解析延伸');
+      } finally {
+        this._varBusy = false;
+      }
+    },
     similarEntry(m) {
       const text = askPrefill(m.question_text, m.options);
       if (!text) return;
@@ -1890,6 +1930,7 @@ export default {
     },
     itemSheet(m) {
       const acts = [];
+      if (m.question_id) acts.push({ t: '练同模板变式题', f: () => this.variantsFromMistake(m) });
       if (m.tag3) acts.push({ t: '练同考点 5 道新题', f: () => this.reinforceFromMistake(m) });
       if (hasSimilarPool(m)) acts.push({ t: '练3道同类', f: () => this.practiceSimilar(m) });
       acts.push({ t: 'AI 出一道变式题', f: () => this.similarEntry(m) });
@@ -1992,6 +2033,7 @@ export default {
 .bchk { width: 24px; height: 24px; border-radius: var(--r-full); border: 2px solid var(--line-strong); flex-shrink: 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
 .bchk.on { background: var(--brand); border-color: var(--brand); }
 .q { font-size: var(--fs-body); line-height: var(--lh-body); color: var(--ink); margin-top: var(--sp-8); }
+.law-banner { margin-top: var(--sp-8); }
 .q.clamp { max-height: calc(var(--fs-body) * var(--lh-body) * 3); overflow: hidden; }
 .meta { font-size: var(--fs-caption); color: var(--ink-3); }
 .mopts { margin-top: var(--sp-8); display: flex; flex-direction: column; gap: var(--sp-4); }

@@ -88,10 +88,11 @@
 </template>
 
 <script>
-import { authLogin, authRegister, authSso, getToken, mergeAnon, setAuth, trackEvent } from '../../api/api.js';
+import { authLogin, authRegister, authSso, clearApiSnapCache, getToken, mergeAnon, setAuth, trackEvent } from '../../api/api.js';
 // #ifdef H5
 import { fetchCentralSsoToken, fetchCentralSsoTokenDetailed } from '../../api/client.js';
 // #endif
+import { flushOfflineQueue, migrateLocalProgressUid, migrateOfflineUid } from '../../services/offline.js';
 import { isNativeApp } from '../../services/native.js';
 import { segResizeMixin } from '../../utils/seg-resize.js';
 import { toastOk, humanErrorText } from '../../utils/toast.js';
@@ -244,8 +245,11 @@ export default {
         }
         // #endif
         const r = await authSso(centralToken || undefined);
-        setAuth(r.token, r.user);
-        if (anon && anon !== r.user.uid) {
+        const shouldMerge = !!(anon && anon !== r.user.uid && !/^u\d+$/.test(anon));
+        setAuth(r.token, r.user, { silent: true });
+        if (shouldMerge) {
+          migrateOfflineUid(anon, r.user.uid);
+          migrateLocalProgressUid(anon, r.user.uid);
           try {
             await mergeAnon(anon);
             uni.showToast({ title: '本机记录已合并到账号', icon: 'success', duration: 2000 });
@@ -255,6 +259,9 @@ export default {
         } else {
           uni.showToast({ title: '登录成功', icon: 'success' });
         }
+        clearApiSnapCache();
+        uni.$emit('authChanged');
+        flushOfflineQueue();
         this._leaveTimer = setTimeout(() => this.leave(), 1200);
       } catch (e) {
         if (e.message === '未登录 Zalize 统一账号') {
@@ -297,7 +304,8 @@ export default {
           this.mode === 'login'
             ? await authLogin(mail, this.password)
             : await authRegister(mail, this.password, '', this.nickname.trim());
-        setAuth(r.token, r.user);
+        const shouldMerge = !!(anon && anon !== r.user.uid && !/^u\d+$/.test(anon));
+        setAuth(r.token, r.user, { silent: true });
         if (this.mode === 'register') {
           const src = uni.getStorageSync('regSource');
           if (src) {
@@ -305,7 +313,9 @@ export default {
             uni.removeStorageSync('regSource');
           }
         }
-        if (anon && anon !== r.user.uid) {
+        if (shouldMerge) {
+          migrateOfflineUid(anon, r.user.uid);
+          migrateLocalProgressUid(anon, r.user.uid);
           try {
             await mergeAnon(anon);
             uni.showToast({ title: '本机记录已合并到账号', icon: 'success', duration: 2000 });
@@ -315,6 +325,9 @@ export default {
         } else {
           toastOk(this.mode === 'login' ? '登录成功' : '注册成功');
         }
+        clearApiSnapCache();
+        uni.$emit('authChanged');
+        flushOfflineQueue();
         this._leaveTimer = setTimeout(() => this.leave(), 1200);
       } catch (e) {
         const msg = humanErrorText(e, '操作失败，请稍后重试');

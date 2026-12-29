@@ -12,12 +12,13 @@
             <text class="clock-t num">{{ fmtLeft }}</text>
           </view>
         </view>
+        <kg-banner v-if="paper && paper.tier === 'B' && !tierHintDismissed" tone="warn" icon="info" text="提示：本卷为回忆/拼合版（B 档），个别题目或模块可能与考场原卷略有差异" class="time-alert" @close="tierHintDismissed = true" />
         <kg-banner v-if="timeAlertText" tone="warn" icon="clock" :text="timeAlertText" class="time-alert" @close="timeAlertText = ''" />
         <kg-progress :value="idx + 1" :max="items.length" class="prog" />
 
         <view @touchstart="touchStart" @touchend="touchEnd">
           <view :key="cur.id" :class="'kg-q-enter-' + navDir">
-            <kg-question-card :q="qCard" :index="idx" :total="items.length" :font-level="fontLv" :show-meta="false">
+            <kg-question-card :q="qCard" :index="idx" :total="items.length" :font-level="fontLv" :show-meta="false" :law-status="cur.law_status || ''">
               <view v-if="cur.multi" class="multi-tip">多选题：可选多项{{ cur._picked ? '，已选 ' + cur._picked : '' }}，选完点「下一题」</view>
               <kg-option-group
                 :options="optList"
@@ -175,6 +176,7 @@
       ref="scratchpad"
       v-model="scratchOpen"
       :question-key="scratchKey"
+      storage-key="kgScratch:exam"
       @stroke-change="onScratchChange"
     />
     <kg-shortcut-sheet v-model="kbdOpen" :shortcuts="shortcutMap" @change="onShortcutChange" />
@@ -188,7 +190,9 @@ import { submitFailPlan } from '../../exam/exam-policy.js';
 import { toastInfo, toastErrFrom, humanErrorText } from '../../utils/toast.js';
 import { dayKey } from '../../home/checkin.js';
 import { splitMaterial } from '../../utils/material.js';
-import { questionImages, preloadQuestionImages } from '../../utils/q-imgs.js';
+import { questionImages, optionImages, preloadQuestionImages } from '../../utils/q-imgs.js';
+import { clearPersistedScratch } from '../../utils/scratchpad.js';
+import { loadUidPStats, saveUidPStats } from '../../services/offline.js';
 import { crossedTimeAlert } from '../../exam/exam-alert.js';
 import { toggleExcl, pickWithExcl, togglePickLetter } from '../../exam/exam-excl.js';
 import { countAnswered, shouldPushProgress } from '../../exam/exam-resume.js';
@@ -219,6 +223,7 @@ export default {
       submitConfirmOpen: false,
       terminalErrMsg: '',
       timeAlertText: '',
+      tierHintDismissed: false,
       navDir: 'next',
       autoNext: uni.getStorageSync('examAutoNext') !== '0',
       fontLv: normFontLv(uni.getStorageSync('fontLv')),
@@ -265,12 +270,12 @@ export default {
         material: m ? m.material : '',
         images: questionImages(q).map(imgUrl),
         multiple: !!q.multi,
+        lawStatus: q.law_status || '',
       };
     },
     optList() {
       const o = this.cur.options || {};
-      const oi = this.cur.option_imgs || {};
-      return Object.keys(o).map((k) => ({ key: k, text: String(o[k] == null ? '' : o[k]), images: ((oi[k] || []).map(imgUrl)) }));
+      return Object.keys(o).map((k) => ({ key: k, text: String(o[k] == null ? '' : o[k]), images: optionImages(this.cur, k).map(imgUrl) }));
     },
     matInfo() {
       const q = this.cur;
@@ -294,8 +299,10 @@ export default {
     this._eventId = opt.event_id ? Number(opt.event_id) : null;
     this._templateId = opt.template ? String(opt.template) : null;
     const saved = uni.getStorageSync(PROG_KEY);
+    const curUid = anonUid();
     if (
       saved && saved.attemptId && saved.endAt > Date.now() &&
+      (!saved.uid || saved.uid === curUid) &&
       (
         (opt.paper_id && String(saved.paperId) === String(opt.paper_id)) ||
         (opt.mini && saved.mini) ||
@@ -535,6 +542,7 @@ export default {
     saveProgress() {
       if (!this.attemptId || this.submitting) return;
       uni.setStorageSync(PROG_KEY, {
+        uid: anonUid(),
         attemptId: this.attemptId,
         paperId: this.paper && this.paper.id,
         mini: !!this._mini,
@@ -613,6 +621,7 @@ export default {
           timeout: 20000,
         });
         uni.removeStorageSync(PROG_KEY);
+        this.clearExamScratch();
         this.mergeIntoStats(d);
         await this.gotoReport(d.attempt_id);
       } catch (e) {
@@ -620,6 +629,7 @@ export default {
         try {
           const rep = await request('/api/exam/report/' + this.attemptId + '?uid=' + encodeURIComponent(anonUid()), { timeout: 8000 });
           uni.removeStorageSync(PROG_KEY);
+          this.clearExamScratch();
           if (rep) this.mergeIntoStats(rep);
           await this.gotoReport(this.attemptId);
           return;
@@ -708,10 +718,16 @@ export default {
       }
     },
     // #endif
+    clearExamScratch() {
+      clearPersistedScratch('kgScratch:exam');
+      if (this.$refs.scratchpad && this.$refs.scratchpad.resetAll) this.$refs.scratchpad.resetAll();
+      this.draftMap = {};
+    },
     // 模考作答同步计入本地统计（统计页/打卡日历与练习同一口径）
     mergeIntoStats(d) {
       try {
-        const s = uni.getStorageSync('pstats') || { byModule: {}, days: {} };
+        const uid = anonUid();
+        const s = loadUidPStats(uid);
         if (!s.byModule) s.byModule = {};
         if (!s.days) s.days = {};
         if (!s.daysCorrect) s.daysCorrect = {};
@@ -730,7 +746,7 @@ export default {
         if (!answered) return;
         s.days[day] = (s.days[day] || 0) + answered;
         s.daysCorrect[day] = (s.daysCorrect[day] || 0) + correctN;
-        uni.setStorageSync('pstats', s);
+        saveUidPStats(uid, s);
         const hist = uni.getStorageSync('practiceHistory') || [];
         hist.unshift({
           t: Date.now(),

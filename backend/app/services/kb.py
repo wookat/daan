@@ -45,6 +45,13 @@ EXTRA_SCHOOLS = {
             ["kaogong-skill.md"],
         ),
     ],
+    "时政": [
+        (
+            "通用公考体系（源自开源 KeWang0622/kaogong-skill，MIT）",
+            os.path.join(_KNOW, "kw-general"),
+            ["kaogong-skill.md"],
+        ),
+    ],
 }
 
 MODULES = {
@@ -72,6 +79,11 @@ MODULES = {
         "name": "常识判断",
         "files": ["changshi-panduan.md", "shizheng-redian.md"],
         "keywords": ["下列说法", "正确的是", "错误的是", "法律", "历史", "地理", "科技", "时政"],
+    },
+    "时政": {
+        "name": "时政",
+        "files": ["shizheng-redian.md", "changshi-panduan.md"],
+        "keywords": ["中央一号文件", "政府工作报告", "十五五", "三中全会", "二十大", "新质生产力", "两会"],
     },
     "shenlun": {
         "name": "申论",

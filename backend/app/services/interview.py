@@ -59,10 +59,12 @@ def init_interview_db():
             duration_sec INTEGER,
             scores TEXT,
             total INTEGER,
+            summary TEXT,
             review TEXT,
             created_at REAL NOT NULL
         )"""
     )
+    db.add_column_if_missing(conn, "interview_sessions", "summary", "TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ivs_uid ON interview_sessions(uid, created_at DESC)")
     conn.commit()
     conn.close()
@@ -110,7 +112,16 @@ def api_draw_question(uid: str = "", category: str = "", exclude_id: int = 0):
         recent.add(exclude_id)
     fresh = [q for q in qs if q["id"] not in recent]
     q = random.choice(fresh or qs)
-    return {"question": {k: q[k] for k in ("id", "category", "question", "source")}}
+    return {
+        "question": {
+            "id": q["id"],
+            "category": q["category"],
+            "question": q["question"],
+            "source": q.get("source", ""),
+            "tags": q.get("tags", []),
+            "framework": q.get("framework", []),
+        }
+    }
 
 
 def _score_prompt(q: dict, answer: str) -> list:
@@ -135,6 +146,8 @@ def _score_prompt(q: dict, answer: str) -> list:
 
 
 def _review_prompt(q: dict, answer: str, scores: dict, summary: str) -> list:
+    fw_lines = q.get("framework") or []
+    fw_block = f"【标准答题框架】{'；'.join(fw_lines)}\n\n" if fw_lines else ""
     return [
         {
             "role": "system",
@@ -152,6 +165,7 @@ def _review_prompt(q: dict, answer: str, scores: dict, summary: str) -> list:
             "content": (
                 f"【面试题目】（{q['category']}）{q['question']}\n\n"
                 f"【参考思路要点】{'；'.join(q.get('points', []))}\n\n"
+                f"{fw_block}"
                 f"【考生作答】\n{answer}\n\n"
                 f"【已评分】{json.dumps(scores, ensure_ascii=False)}，总评：{summary}"
             ),
@@ -175,14 +189,26 @@ async def _grade(q: dict, answer: str) -> tuple[dict, int, str]:
     return scores, total, summary
 
 
-def _save_session(uid, q, answer, duration, scores, total, review) -> int:
+def _q_extras(q: dict | None) -> dict:
+    q = q or {}
+    return {
+        "framework": q.get("framework", []),
+        "tags": q.get("tags", []),
+        "follow_up": q.get("follow_up", []),
+        "demo_transcript": q.get("demo_transcript", ""),
+    }
+
+
+def _save_session(uid, q, answer, duration, scores, total, review, summary: str = "") -> int:
     conn = db.get_conn()
+    db.add_column_if_missing(conn, "interview_sessions", "summary", "TEXT")
     cur = conn.execute(
         "INSERT INTO interview_sessions (uid, question_id, category, question_text, answer_text,"
-        " duration_sec, scores, total, review, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        " duration_sec, scores, total, summary, review, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (
             uid, q["id"], q["category"], q["question"], answer,
-            duration, json.dumps(scores, ensure_ascii=False), total, review, time.time(),
+            duration, json.dumps(scores, ensure_ascii=False), total,
+            (summary or "").strip()[:120], review, time.time(),
         ),
     )
     conn.commit()
@@ -247,7 +273,7 @@ async def api_answer_stream(body: dict, request: Request, x_access_code: str | N
                 "scores": scores, "total": total, "summary": summary,
                 "category": q["category"], "question_id": q["id"],
             }
-            sid = await run_in_threadpool(_save_session, uid, q, answer, duration, scores, total, "")
+            sid = await run_in_threadpool(_save_session, uid, q, answer, duration, scores, total, "", summary)
             meta["session_id"] = sid
             yield "event: meta\ndata: " + json.dumps(meta, ensure_ascii=False) + "\n\n"
             parts: list[str] = []
@@ -257,7 +283,8 @@ async def api_answer_stream(body: dict, request: Request, x_access_code: str | N
             ):
                 yield line
             await run_in_threadpool(_update_review, sid, "".join(parts))
-            yield "event: done\ndata: " + json.dumps({"session_id": sid, "summary": summary}) + "\n\n"
+            done_payload = {"session_id": sid, "summary": summary, **_q_extras(q)}
+            yield "event: done\ndata: " + json.dumps(done_payload, ensure_ascii=False) + "\n\n"
         except Exception as e:
             yield "event: error\ndata: " + json.dumps({"message": _friendly_ai_err(e)}, ensure_ascii=False) + "\n\n"
 
@@ -283,24 +310,53 @@ async def api_review_regen_stream(sid: int, body: dict, request: Request, x_acce
         raise HTTPException(404, "题目不存在")
     scores = json.loads(row["scores"] or "{}")
     answer = row["answer_text"] or ""
+    summary = (row["summary"] if "summary" in row.keys() else "") or ""
 
     async def gen():
         try:
             parts: list[str] = []
             async for line in sse.relay(
-                llm.chat_stream(_review_prompt(q, answer, scores, ""), max_tokens=REVIEW_MAX_TOKENS, with_thinking=True, think=False),
+                llm.chat_stream(_review_prompt(q, answer, scores, summary), max_tokens=REVIEW_MAX_TOKENS, with_thinking=True, think=False),
                 parts,
             ):
                 yield line
             full = "".join(parts)
             if full.strip():
                 await run_in_threadpool(_update_review, sid, full)
-            yield "event: done\ndata: " + json.dumps({"session_id": sid}) + "\n\n"
+            yield "event: done\ndata: " + json.dumps({"session_id": sid, "summary": summary, **_q_extras(q)}, ensure_ascii=False) + "\n\n"
         except Exception as e:
             yield "event: error\ndata: " + json.dumps({"message": _friendly_ai_err(e)}, ensure_ascii=False) + "\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.post("/sessions/{sid}/review")
+async def api_review_regen(sid: int, body: dict, request: Request, x_access_code: str | None = Header(None)):
+    """非流式重新生成考官点评（供小程序/App 等非 H5 端调用）。"""
+    check_access(x_access_code)
+    uid = str(body.get("uid") or "").strip()
+    if not uid:
+        raise HTTPException(400, "缺少 uid")
+    rl(request, "itv_regen", 10, 600, uid)
+    row = await run_in_threadpool(_load_session, sid, uid)
+    if not row:
+        raise HTTPException(404, "记录不存在")
+    if len((row["review"] or "").strip()) >= REVIEW_MIN_LEN:
+        raise HTTPException(400, "点评已存在")
+    q = question_by_id(row["question_id"])
+    if not q:
+        raise HTTPException(404, "题目不存在")
+    scores = json.loads(row["scores"] or "{}")
+    answer = row["answer_text"] or ""
+    summary = (row["summary"] if "summary" in row.keys() else "") or ""
+    try:
+        review = await llm.chat(_review_prompt(q, answer, scores, summary), max_tokens=REVIEW_MAX_TOKENS, think=False)
+    except Exception as e:
+        raise HTTPException(502, _friendly_ai_err(e)) from e
+    if review.strip():
+        await run_in_threadpool(_update_review, sid, review)
+    return {"session_id": sid, "review": review, "summary": summary, **_q_extras(q)}
 
 
 @router.post("/answer")
@@ -313,10 +369,11 @@ async def api_answer(body: dict, request: Request, x_access_code: str | None = H
         review = await llm.chat(_review_prompt(q, answer, scores, summary), max_tokens=REVIEW_MAX_TOKENS, think=False)
     except Exception as e:
         raise HTTPException(502, _friendly_ai_err(e)) from e
-    sid = await run_in_threadpool(_save_session, uid, q, answer, duration, scores, total, review)
+    sid = await run_in_threadpool(_save_session, uid, q, answer, duration, scores, total, review, summary)
     return {
         "session_id": sid, "scores": scores, "total": total, "summary": summary,
         "review": review, "category": q["category"], "question_id": q["id"],
+        **_q_extras(q),
     }
 
 
@@ -351,7 +408,9 @@ def api_session_detail(sid: int, uid: str):
         raise HTTPException(404, "记录不存在")
     d = dict(row)
     d["scores"] = json.loads(d["scores"] or "{}")
+    d["summary"] = d.get("summary") or ""
     q = question_by_id(d["question_id"])
     d["points"] = (q or {}).get("points", [])
     d["source"] = (q or {}).get("source", "")
+    d.update(_q_extras(q))
     return {"session": d}

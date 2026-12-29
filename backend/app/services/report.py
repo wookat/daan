@@ -120,8 +120,115 @@ def _build(uid: str, ws: float) -> dict | None:
             " WHERE uid=? AND submitted_at>=? AND submitted_at<?",
             (uid, ws, we),
         ).fetchall()]
-        if not rows and not reviews and not exams:
+        db._ensure_shenlun_answers(conn)
+        sl_rows = [dict(r) for r in conn.execute(
+            """SELECT a.id, a.qid, a.score, a.max_score, a.hit_rate, a.band, a.report_json, a.result, a.parent_id, a.created_at,
+                      COALESCE(NULLIF(q.qtype,''), '申论') AS qtype
+               FROM shenlun_answers a LEFT JOIN shenlun_questions q ON q.id=a.qid
+               WHERE a.uid=? AND a.created_at>=? AND a.created_at<?
+               ORDER BY a.id DESC""",
+            (uid, ws, we),
+        ).fetchall()]
+        if not rows and not reviews and not exams and not sl_rows:
             return None
+
+        # 本周申论进展聚合（含与上周均分对比、改写提分、按题型统计与高频失分点）
+        prev_sl_rows = conn.execute(
+            "SELECT score, max_score FROM shenlun_answers "
+            "WHERE uid=? AND created_at>=? AND created_at<? AND score IS NOT NULL AND max_score>0",
+            (uid, ws - 7 * 86400, ws),
+        ).fetchall()
+        prev_sl_pcts = [float(r["score"]) * 100.0 / float(r["max_score"]) for r in prev_sl_rows]
+        prev_sl_avg_pct = round(sum(prev_sl_pcts) / len(prev_sl_pcts), 1) if prev_sl_pcts else None
+
+        sl_graded_rows = [r for r in sl_rows if r.get("score") is not None and (r.get("max_score") or 0) > 0]
+        sl_pcts = [float(r["score"]) * 100.0 / float(r["max_score"]) for r in sl_graded_rows]
+        sl_avg_pct = round(sum(sl_pcts) / len(sl_pcts), 1) if sl_pcts else None
+        sl_delta_pct = (
+            round(sl_avg_pct - prev_sl_avg_pct, 1)
+            if (sl_avg_pct is not None and prev_sl_avg_pct is not None)
+            else None
+        )
+        parent_ids = list({int(r["parent_id"]) for r in sl_graded_rows if r.get("parent_id")})
+        parent_scores: dict[int, float] = {}
+        if parent_ids:
+            ph = ",".join("?" * len(parent_ids))
+            for pr in conn.execute(
+                f"SELECT id, score FROM shenlun_answers WHERE uid=? AND id IN ({ph}) AND score IS NOT NULL",
+                (uid, *parent_ids),
+            ):
+                parent_scores[int(pr["id"])] = float(pr["score"])
+        gains = [
+            float(r["score"]) - parent_scores[int(r["parent_id"])]
+            for r in sl_graded_rows
+            if r.get("parent_id") and int(r["parent_id"]) in parent_scores
+        ]
+        sl_rewrite_gain = round(sum(gains) / len(gains), 1) if gains else None
+
+        sl_type_agg: dict[str, dict] = {}
+        for r in sl_rows:
+            qt = r["qtype"] or "申论"
+            entry = sl_type_agg.setdefault(qt, {"qtype": qt, "count": 0, "graded": 0, "_pcts": []})
+            entry["count"] += 1
+            if r.get("score") is not None and (r.get("max_score") or 0) > 0:
+                entry["graded"] += 1
+                entry["_pcts"].append(float(r["score"]) * 100.0 / float(r["max_score"]))
+        sl_by_type = []
+        for entry in sorted(sl_type_agg.values(), key=lambda x: (-x["count"], x["qtype"])):
+            pcts = entry.pop("_pcts")
+            entry["avg_pct"] = round(sum(pcts) / len(pcts), 1) if pcts else None
+            sl_by_type.append(entry)
+
+        sl_issues: list[str] = []
+        seen_issues: set[str] = set()
+        for r in sl_rows:
+            if len(sl_issues) >= 5:
+                break
+            rep = None
+            if r.get("report_json"):
+                try:
+                    parsed = json.loads(r["report_json"])
+                    if isinstance(parsed, dict):
+                        rep = parsed
+                except Exception:
+                    rep = None
+            if rep:
+                for p in (rep.get("point_hits") or []):
+                    if p.get("status") == "miss":
+                        txt = (p.get("summary") or p.get("category") or "").strip()[:60]
+                        if txt and txt not in seen_issues:
+                            seen_issues.add(txt)
+                            sl_issues.append(txt)
+                            if len(sl_issues) >= 5:
+                                break
+                for fix in (rep.get("top_fixes") or [])[:2]:
+                    if len(sl_issues) >= 5:
+                        break
+                    txt = str(fix).strip()[:60]
+                    if txt and txt not in seen_issues:
+                        seen_issues.add(txt)
+                        sl_issues.append(txt)
+            elif r.get("result"):
+                for sec in ("遗漏要点", "提升建议"):
+                    for ln in db._shenlun_issue_lines(r["result"], sec, 2):
+                        if ln not in seen_issues:
+                            seen_issues.add(ln)
+                            sl_issues.append(ln)
+                            if len(sl_issues) >= 5:
+                                break
+                    if len(sl_issues) >= 5:
+                        break
+
+        shenlun = {
+            "count": len(sl_rows),
+            "graded": len(sl_graded_rows),
+            "avg_pct": sl_avg_pct,
+            "prev_avg_pct": prev_sl_avg_pct,
+            "delta_avg_pct": sl_delta_pct,
+            "rewrite_gain": sl_rewrite_gain,
+            "by_type": sl_by_type,
+            "top_issues": sl_issues[:5],
+        }
 
         cur = _week_summary(rows)
         prev_rows = _week_answer_rows(conn, uid, ws - 7 * 86400)
@@ -263,6 +370,7 @@ def _build(uid: str, ws: float) -> dict | None:
             "reasons": cur_reasons,
             "typical": typical,
             "mock": mock,
+            "shenlun": shenlun,
             "actions": actions,
             "plan": plan,
         }

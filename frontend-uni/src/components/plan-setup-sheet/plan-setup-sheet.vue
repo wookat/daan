@@ -3,7 +3,7 @@
     <template v-if="setupStep === 1">
       <view class="setrow">
         <text class="set-k">考试类型</text>
-        <kg-chip-row size="sm" :options="['国考', '省考', '事业单位', '其他'].map((t) => ({ label: t, value: t }))" :model-value="pf.exam_type" :scroll-to-selected="false" @update:model-value="(v) => (pf.exam_type = v)" />
+        <kg-chip-row size="sm" :options="['国考', '省考', '事业单位', '其他'].map((t) => ({ label: t, value: t }))" :model-value="pf.exam_type" :scroll-to-selected="false" @update:model-value="onExamTypeChange" />
       </view>
       <view v-if="pf.exam_type !== '国考'" class="setrow">
         <text class="set-k">目标地区</text>
@@ -104,7 +104,9 @@ export default {
     initFromProfile() {
       const p = this.profile || {};
       const examType = p.exam_type || '国考';
-      const examDate = p.exam_date || (examType === '国考' ? suggestedGuokaoDate(cnTodayStr()) : '');
+      const autoDate = !p.exam_date && examType === '国考' ? suggestedGuokaoDate(cnTodayStr()) : '';
+      this._autoGuokaoDate = autoDate;
+      const examDate = p.exam_date || autoDate;
       this.pf = {
         exam_type: examType,
         target_region: examType === '国考' ? '' : (p.target_region || ''),
@@ -116,6 +118,24 @@ export default {
       const ts = this.pf.exam_date ? new Date(this.pf.exam_date + 'T12:00:00').getTime() : Date.now();
       this.pfDateTs = Math.min(Math.max(ts, this.dateStartTs), this.dateEndTs);
       this.setupStep = 1;
+    },
+    onExamTypeChange(v) {
+      const prev = this.pf.exam_type;
+      this.pf.exam_type = v;
+      if (v !== '国考') {
+        if (this._autoGuokaoDate && this.pf.exam_date === this._autoGuokaoDate) {
+          this.pf.exam_date = '';
+          this._autoGuokaoDate = '';
+        }
+      } else if (prev !== '国考' && !this.pf.exam_date) {
+        const sug = suggestedGuokaoDate(cnTodayStr());
+        if (sug) {
+          this.pf.exam_date = sug;
+          this._autoGuokaoDate = sug;
+          const ts = new Date(sug + 'T12:00:00').getTime();
+          this.pfDateTs = Math.min(Math.max(ts, this.dateStartTs), this.dateEndTs);
+        }
+      }
     },
     beforeExamDate(value, resolve) {
       // confirm 前拦截越界日期：钳回边界并提示，弹层保持打开
@@ -129,6 +149,7 @@ export default {
     },
     onExamDate({ value }) {
       this.pf.exam_date = this.fmtDateStr(value);
+      this._autoGuokaoDate = '';
     },
     fmtDateStr(v) {
       return fmtYMD(v);

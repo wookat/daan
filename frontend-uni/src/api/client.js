@@ -43,8 +43,8 @@ export function getAuthUser() {
   }
 }
 
-// 登录：保留本机匿名 uid 以便合并，并把当前 uid 切到账号稳定 uid
-export function setAuth(token, user) {
+// 登录：保留本机匿名 uid 以便合并，并把当前 uid 切到账号稳定 uid；opts.silent=true 时由调用方合并后再发 authChanged
+export function setAuth(token, user, opts = {}) {
   const cur = uni.getStorageSync('anonUid');
   if (cur && cur !== user.uid && !uni.getStorageSync('deviceAnonUid')) {
     uni.setStorageSync('deviceAnonUid', cur);
@@ -57,7 +57,7 @@ export function setAuth(token, user) {
   uni.setStorageSync('authToken', token);
   uni.setStorageSync('authUser', user);
   uni.setStorageSync('anonUid', user.uid);
-  uni.$emit('authChanged');
+  if (!opts || !opts.silent) uni.$emit('authChanged');
 }
 
 // 退出/401：清登录态，回到本机匿名 uid
@@ -116,9 +116,12 @@ export function trySilentCentralSso() {
       const anon = uni.getStorageSync('anonUid') || '';
       const r = await authSso(tok);
       if (!r || !r.token || !r.user) return false;
-      setAuth(r.token, r.user);
-      if (anon && anon !== r.user.uid) {
+      const shouldMerge = !!(anon && anon !== r.user.uid && !/^u\d+$/.test(anon));
+      setAuth(r.token, r.user, { silent: shouldMerge });
+      if (shouldMerge) {
         try { await mergeAnon(anon); } catch (e) { /* 静默合并失败不阻断登录 */ }
+        clearApiSnapCache();
+        uni.$emit('authChanged');
       }
       return true;
     } catch (e) {
@@ -324,6 +327,17 @@ export function snapPeek(path) {
   return snap ? snap.d : null;
 }
 
+// 账号切换/合并后清掉旧身份的 apiSnap:* 快照与错题本离线缓存，避免首帧闪现旧账号数据
+export function clearApiSnapCache() {
+  try {
+    const idx = uni.getStorageSync(SNAP_INDEX) || [];
+    if (Array.isArray(idx)) idx.forEach((p) => uni.removeStorageSync(SNAP_PREFIX + p));
+    uni.removeStorageSync(SNAP_INDEX);
+    uni.removeStorageSync('mistakesCache');
+    getCache.clear();
+  } catch (e) { /* 清理尽力而为 */ }
+}
+
 // 带 uid 的 GET 回包到达时本机身份已变（退出/换号/401 清态）：回包属旧身份，作废不交给调用方
 function guardStaleUid(path, data) {
   if (isStaleUidResponse(path, uni.getStorageSync('anonUid'))) {
@@ -337,6 +351,10 @@ function guardStaleUid(path, data) {
 // 同 path（含 query）GET 在途合并 + 只读白名单 3s 内存缓存：一次 onShow 多组件各自拉 home_bundle/growth 只发一次；
 // key 已含 uid，切号再由 uid 判定整体作废。opts.ttl 可覆盖（0 = 仅合并不缓存）
 const getCache = createGetCache();
+
+export function clearGetCache() {
+  getCache.clear();
+}
 
 export function request(path, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();

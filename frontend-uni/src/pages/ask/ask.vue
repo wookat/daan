@@ -68,6 +68,10 @@
             <view class="bubble ub">
               <image v-for="(u, ui) in r.userImages || (r.userImage ? [r.userImage] : [])" :key="ui" :src="u" mode="widthFix" class="ub-img" />
               <text v-if="r.userText" class="ub-t">{{ r.userText }}</text>
+              <template v-else-if="r.question_text">
+                <text class="ub-ocr-tag">识题原文</text>
+                <text class="ub-t">{{ r.question_text }}</text>
+              </template>
               <text v-if="r.user_answer" class="ub-ans">我选：{{ r.user_answer }}</text>
             </view>
           </view>
@@ -202,6 +206,14 @@
             </view>
             <l-icon name="chevron-right" :size="16" tone="faint" />
           </view>
+          <view class="hub-row" role="button" @click="goInterview">
+            <l-icon name="mic" :size="20" tone="brand" />
+            <view class="hub-main">
+              <text class="hub-t">AI 面试陪练</text>
+              <text class="hub-s">结构化面试真题模拟 · 五维点评 · 示范稿跟读</text>
+            </view>
+            <l-icon name="chevron-right" :size="16" tone="faint" />
+          </view>
         </kg-card>
       </template>
     </kg-two-col>
@@ -210,17 +222,23 @@
 
     <!-- 底部输入栏（结果页持续行动栏：相机=再拍一题 / 文字 / 追问） -->
     <kg-action-bar layout="input" class="askbar inputbar">
-      <view class="kg-tool ib-tool" role="button" aria-label="拍题" @click="openCamera"><l-icon name="camera" :size="20" tone="ink-2" /></view>
-      <view class="kg-tool ib-tool" role="button" aria-label="粘贴题目文字" @click="textOpen = true"><l-icon name="clipboard-list" :size="20" tone="ink-2" /></view>
-      <input
-        v-model="fuText"
-        class="ib-inp"
-        :placeholder="results.length ? '有疑问？追问 AI' : '拍题或粘贴题目'"
-        confirm-type="send"
-        :disabled="loading"
-        @confirm="sendFollowup"
-      />
-      <kg-button variant="primary" size="lg" icon="send" aria-label="发送" :disabled="loading || !fuText.trim()" @click="sendFollowup" />
+      <view v-if="results.length > 1" class="fu-ctx">
+        <l-icon name="message-circle" :size="16" tone="brand-text" />
+        <text class="fu-ctx-t">正在追问：第 {{ results.length }} 题</text>
+      </view>
+      <view class="askbar-row">
+        <view class="kg-tool ib-tool" role="button" aria-label="拍题" @click="openCamera"><l-icon name="camera" :size="20" tone="ink-2" /></view>
+        <view class="kg-tool ib-tool" role="button" aria-label="粘贴题目文字" @click="textOpen = true"><l-icon name="clipboard-list" :size="20" tone="ink-2" /></view>
+        <input
+          v-model="fuText"
+          class="ib-inp"
+          :placeholder="results.length ? '有疑问？追问 AI' : '拍题或粘贴题目'"
+          confirm-type="send"
+          :disabled="isBusy"
+          @confirm="sendFollowup"
+        />
+        <kg-button variant="primary" size="lg" icon="send" aria-label="发送" :disabled="isBusy || !fuText.trim()" @click="sendFollowup" />
+      </view>
     </kg-action-bar>
 
     <!-- 新题文字输入 sheet -->
@@ -316,9 +334,17 @@ export default {
     convo() {
       return [...this.results].reverse();
     },
+    isBusy() {
+      return this.loading || !!(this.results[0] && (this.results[0].fuLoading || this.results[0].streaming));
+    },
     errorText() {
       return failBannerText(this.error);
     },
+  },
+  created() {
+    this._streamGen = 0;
+    this._streamAc = null;
+    this._fuAc = null;
   },
   onLoad() {
     this._acctUid = anonUid();
@@ -338,15 +364,13 @@ export default {
       window.addEventListener('paste', this._onPaste);
     }
     if (!this._onDragOver) {
-      // uni-app H5 不代理 drag 类事件，需原生监听
+      // uni-app H5 不代理 drag 类事件，需原生监听；统一 preventDefault 防误拖整页跳走
       this._onDragOver = (e) => {
-        if (e.target.closest && e.target.closest('.ds-drop')) e.preventDefault();
+        e.preventDefault();
       };
       this._onDrop = (e) => {
-        if (e.target.closest && e.target.closest('.ds-drop')) {
-          e.preventDefault();
-          this.onDrop(e);
-        }
+        e.preventDefault();
+        this.onDrop(e);
       };
       document.addEventListener('dragover', this._onDragOver);
       document.addEventListener('drop', this._onDrop);
@@ -381,6 +405,7 @@ export default {
     // #endif
   },
   onUnload() {
+    this.abortStreams();
     if (this._onAuth) uni.$off('authChanged', this._onAuth);
     // #ifdef H5
     this.removePaste();
@@ -394,6 +419,19 @@ export default {
     }
   },
   methods: {
+    abortStreams() {
+      this._streamGen = (this._streamGen || 0) + 1;
+      if (this._streamAc) {
+        try { this._streamAc.abort(); } catch (e) { /* ignore */ }
+        this._streamAc = null;
+      }
+      if (this._fuAc) {
+        try { this._fuAc.abort(); } catch (e) { /* ignore */ }
+        this._fuAc = null;
+      }
+      if (this.timer) { clearInterval(this.timer); this.timer = null; }
+      this.loading = false;
+    },
     viewUrl(r) {
       return askViewUrl(r && r.qid);
     },
@@ -432,6 +470,7 @@ export default {
       if (took) e.preventDefault();
     },
     onDrop(e) {
+      if (this.loading) return;
       const fs = (e.dataTransfer && e.dataTransfer.files) || [];
       for (const f of fs) {
         if (f && f.type.startsWith('image/')) this.pushImage(null, f);
@@ -620,6 +659,9 @@ export default {
       uni.setStorageSync('profileCoachOpen', 1);
       uni.switchTab({ url: '/pages/profile/profile' });
     },
+    goInterview() {
+      uni.navigateTo({ url: '/pkgA/interview/interview' });
+    },
     pickImage() {
       // #ifdef H5
       if (isNativeApp()) {
@@ -743,6 +785,10 @@ export default {
       imgs = Array.isArray(imgs) ? imgs : imgs ? [imgs] : [];
       imgFiles = Array.isArray(imgFiles) ? imgFiles : imgFiles ? [imgFiles] : [];
       if (!imgs.length && !txt) return;
+      this.abortStreams();
+      const gen = this._streamGen;
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      this._streamAc = ac;
       this.loading = true;
       this.error = '';
       this.stagedImages = imgs;
@@ -781,12 +827,15 @@ export default {
             const it = await filePathToB64(p);
             if (it && it.data) extras.push(it);
           }
+          if (gen !== this._streamGen) return;
           d = await uploadExplain({
             filePath: imgs[0],
             imagesB64: extras,
             text: txt || null,
             userAnswer: uans || null,
+            questionId: qid,
           });
+          if (gen !== this._streamGen) return;
           const nr = { ...rec, ...d, userImages: imgs, user_answer: uans, ansCard: null, streaming: false };
           this.applyExplain(nr, d.explanation);
           this.results.unshift(nr);
@@ -794,6 +843,7 @@ export default {
           this.qtext = '';
           this.persistSession();
           clearInterval(this.timer);
+          this.timer = null;
           this.loading = false;
           this.scrollBottom();
           return;
@@ -806,18 +856,25 @@ export default {
           text: txt || null,
           userAnswer: uans || null,
           questionId: qid,
+          signal: ac ? ac.signal : undefined,
           onMeta: (m) => {
+            if (gen !== this._streamGen) return;
             Object.assign(rec, m, { qid: askQid(m.qid) || qid, ansCard: null, userImages: imgs, userText: txt || '', user_answer: uans });
             this.results.unshift(rec);
             live = this.results[0];
             inserted = true;
             clearInterval(this.timer);
+            this.timer = null;
             this.loading = false;
             this.scrollBottom();
           },
           onThinking: (t) => { live.thinkSecs = thinkingSecs(t); },
-          onDelta: (full) => { this.applyExplain(live, full); },
+          onDelta: (full) => {
+            if (gen !== this._streamGen) return;
+            this.applyExplain(live, full);
+          },
         });
+        if (gen !== this._streamGen) return;
         if (!inserted) {
           this.results.unshift(rec);
           live = this.results[0];
@@ -828,14 +885,19 @@ export default {
         this.qtext = '';
         this.persistSession();
       } catch (e) {
+        if (gen !== this._streamGen || (e && e.name === 'AbortError')) return;
         if (inserted && live) live.streaming = false;
         this.error = e.message;
         // 失败时重新展开文本面板，已粘贴的题目原文保留可重试
         if (txt) this.textOpen = true;
       }
-      clearInterval(this.timer);
-      this.loading = false;
-      this.scrollBottom();
+      if (gen === this._streamGen) {
+        if (this._streamAc === ac) this._streamAc = null;
+        clearInterval(this.timer);
+        this.timer = null;
+        this.loading = false;
+        this.scrollBottom();
+      }
     },
     scrollBottom() {
       this.$nextTick(() => {
@@ -956,7 +1018,7 @@ export default {
     },
     async sendFollowup() {
       const q = this.fuText.trim();
-      if (!q || this.loading) return;
+      if (!q || this.isBusy) return;
       if (!this.results.length) {
         if (!(await this.ensureAccess())) return;
         this.fuText = '';
@@ -968,9 +1030,16 @@ export default {
     },
     async quickFollowup(r, q) {
       if (r.fuLoading || r.streaming) return;
+      const gen = this._streamGen || 0;
+      if (this._fuAc) {
+        try { this._fuAc.abort(); } catch (e) { /* ignore */ }
+      }
+      const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      this._fuAc = ac;
       if (!r.fu) r.fu = [];
       const history = r.fu.map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.content }));
-      r.fu.push({ role: 'user', content: q });
+      const userMsg = { role: 'user', content: q };
+      r.fu.push(userMsg);
       const aiMsg = { role: 'ai', content: '', html: '', streaming: true, thinkSecs: 0 };
       r.fu.push(aiMsg);
       const liveAi = r.fu[r.fu.length - 1];
@@ -983,30 +1052,48 @@ export default {
           explanation: r.explanation,
           history,
           query: q,
+          signal: ac ? ac.signal : undefined,
           onThinking: (t) => {
+            if (gen !== (this._streamGen || 0)) return;
             liveAi.thinkSecs = thinkingSecs(t);
             this.$forceUpdate();
           },
           onDelta: (full) => {
+            if (gen !== (this._streamGen || 0)) return;
             const ans = this.stripStop(full);
             liveAi.content = ans;
             liveAi.html = md(ans);
             this.$forceUpdate();
           },
         });
-        const ans = this.stripStop(d.answer || liveAi.content);
+        if (gen !== (this._streamGen || 0)) return;
+        const ans = this.stripStop((d && d.answer) || liveAi.content);
+        if (!ans.trim()) throw new Error('追问生成失败：无响应');
         liveAi.content = ans;
         liveAi.html = md(ans);
         liveAi.streaming = false;
         this.persistSession();
       } catch (e) {
-        if (!liveAi.content) r.fu.pop();
-        else liveAi.streaming = false;
+        const aborted = gen !== (this._streamGen || 0) || (e && e.name === 'AbortError');
+        if (!liveAi.content) {
+          if (r.fu[r.fu.length - 1] === liveAi) r.fu.pop();
+          if (r.fu[r.fu.length - 1] === userMsg) r.fu.pop();
+          if (!aborted && !this.fuText.trim()) this.fuText = q;
+        } else {
+          liveAi.streaming = false;
+        }
+        if (aborted) {
+          r.fuLoading = false;
+          return;
+        }
         toastErrFrom(e, '追问失败，请稍后重试');
       }
-      r.fuLoading = false;
-      this.$forceUpdate();
-      this.scrollBottom();
+      if (gen === (this._streamGen || 0)) {
+        if (this._fuAc === ac) this._fuAc = null;
+        r.fuLoading = false;
+        this.$forceUpdate();
+        this.scrollBottom();
+      }
     },
     explainSim(r) {
       const txt = (r.sim.raw || '').replace(/^##\s*练习题\s*/, '').replace(/##\s*提示[\s\S]*$/, '').trim();
@@ -1044,6 +1131,7 @@ export default {
       }, 1500);
     },
     newSession() {
+      this.abortStreams();
       const had = this.results.length > 0;
       this.archiveCurrent();
       this.clearCurrent();
@@ -1079,6 +1167,7 @@ export default {
     },
     // 登录态变化（uid 已换）：清空上一账号本地会话，杜绝跨账号串数据与云端污染
     resetAccountState() {
+      this.abortStreams();
       if (this._curPushT) { clearTimeout(this._curPushT); this._curPushT = null; }
       this._acctUid = anonUid();
       this._curCleared = false;
@@ -1184,6 +1273,7 @@ export default {
     loadSession(i) {
       const s = this.sessions[i];
       if (!s) return;
+      this.abortStreams();
       this.archiveCurrent();
       this.curSid = s.id;
       uni.setStorageSync('askCurSid', s.id);
@@ -1268,7 +1358,8 @@ export default {
 .msg.ai { justify-content: flex-start; }
 .bubble { max-width: 86%; border-radius: var(--r-lg); padding: var(--sp-12) var(--sp-16); font-size: var(--fs-body); line-height: var(--lh-body); box-sizing: border-box; }
 .ub { background: var(--brand); color: var(--on-brand); border-bottom-right-radius: var(--r-xs); }
-.ub-t { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ub-ocr-tag { display: inline-block; padding: 1px var(--sp-8); margin-bottom: var(--sp-4); border-radius: var(--r-full); border: 1px solid var(--on-brand-2); color: var(--on-brand-2); font-size: var(--fs-caption); font-weight: 500; }
+.ub-t { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ub-img { width: 160px; max-width: 100%; border-radius: var(--r-sm); display: block; }
 .ub-ans { display: block; margin-top: var(--sp-4); font-size: var(--fs-caption); color: var(--on-brand-2); }
 .ab { max-width: 94%; border-bottom-left-radius: var(--r-xs); }
@@ -1318,7 +1409,10 @@ export default {
 .phint { display: block; font-size: var(--fs-caption); color: var(--ink-3); margin-top: var(--sp-8); }
 
 /* 底部固定输入条（H5 Tab 页需抬到 TabBar 之上） */
-.askbar { gap: var(--sp-8); }
+.askbar { flex-direction: column; align-items: stretch; gap: var(--sp-8); }
+.askbar-row { display: flex; align-items: center; gap: var(--sp-8); width: 100%; }
+.fu-ctx { display: flex; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-4); }
+.fu-ctx-t { font-size: var(--fs-caption); color: var(--brand-text); font-weight: 500; }
 /* #ifdef H5 */
 .askbar { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); padding-bottom: var(--sp-12); }
 /* #endif */

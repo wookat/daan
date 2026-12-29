@@ -8,7 +8,7 @@ import { askQid, findAskSid } from '../../ask/ask-link.js';
 import { similarItemFromQuestion, mistakeRecFromExtra, reviewReasonMid, reviewAskAnswer, similarSubmodule, hasSimilarPool } from '../../review/review-similar.js';
 import { buildReviewSnap, buildCompactRemoteSnap, parseReviewSnap, reviewElapsedSecs } from '../../review/review-snap.js';
 import { nextReviewText, reviewSummary, similarRoom, reviewDueLeft } from '../../review/review-summary.js';
-import { reviewOptions, reviewOptionsFull, extractLetter } from '../../review/review-opts.js';
+import { reviewOptions, reviewOptionsFull, extractLetter, normAnswerLetters } from '../../review/review-opts.js';
 import { restoreReviewState, resolveReviewStep } from '../../review/review-nav.js';
 import { toastOk } from '../../utils/toast.js';
 
@@ -48,7 +48,7 @@ export const reviewComputed = {
     },
 
     curMulti() {
-      return !!this.curLetter && this.curLetter.length > 1;
+      return this.cur.question_type === '多选题' || (!!this.curLetter && this.curLetter.length > 1);
     },
 
     curHtml() {
@@ -150,20 +150,20 @@ export const reviewOps = {
     async pick(o) {
       if (this.answered) return;
       if (this.curMulti) {
-        const set = new Set((this.picked || '').split(''));
+        const set = new Set(normAnswerLetters(this.picked).split(''));
         if (set.has(o)) set.delete(o);
         else set.add(o);
-        this.picked = [...set].sort().join('');
+        this.picked = normAnswerLetters([...set].join(''));
         return;
       }
-      this.picked = o;
-      await this.record(o === this.curLetter);
+      this.picked = normAnswerLetters(o) || o;
+      await this.record(normAnswerLetters(this.picked) === this.curLetter);
       if (this.reviewing) this.saveReviewSnap();
     },
 
     async confirmMulti() {
       if (this.answered || !this.picked) return;
-      await this.record(this.picked === this.curLetter);
+      await this.record(normAnswerLetters(this.picked) === this.curLetter);
       if (this.reviewing) this.saveReviewSnap();
     },
 
@@ -214,8 +214,13 @@ export const reviewOps = {
         let q = '/api/questions?limit=' + room + '&uid=' + encodeURIComponent(anonUid()) + '&module=' + encodeURIComponent(m.module);
         if (sub) q += '&submodule=' + encodeURIComponent(sub);
         const d = await request(q);
+        const skipIds = new Set([m.question_id, m.canonical_qid].map((v) => Number(v) || 0).filter(Boolean));
         const add = (d.items || [])
-          .filter((x) => x.id !== m.question_id)
+          .filter((x) => {
+            const xid = Number(x && x.id) || 0;
+            const xcid = Number(x && x.canonical_qid) || 0;
+            return !skipIds.has(xid) && !(xcid && skipIds.has(xcid));
+          })
           .slice(0, room)
           .map(similarItemFromQuestion)
           .filter(Boolean);

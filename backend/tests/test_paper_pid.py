@@ -6,7 +6,7 @@ from tests.test_paper_psource import _seed_paper, _seed_src_questions
 
 def test_pid_uses_paper_qids_in_order(client):
     qids = _seed_src_questions("2024pid顺序卷", 30)
-    subset = [qids[5], qids[2], qids[20]] + qids[8:28]
+    subset = [qids[5], qids[2], qids[29]] + qids[8:28]
     pid = _seed_paper("pid 顺序测试卷", subset)
     d = client.get(f"/api/paper_questions?src=2024pid顺序卷&pid={pid}").json()
     assert [q["id"] for q in d["items"]] == subset

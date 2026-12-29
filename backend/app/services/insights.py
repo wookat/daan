@@ -450,9 +450,10 @@ def api_search(q: str, type: str = "all", limit: int = 20, offset: int = 0):
     if type in ("all", "paper"):
         conn = db.get_conn()
         db._ensure_exam_tables(conn)
+        tier_cond = " AND COALESCE(tier,'A')!='C'" if "tier" in db.table_cols(conn, "exam_papers") else ""
         rows = conn.execute(
-            "SELECT id, title, kind, year, region FROM exam_papers "
-            "WHERE title LIKE '%' || ? || '%' ORDER BY year DESC LIMIT 10",
+            f"SELECT id, title, kind, year, region FROM exam_papers "
+            f"WHERE title LIKE '%' || ? || '%' AND kind IN ('zhenti','mokao'){tier_cond} ORDER BY year DESC LIMIT 10",
             (q,),
         ).fetchall()
         conn.close()
@@ -475,7 +476,8 @@ def api_search_question(qid: int):
             "answer": d.get("answer"), "explanation": d.get("explanation"), "tag3": d.get("tag3"),
             "image": d.get("image"), "images": d.get("images") or ([d["image"]] if d.get("image") else []),
             "option_imgs": d.get("option_imgs"),
-            "material_hash": d.get("material_hash")}
+            "material_hash": d.get("material_hash"),
+            "law_status": d.get("law_status")}
 
 
 def _search_questions(q: str, limit: int, offset: int) -> dict:

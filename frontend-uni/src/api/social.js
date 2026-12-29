@@ -110,3 +110,25 @@ export function fetchCheckinSummary() {
 export function fetchCheckinBadges() {
   return request(`/api/checkin/badges?uid=${encodeURIComponent(anonUid())}`);
 }
+
+// ---------- 变式题「举一反三」 ----------
+
+export function fetchQuestionVariants(qid, limit = 5, uid = '') {
+  const u = uid || anonUid();
+  let p = `/api/questions/${qid}/variants?limit=${limit}`;
+  if (u) p += `&uid=${encodeURIComponent(u)}`;
+  return request(p);
+}
+
+// ---------- 时政每日一练云端打卡 ----------
+
+export function submitShizhengDaily(payload) {
+  return request('/api/shizheng/submit', { method: 'POST', data: payload });
+}
+
+export function fetchShizhengStatus(uid, date) {
+  const u = uid || anonUid();
+  let p = `/api/shizheng/status?uid=${encodeURIComponent(u)}`;
+  if (date) p += `&date=${encodeURIComponent(date)}`;
+  return request(p);
+}

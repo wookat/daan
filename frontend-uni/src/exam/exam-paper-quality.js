@@ -22,6 +22,19 @@ export function paperCompleteness(p) {
     ? MODS.filter(([k]) => !(Number.isInteger(mods[k]) && mods[k] > 0)).map(([, name]) => name)
     : [];
 
+  if (String(p.tier || '').toUpperCase() === 'B') {
+    const missLabel = missingMods.length ? '缺' + missingMods.join('/') : '';
+    const tagText = missLabel ? `${missLabel} · 回忆拼卷` : '回忆拼卷';
+    return {
+      complete: false,
+      merged: n > 160,
+      missingMods,
+      tagText,
+      tagTone: 'warn',
+      tier: 'B',
+      note: '回忆/拼合版（B 档），题量或模块可能与考场原卷有差异',
+    };
+  }
   if (n > 160) {
     return { complete: false, merged: true, missingMods, tagText: '合卷收录', tagTone: 'info' };
   }
@@ -41,13 +54,17 @@ export function paperCompleteness(p) {
   return { complete: true, merged: false, missingMods: [], tagText: '', tagTone: '' };
 }
 
-/** 同年份内优先排列完整真题卷（保持最新年份在前，不再把网友回忆残卷顶在首屏第一条）。 */
+/** 同年份内优先按 tier（A > B），再按 5 模块完整度排列（保持最新年份在前，不再把回忆残卷顶在首屏第一条）。 */
 export function sortPapersCompleteFirst(items) {
   if (!Array.isArray(items)) return [];
+  const tierRank = (x) => (String((x && x.tier) || '').toUpperCase() === 'B' ? 0 : 1);
   return [...items].sort((a, b) => {
     const ya = Number(a && a.year) || 0;
     const yb = Number(b && b.year) || 0;
     if (ya !== yb) return yb - ya;
+    const ta = tierRank(a);
+    const tb = tierRank(b);
+    if (ta !== tb) return tb - ta;
     const ca = paperCompleteness(a).complete ? 1 : 0;
     const cb = paperCompleteness(b).complete ? 1 : 0;
     if (ca !== cb) return cb - ca;

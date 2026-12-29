@@ -4,7 +4,7 @@
       v-for="o in options"
       :key="o.key"
       class="kg-opt"
-      :class="[`is-${stateOf(o.key)}`]"
+      :class="[`is-${stateOf(o.key)}`, { 'is-img-only': !o.text && (o.image || (o.images && o.images.length)) }]"
       :style="{ fontSize: optSize }"
       :role="multiple ? 'checkbox' : 'radio'"
       :aria-checked="isPicked(o.key) ? 'true' : 'false'"
@@ -20,8 +20,8 @@
         <text v-else>{{ o.key }}</text>
       </view>
       <view class="kg-opt__b">
-        <text class="q-text">{{ o.text }}</text>
-        <kg-fit-img v-for="(src, si) in (o.images || (o.image ? [o.image] : []))" :key="src + '-' + si" :src="src" class="kg-opt__img" />
+        <text v-if="o.text" class="q-text">{{ o.text }}</text>
+        <kg-fit-img v-for="(src, si) in (o.images || (o.image ? [o.image] : []))" :key="src + '-' + si" :src="src" class="kg-opt__img" @click.stop="previewImg(src)" />
       </view>
     </view>
   </view>
@@ -74,6 +74,19 @@ export default {
       if (this.locked) return;
       this.$emit('exclude', k);
     },
+    previewImg(src) {
+      if (!src) return;
+      const urls = [];
+      for (const o of this.options || []) {
+        const imgs = o && (o.images || (o.image ? [o.image] : []));
+        if (Array.isArray(imgs)) {
+          for (const u of imgs) {
+            if (u && !urls.includes(u)) urls.push(u);
+          }
+        }
+      }
+      uni.previewImage({ current: src, urls: urls.length ? urls : [src] });
+    },
   },
 };
 </script>
@@ -97,6 +110,10 @@ export default {
 .kg-opt__sym { animation: kg-pop var(--dur-base) var(--ease-spring); }
 .kg-opt__b { flex: 1; min-width: 0; }
 .kg-opt__img { display: inline-block; vertical-align: middle; margin: var(--sp-8) var(--sp-8) 0 0; border-radius: var(--r-xs); }
+.kg-opt.is-img-only { align-items: center; }
+.kg-opt.is-img-only .kg-opt__k { margin-top: 0; }
+.kg-opt.is-img-only .kg-opt__b { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.kg-opt.is-img-only .kg-opt__img { margin: 0; }
 .kg-opt.is-selected { border-color: var(--brand); background: var(--brand-soft); }
 .kg-opt.is-selected .kg-opt__k { background: var(--brand); color: var(--on-brand); }
 .kg-opt.is-right { border-color: var(--ok); background: var(--ok-soft); }

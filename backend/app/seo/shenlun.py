@@ -1,11 +1,12 @@
-"""申论 SSR 页族：hub、年份、题型、套卷详情。"""
+"""申论 SSR 页族：hub、年份、题型、套卷详情、单题落地页。"""
+import json
 from urllib.parse import quote
 
 from fastapi import HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app import db
-from .common import _EMPTY_MODULE_OUTLET, PAGE_SIZE, _collection_ld, _crumb, _e, _guide_path, _not_found, _page, _pager, _pager_links, _shenlun_paper_path, _shenlun_sucai_path, _sub_path, _url, _year_path, router
+from .common import _EMPTY_MODULE_OUTLET, PAGE_SIZE, SITE_BASE, _breadcrumb_ld, _collection_ld, _crumb, _e, _guide_path, _not_found, _org_ld, _page, _pager, _pager_links, _shenlun_paper_path, _shenlun_sucai_path, _sub_path, _url, _year_path, router
 
 _QTYPE_TIPS = {
     "归纳概括": "紧扣给定资料逐段提炼关键词，分条总括、忠于原文，按点给分",
@@ -15,6 +16,94 @@ _QTYPE_TIPS = {
     "贯彻执行": "先定公文格式（标题/称谓/落款）与身份立场，再按「背景→主体→呼吁」成文",
     "大作文": "紧扣题干立意与材料核心案例，总分总三段式分论点展开，避免脱离材料自说自话",
 }
+
+
+def _shenlun_q_path(qid: int) -> str:
+    return f"/tiku/shenlun/q/{qid}"
+
+
+def _parse_rubric(raw) -> dict:
+    if isinstance(raw, dict):
+        return raw
+    if not raw or not isinstance(raw, str):
+        return {}
+    try:
+        v = json.loads(raw)
+        return v if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
+
+def _rubrics_by_ids(qids: list[int]) -> dict[int, dict]:
+    if not qids:
+        return {}
+    conn = db.get_conn()
+    try:
+        if "rubric_json" not in db.table_cols(conn, "shenlun_questions"):
+            return {}
+        ph = ",".join("?" * len(qids))
+        rows = conn.execute(
+            f"SELECT id, rubric_json FROM shenlun_questions WHERE id IN ({ph})",
+            qids,
+        ).fetchall()
+        return {r["id"]: _parse_rubric(r["rubric_json"]) for r in rows}
+    finally:
+        conn.close()
+
+
+def _format_material_ref(ref) -> str:
+    s = str(ref or "").strip()
+    if not s:
+        return ""
+    return s if ("资料" in s or "材料" in s) else f"给定资料{s}"
+
+
+def _rubric_summary(rubric: dict) -> dict:
+    """从 rubric_json 提取用于 SSR 卡片与 JSON-LD keywords 的结构化摘要。"""
+    if not rubric:
+        return {"parts": [], "tags": [], "keywords": [], "points": []}
+    parts: list[str] = []
+    keywords: list[str] = []
+    ms = rubric.get("max_score")
+    if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms > 0:
+        ms_s = str(int(ms)) if float(ms).is_integer() else f"{float(ms):.1f}"
+        parts.append(f"满分 {ms_s} 分")
+    wmin = rubric.get("word_min") or 0
+    wmax = rubric.get("word_max") or 0
+    if wmin and wmax:
+        parts.append(f"字数 {int(wmin)}–{int(wmax)} 字")
+    elif wmax:
+        parts.append(f"不超过 {int(wmax)} 字")
+    elif wmin:
+        parts.append(f"不少于 {int(wmin)} 字")
+    mrefs = [_format_material_ref(x) for x in (rubric.get("material_refs") or []) if str(x or "").strip()]
+    if mrefs:
+        parts.append("依据" + "、".join(mrefs))
+    doc_type = str(rubric.get("doc_type") or "").strip()
+    if doc_type:
+        parts.append(f"文种：{doc_type}")
+        keywords.append(doc_type)
+    points = rubric.get("points") or []
+    if isinstance(points, list) and points:
+        parts.append(f"采分点 {len(points)} 项")
+    tags = [str(t).strip() for t in (rubric.get("topic_tags") or []) if str(t or "").strip()]
+    keywords.extend(tags)
+    return {"parts": parts, "tags": tags, "keywords": keywords, "points": points if isinstance(points, list) else []}
+
+
+def _rubric_html(info: dict) -> str:
+    parts = info.get("parts") or []
+    tags = info.get("tags") or []
+    bits = []
+    if parts:
+        bits.append(f'<p class="meta">{" · ".join(_e(p) for p in parts)}</p>')
+    if tags:
+        bits.append(
+            '<div class="tags">'
+            + "".join(f'<span class="gstage">{_e(t)}</span>' for t in tags[:8])
+            + "</div>"
+        )
+    return "".join(bits)
 
 
 def _shenlun_q_items(items) -> str:
@@ -35,28 +124,33 @@ def _shenlun_q_items(items) -> str:
             if it["paper"] else ""
         )
         lis.append(
-            f'<li><span class="meta">【{_e(meta)}】</span>{paper_link}{_e(text)} '
+            f'<li><span class="meta">【{_e(meta)}】</span>{paper_link}'
+            f'<a href="{_e(_shenlun_q_path(it["id"]))}">{_e(text)}</a> '
             f'<a href="/app/#/pkgA/shenlun/shenlun?id={it["id"]}">去作答 →</a></li>'
         )
     return "".join(lis)
 
 
 def _render_shenlun_paper(paper: str) -> str:
-    """申论按套卷详情页：给定资料一次呈现 + 全部小题与参考解析；未知套卷回落 404。"""
+    """申论按套卷详情页：给定资料一次呈现 + 全部小题与参考解析（含 rubric_json 结构化元数据）；未知套卷回落 404。"""
     items = db.shenlun_paper_questions(paper)
     if not items:
         raise HTTPException(404, "套卷不存在")
     first = items[0]
+    rubrics = _rubrics_by_ids([q["id"] for q in items])
+    rinfo_by_id = {q["id"]: _rubric_summary(rubrics.get(q["id"]) or {}) for q in items}
     material_html = _e((first["material"] or "").strip()).replace("\n", "<br>")
     q_cards = "".join(
         f'<div class="card" id="q{i}"><h2>第{i}题{(" · " + _e(q["qtype"])) if q["qtype"] else ""}</h2>'
-        f'<p>{_e((q["question"] or "").strip()).replace(chr(10), "<br>")}</p>'
+        + _rubric_html(rinfo_by_id[q["id"]])
+        + f'<p>{_e((q["question"] or "").strip()).replace(chr(10), "<br>")}</p>'
         + (
             '<details class="ans"><summary>参考解析</summary>'
             f'<p>{_e((q["reference"] or "").strip()).replace(chr(10), "<br>")}</p></details>'
             if (q["reference"] or "").strip() else ""
         )
-        + f'<p><a href="/app/#/pkgA/shenlun/shenlun?id={q["id"]}">去作答本题 →</a></p></div>'
+        + f'<p><a href="{_e(_shenlun_q_path(q["id"]))}">单题详情与采分要点</a> · '
+        + f'<a href="/app/#/pkgA/shenlun/shenlun?id={q["id"]}">去作答本题 →</a></p></div>'
         for i, q in enumerate(items, 1)
     )
     qtype_list = list(dict.fromkeys(q["qtype"] for q in items if q["qtype"]))
@@ -64,8 +158,10 @@ def _render_shenlun_paper(paper: str) -> str:
     overview_rows = "".join(
         f'<tr><td><a href="#q{i}">第 {i} 题</a></td>'
         f'<td>{_e(q["qtype"] or "申论小题")}</td>'
-        f'<td>{_e(((q["question"] or "").strip().replace(chr(10), " "))[:56])}{"…" if len((q["question"] or "").strip()) > 56 else ""}</td>'
-        f'<td><a href="/app/#/pkgA/shenlun/shenlun?id={q["id"]}">在线作答</a></td></tr>'
+        f'<td>{_e(((q["question"] or "").strip().replace(chr(10), " "))[:56])}{"…" if len((q["question"] or "").strip()) > 56 else ""}'
+        + (f'<div class="meta">{" · ".join(_e(p) for p in rinfo_by_id[q["id"]]["parts"])}</div>' if rinfo_by_id[q["id"]]["parts"] else "")
+        + "</td>"
+        f'<td><a href="{_e(_shenlun_q_path(q["id"]))}">详情</a> · <a href="/app/#/pkgA/shenlun/shenlun?id={q["id"]}">在线作答</a></td></tr>'
         for i, q in enumerate(items, 1)
     )
     overview_table = (
@@ -87,6 +183,10 @@ def _render_shenlun_paper(paper: str) -> str:
             first["exam_region"] or "",
         ) if s
     )
+    all_keywords: list[str] = []
+    for k in [*qtype_list, *(kw for q in items for kw in rinfo_by_id[q["id"]]["keywords"])]:
+        if k and k not in all_keywords:
+            all_keywords.append(k)
     body = (
         '<section class="hero-band">'
         + _crumb([("题库", "/tiku/"), ("申论", "/tiku/shenlun/"), (paper, None)])
@@ -109,6 +209,8 @@ def _render_shenlun_paper(paper: str) -> str:
     )
     paper_ld["educationalLevel"] = "公务员考试"
     paper_ld["numberOfItems"] = len(items)
+    if all_keywords:
+        paper_ld["keywords"] = all_keywords
     paper_ld["mainEntity"] = {
         "@type": "ItemList",
         "numberOfItems": len(items),
@@ -117,7 +219,7 @@ def _render_shenlun_paper(paper: str) -> str:
                 "@type": "ListItem",
                 "position": i,
                 "name": f'第{i}题 {q["qtype"] or ""}：{(q["question"] or "").strip()[:48]}',
-                "url": _url(_shenlun_paper_path(paper)) + f"#q{i}",
+                "url": _url(_shenlun_q_path(q["id"])),
             }
             for i, q in enumerate(items, 1)
         ],
@@ -129,6 +231,125 @@ def _render_shenlun_paper(paper: str) -> str:
         body,
         paper_ld,
     )
+
+
+def _render_shenlun_question(qid: int) -> str:
+    """申论单题 SSR 落地页：完整材料、题干、rubric 结构化要求与参考采分要点，附 LearningResource JSON-LD。"""
+    q = db.shenlun_question(qid)
+    if not q:
+        raise HTTPException(404, "申论题目不存在")
+    rubric = q.get("rubric") or _parse_rubric(q.get("rubric_json"))
+    rinfo = _rubric_summary(rubric)
+    paper = (q.get("paper") or "").strip()
+    qtype = (q.get("qtype") or "").strip()
+    stem = (q.get("question") or "").strip()
+    material = (q.get("material") or "").strip()
+    reference = (q.get("reference") or "").strip()
+    short_stem = stem.replace("\n", " ")[:48] + ("…" if len(stem) > 48 else "")
+    title_prefix = " · ".join(s for s in (paper, qtype) if s) or f"申论真题 #{qid}"
+    meta = " · ".join(
+        s for s in (
+            f'{q["exam_year"]}年' if q.get("exam_year") else "",
+            q.get("exam_region") or "",
+            qtype,
+        ) if s
+    )
+    crumbs: list[tuple[str, str | None]] = [("题库", "/tiku/"), ("申论", "/tiku/shenlun/")]
+    if paper:
+        crumbs.append((paper, _shenlun_paper_path(paper)))
+    crumbs.append((f"申论真题 #{qid}", None))
+
+    points_html = ""
+    pts = rinfo.get("points") or []
+    if pts:
+        pt_lis = []
+        for p in pts:
+            if isinstance(p, dict):
+                cat = str(p.get("category") or p.get("dimension") or "").strip()
+                txt = str(p.get("summary") or p.get("text") or p.get("point") or "").strip()
+                sc = p.get("score")
+                sc_s = f"（{sc}分）" if isinstance(sc, (int, float)) and sc > 0 else ""
+                label = f"<b>{_e(cat)}</b>：" if cat else ""
+                if txt or cat:
+                    pt_lis.append(f"<li>{label}{_e(txt)}{_e(sc_s)}</li>")
+            elif str(p or "").strip():
+                pt_lis.append(f"<li>{_e(str(p).strip())}</li>")
+        if pt_lis:
+            points_html = (
+                '<section class="card"><h2>参考采分要点（'
+                f'{len(pt_lis)} 项）</h2><ol class="step-list">{"".join(pt_lis)}</ol></section>'
+            )
+
+    ref_html = (
+        '<section class="card"><details class="ans" open><summary>参考解析与范例答案</summary>'
+        f'<p>{_e(reference).replace(chr(10), "<br>")}</p></details></section>'
+        if reference
+        else ""
+    )
+    mat_html = (
+        f'<section class="card"><h2>给定资料</h2><p>{_e(material).replace(chr(10), "<br>")}</p></section>'
+        if material
+        else ""
+    )
+    paper_back = (
+        f'<p class="meta">所属套卷：<a href="{_e(_shenlun_paper_path(paper))}">{_e(paper)} 完整真题 →</a></p>'
+        if paper
+        else ""
+    )
+    body = (
+        '<section class="hero-band">'
+        + _crumb(crumbs)
+        + f'<h1><span class="mdot" style="background:var(--mod-shenlun);margin-right:8px;vertical-align:middle"></span>{_e(title_prefix)}</h1>'
+        + (f'<p class="meta">{_e(meta)}</p>' if meta else "")
+        + _rubric_html(rinfo)
+        + paper_back
+        + f'<a class="cta" href="/app/#/pkgA/shenlun/shenlun?id={qid}">进入申论专区在线作答与 AI 逐句批改 →</a>'
+        + "</section>"
+        + f'<section class="card"><h2>作答要求</h2><p>{_e(stem).replace(chr(10), "<br>")}</p></section>'
+        + mat_html
+        + points_html
+        + ref_html
+    )
+    keywords = list(dict.fromkeys([k for k in [qtype, paper, *rinfo["keywords"]] if k]))
+    path = _shenlun_q_path(qid)
+    lr_ld: dict = {
+        "@context": "https://schema.org",
+        "@type": "LearningResource",
+        "name": f"{title_prefix}：{short_stem}",
+        "description": f"{title_prefix}申论真题，含给定资料、作答要求与参考采分要点，支持在线作答与 AI 批改。",
+        "url": _url(path),
+        "inLanguage": "zh-CN",
+        "isAccessibleForFree": True,
+        "educationalLevel": "公务员考试",
+        "learningResourceType": qtype or "申论真题",
+        "publisher": _org_ld(),
+        "isPartOf": {"@type": "WebSite", "name": "答岸", "url": SITE_BASE + "/"},
+    }
+    if keywords:
+        lr_ld["keywords"] = keywords
+    ld_crumbs = [(n, h if h else path) for n, h in crumbs]
+    return _page(
+        f"{title_prefix}_{short_stem}_申论真题及参考解析_答岸",
+        f"{title_prefix}申论真题：{short_stem}。附完整给定资料、采分要点与参考解析，支持在线作答与 AI 逐句红笔批注。",
+        path,
+        body,
+        [lr_ld, _breadcrumb_ld(ld_crumbs)],
+    )
+
+
+@router.get("/shenlun/q/{qid}/", include_in_schema=False)
+def tiku_shenlun_question_slash(qid: int):
+    if not db.shenlun_question(qid):
+        return _not_found("申论题目不存在")
+    return RedirectResponse(_shenlun_q_path(qid), status_code=301)
+
+
+@router.get("/shenlun/q/{qid}", response_class=HTMLResponse, include_in_schema=False)
+def tiku_shenlun_question(qid: int):
+    try:
+        return HTMLResponse(_render_shenlun_question(qid))
+    except HTTPException as e:
+        return _not_found(e.detail)
 
 
 def _render_shenlun_year(year: int, page: int) -> str:

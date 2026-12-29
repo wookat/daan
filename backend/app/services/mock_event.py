@@ -109,8 +109,9 @@ def _pick_paper_id(conn) -> int:
     2) 小样本/测试库无百题完整卷时退回 >=60 题真题卷；
     3) 仍无则即时生成 30 题迷你模考兜底。
     """
+    tier_cond = " AND COALESCE(tier,'A')='A'" if "tier" in db.table_cols(conn, "exam_papers") else ""
     rows = conn.execute(
-        "SELECT id, year, question_ids FROM exam_papers WHERE kind='zhenti' ORDER BY year DESC, id DESC LIMIT 200"
+        f"SELECT id, year, question_ids FROM exam_papers WHERE kind='zhenti'{tier_cond} ORDER BY year DESC, id DESC LIMIT 200"
     ).fetchall()
     used_pids: set[int] = set()
     try:
