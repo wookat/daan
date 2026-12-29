@@ -1,8 +1,0 @@
-{
-  "component": true,
-  "usingComponents": {
-    "l-icon": "/components/l-icon/index",
-    "kg-tag": "/components/kg-tag/index",
-    "kg-banner": "/components/kg-banner/index"
-  }
-}
