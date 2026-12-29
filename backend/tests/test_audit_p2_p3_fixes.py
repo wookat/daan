@@ -327,6 +327,8 @@ def test_reports_uses_utc_plus_8():
 
 # ---- P2 Infra: .dockerignore 与非 root entrypoint 就绪 ----
 def test_docker_hardening_files_present():
+    if not (ROOT / "deploy" / "Dockerfile.runtime").exists():
+        pytest.skip("deploy configs moved to private daan-ops repo")
     di = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     assert "backend/app/fonts/Noto*.ttf" in di
     assert "backend/tests/" in di

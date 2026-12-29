@@ -13,7 +13,7 @@
     "lint": "npm run lint:tokens && eslint src tests && npm run lint:edge",
     "lint:tokens": "node ../tools/design-tokens/build.mjs --check && node ../tools/design-tokens/lint-pages.mjs --strict",
     "tokens": "node ../tools/design-tokens/build.mjs",
-    "lint:edge": "cd .. && eslint deploy/cf-pages/functions",
+    "lint:edge": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('../deploy/cf-pages/functions')){cp.execSync('eslint deploy/cf-pages/functions',{cwd:'..',stdio:'inherit'});}\"",
     "test": "vitest run"
   },
   "dependencies": {
