@@ -11,6 +11,7 @@
     "kg-question-card": "/components/kg-question-card/index",
     "kg-option-group": "/components/kg-option-group/index",
     "kg-answer-card": "/components/kg-answer-card/index",
+    "kg-scratchpad": "/components/kg-scratchpad/index",
     "t-skeleton": "tdesign-miniprogram/skeleton/skeleton"
   }
 }

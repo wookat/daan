@@ -7,12 +7,12 @@ import {
   fetchAccessInfo,
   fetchAskCur,
   fetchAskSessions,
-  followup,
   rateExplain,
   saveAskCur,
   saveAskSession,
   similarQuestion,
   streamExplain,
+  streamFollowup,
 } from '../../api/social';
 import type { ExplainMeta } from '../../api/social';
 import { getAccessCode } from '../../utils/auth';
@@ -550,21 +550,36 @@ Page({
 
   async quickFollowup(r: Rec, q: string) {
     if (r.fuLoading || r.streaming) return;
+    const history = r.fu.map((m) => ({ role: (m.role === 'ai' ? 'assistant' : 'user') as 'user' | 'assistant', content: m.content }));
     r.fu.push({ role: 'user', content: q, html: '' });
+    const aiMsg: FuMsg = { role: 'ai', content: '', html: '' };
+    r.fu.push(aiMsg);
     r.fuLoading = true;
     this.patchRec(r, ['fu', 'fuLoading']);
     this.scrollBottom();
     try {
-      const d = await followup({
+      const d = await streamFollowup({
         question_text: r.question_text,
         explanation: r.explanation,
-        history: r.fu.slice(0, -1).map((m) => ({ role: m.role === 'ai' ? 'assistant' : 'user', content: m.content })),
+        history,
         query: q,
+        onDelta: (full) => {
+          const clean = stripStop(full);
+          aiMsg.content = clean;
+          aiMsg.html = md(clean);
+          this.patchRec(r, ['fu']);
+        },
       });
-      const ans = stripStop(d.answer);
-      r.fu.push({ role: 'ai', content: ans, html: md(ans) });
-      this.persistSession();
+      const ans = stripStop(d.answer || aiMsg.content);
+      aiMsg.content = ans;
+      aiMsg.html = md(ans);
+      if (!ans) {
+        r.fu.pop();
+      } else {
+        this.persistSession();
+      }
     } catch (e) {
+      if (!aiMsg.content) r.fu.pop();
       toastErr('追问失败：' + (e as Error).message);
     }
     r.fuLoading = false;

@@ -29,7 +29,7 @@ describe('R558 小程序错答反馈信息层级', () => {
     expect(reasons).toBeLessThan(acts);
     expect(acts).toBeLessThan(cardEnd);
     expect(wxml).toContain('<text class="rz-t">错因自评（选填）</text>');
-    expect(wxml).toContain('wx:if="{{picked && picked !== cur.answer}}" class="reasons"');
+    expect(wxml).toMatch(/wx:if="\{\{picked && (?:picked !== cur\.answer|!curPickedRight)\}\}" class="reasons"/);
   });
 
   it('卡内错因块用 exp-block 同一套分隔线，不再带卡间距', () => {
@@ -38,7 +38,7 @@ describe('R558 小程序错答反馈信息层级', () => {
 
   it('答对自动推进口径不变（1200ms、看解析仅 autoNext 时显示）；onStayHere 追加 practice_stay_here 埋点', () => {
     expect(ts).toMatch(/if \(correct && this\.data\.autoNext\) \{\s*this\.clearAutoTimer\(\);\s*this\._autoTimer = setTimeout\(\(\) => \{\s*this\._autoTimer = 0;\s*if \(this\.data\.cur === cur && this\.data\.picked\) this\.onNext\(\);\s*\}, 1200\);/);
-    expect(wxml).toContain('wx:if="{{!beiMode && picked === cur.answer && autoNext}}" variant="text" size="sm" bind:click="onStayHere">看解析</kg-button>');
+    expect(wxml).toMatch(/wx:if="\{\{!beiMode && (?:picked === cur\.answer|curPickedRight) && autoNext\}\}" variant="text" size="sm" bind:click="onStayHere">看解析<\/kg-button>/);
     const stay = ts.slice(ts.indexOf('onStayHere() {'), ts.indexOf('async logAttempts('));
     expect(stay).toContain('this.clearAutoTimer()');
     expect(stay).toContain("trackEvent('practice_stay_here', this._source || 'practice')");

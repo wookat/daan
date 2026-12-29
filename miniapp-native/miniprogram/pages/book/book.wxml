@@ -1,25 +1,63 @@
 <navbar class="{{tc}}" title="错题本" large />
 <scroll-view class="{{tc}} page-scroll" scroll-y type="list" lower-threshold="200" bindscrolltolower="onMore">
   <view class="wrap {{batchMode ? 'is-batch' : ''}}">
-    <!-- 复习模式（kg-question-card / kg-option-group 小程序版未落地，页内按 T3 结构实现） -->
+    <!-- 复习模式：支持配图/选项图、左右滑翻题、上一题/下一题回顾 -->
     <block wx:if="{{reviewing && rCur}}">
-      <view class="review">
+      <view class="review" bind:touchstart="onReviewSwipeStart" bind:touchend="onReviewSwipeEnd">
         <view class="rhead">
-          <kg-tag tone="brand">{{rCur.extra ? '加练同类' : '复习'}} {{rIdx + 1}}/{{rItems.length}}</kg-tag>
+          <view class="rhead-l">
+            <kg-tag tone="brand">{{rCur.extra ? '加练同类' : '复习'}} {{rIdx + 1}}/{{rItems.length}}</kg-tag>
+            <kg-tag wx:if="{{rMulti}}" tone="brand">多选题</kg-tag>
+          </view>
           <view class="r-exit" hover-class="r-exit--hover" bind:tap="exitReview">退出复习</view>
         </view>
-        <text class="m-q q-text" user-select>{{rCur.question_text}}</text>
-        <view wx:if="{{rLetter}}" class="r-opts {{rOpts[0].text ? 'r-opts-full' : ''}}">
+        <kg-banner
+          wx:if="{{rDeprecatedLaw}}"
+          class="r-law"
+          tone="warn"
+          icon="triangle-alert"
+          text="提示：本题涉及《民法典》施行前旧法条文，现行口径请以《民法典》为准"
+          closable="{{false}}"
+        />
+        <text class="m-q q-text" user-select>{{rStem}}</text>
+        <view wx:if="{{rImgs.length}}" class="q-imgs">
+          <image
+            wx:for="{{rImgs}}"
+            wx:key="*this"
+            class="q-img"
+            src="{{item}}"
+            mode="widthFix"
+            data-idx="{{index}}"
+            bind:tap="onPreviewReviewImg"
+            aria-label="题目配图，点击放大"
+          />
+        </view>
+        <view wx:if="{{rLetter}}" class="r-opts {{rOpts[0].text || rOpts[0].imgs.length ? 'r-opts-full' : ''}}">
           <view
             wx:for="{{rOpts}}"
             wx:key="k"
-            class="r-opt {{rOpts[0].text ? 'r-opt-full' : ''}} {{item.state ? 'r' + item.state : ''}}"
+            class="r-opt {{rOpts[0].text || rOpts[0].imgs.length ? 'r-opt-full' : ''}} {{item.state ? 'r' + item.state : ''}}"
             hover-class="{{answered ? 'none' : 'r-opt--hover'}}"
             data-opt="{{item.k}}"
             bind:tap="onReviewPick"
           >
             <text class="r-opt-k">{{item.k}}</text>
-            <text wx:if="{{item.text}}" class="r-opt-t q-text">{{item.text}}</text>
+            <view wx:if="{{item.text || item.imgs.length}}" class="r-opt-body">
+              <text wx:if="{{item.text}}" class="r-opt-t q-text">{{item.text}}</text>
+              <view wx:if="{{item.imgs.length}}" class="o-imgs">
+                <image
+                  wx:for="{{item.imgs}}"
+                  wx:for-item="oSrc"
+                  wx:key="*this"
+                  class="o-img"
+                  src="{{oSrc}}"
+                  mode="widthFix"
+                  data-url="{{oSrc}}"
+                  catch:tap="onPreviewOptImg"
+                  aria-label="选项配图，点击放大"
+                />
+              </view>
+            </view>
           </view>
         </view>
         <block wx:if="{{answered}}">
@@ -32,12 +70,18 @@
             <text class="rz-t">错因自评</text>
             <view class="reasons-row"><kg-chip-row size="sm" options="{{reasonOpts}}" value="{{rCur.error_reason || ''}}" toggle bind:change="onReviewReason" /></view>
           </view>
-          <text wx:if="{{rCur.explanation}}" class="m-exp q-text" user-select>{{rCur.explanation}}</text>
-          <view class="r-next"><kg-button variant="primary" size="lg" block bind:click="onNextReview">{{rIdx + 1 < rItems.length ? '下一题' : '完成复习'}}</kg-button></view>
+          <text wx:if="{{rCleanExpl}}" class="m-exp q-text" user-select>{{rCleanExpl}}</text>
+          <view class="r-nav">
+            <kg-button wx:if="{{rIdx > 0}}" variant="ghost" size="lg" icon="chevron-left" bind:click="onPrevReview">上一题</kg-button>
+            <view class="r-nav-grow"><kg-button variant="primary" size="lg" block bind:click="onNextReview">{{rIdx + 1 < rItems.length ? '下一题' : '完成复习'}}</kg-button></view>
+          </view>
         </block>
         <block wx:elif="{{rMulti}}">
           <text class="r-sj-t">多选题：选完所有选项后确认</text>
-          <kg-button variant="primary" size="lg" block disabled="{{!picked}}" bind:click="onConfirmMulti">确认答案{{picked ? '（已选 ' + picked + '）' : ''}}</kg-button>
+          <view class="r-nav">
+            <kg-button wx:if="{{rIdx > 0}}" variant="ghost" size="lg" icon="chevron-left" bind:click="onPrevReview">上一题</kg-button>
+            <view class="r-nav-grow"><kg-button variant="primary" size="lg" block disabled="{{!picked}}" bind:click="onConfirmMulti">确认答案{{picked ? '（已选 ' + picked + '）' : ''}}</kg-button></view>
+          </view>
         </block>
         <block wx:elif="{{!rLetter}}">
           <text class="r-sj-t">先自己做，然后：</text>
@@ -45,7 +89,13 @@
             <view class="r-sj rsok" hover-class="r-sj--hover" data-ok="1" bind:tap="onSelfJudge"><l-icon name="circle-check" size="20" tone="ok" /><text>我做对了</text></view>
             <view class="r-sj rsbad" hover-class="r-sj--hover" data-ok="0" bind:tap="onSelfJudge"><l-icon name="circle-x" size="20" tone="bad" /><text>我做错了</text></view>
           </view>
+          <view wx:if="{{rIdx > 0}}" class="r-prev-only">
+            <kg-button variant="ghost" size="md" icon="chevron-left" bind:click="onPrevReview">回看上一题</kg-button>
+          </view>
         </block>
+        <view wx:elif="{{rIdx > 0}}" class="r-prev-only">
+          <kg-button variant="ghost" size="md" icon="chevron-left" bind:click="onPrevReview">回看上一题</kg-button>
+        </view>
       </view>
     </block>
 
@@ -118,7 +168,7 @@
           <view class="m-line">
             <view wx:if="{{batchMode}}" class="bchk {{selIds[item.id] ? 'on' : ''}}"><l-icon wx:if="{{selIds[item.id]}}" name="check" size="16" tone="on-brand" /></view>
             <view class="m-main">
-              <text class="m-q q-text {{item.open ? '' : 'm-q-clamp'}}">{{item.question_text}}</text>
+              <text class="m-q q-text {{item.open ? '' : 'm-q-clamp'}}">{{item.displayStem || item.question_text}}</text>
               <view class="m-meta">
                 <text>{{item.modName}}</text>
                 <text wx:if="{{item.tag3_name}}">{{item.tag3_name}}</text>
@@ -132,19 +182,56 @@
             <l-icon wx:if="{{!batchMode}}" class="m-chev" name="{{item.open ? 'chevron-up' : 'chevron-down'}}" size="16" tone="faint" />
           </view>
           <view wx:if="{{item.open}}" class="m-detail">
+            <kg-banner
+              wx:if="{{item.isDeprecatedLaw}}"
+              class="r-law"
+              tone="warn"
+              icon="triangle-alert"
+              text="提示：本题涉及《民法典》施行前旧法条文，现行口径请以《民法典》为准"
+              closable="{{false}}"
+            />
+            <view wx:if="{{item.imgs && item.imgs.length}}" class="q-imgs" catch:tap="noop">
+              <image
+                wx:for="{{item.imgs}}"
+                wx:for-item="qSrc"
+                wx:for-index="imgIdx"
+                wx:key="*this"
+                class="q-img"
+                src="{{qSrc}}"
+                mode="widthFix"
+                data-index="{{index}}"
+                data-imgidx="{{imgIdx}}"
+                bind:tap="onPreviewListImg"
+                aria-label="错题配图，点击放大"
+              />
+            </view>
             <view wx:if="{{item.optList.length}}" class="m-opts">
-              <text
+              <view
                 wx:for="{{item.optList}}"
                 wx:for-item="o"
                 wx:key="k"
-                class="m-opt q-text {{o.ok ? 'm-opt--ok' : ''}} {{o.bad ? 'm-opt--bad' : ''}}"
-              >{{o.k}}. {{o.v}}</text>
+                class="m-opt-item"
+              >
+                <text class="m-opt q-text {{o.ok ? 'm-opt--ok' : ''}} {{o.bad ? 'm-opt--bad' : ''}}">{{o.k}}. {{o.v}}</text>
+                <view wx:if="{{o.imgs && o.imgs.length}}" class="o-imgs" catch:tap="noop">
+                  <image
+                    wx:for="{{o.imgs}}"
+                    wx:for-item="oSrc"
+                    wx:key="*this"
+                    class="o-img"
+                    src="{{oSrc}}"
+                    mode="widthFix"
+                    data-url="{{oSrc}}"
+                    bind:tap="onPreviewOptImg"
+                  />
+                </view>
+              </view>
             </view>
             <view class="m-ans">
               <text class="m-k">我的答案 <text class="badc">{{item.user_answer}}</text></text>
               <text class="m-k">正确答案 <text class="okc">{{item.correct_answer}}</text></text>
             </view>
-            <text wx:if="{{item.explanation}}" class="m-exp q-text" user-select>{{item.explanation}}</text>
+            <text wx:if="{{item.cleanExpl || item.explanation}}" class="m-exp q-text" user-select>{{item.cleanExpl || item.explanation}}</text>
             <view wx:if="{{item.attempts && item.attempts.length}}" class="m-att">
               <text class="m-att-t">作答记录</text>
               <text wx:for="{{item.attempts}}" wx:for-item="a" wx:key="*this" class="m-att-row">{{a}}</text>

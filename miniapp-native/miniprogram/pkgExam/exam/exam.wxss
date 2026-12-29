@@ -13,3 +13,7 @@
 .expl-none { color: var(--ink-4); }
 .abar-btn { display: block; flex: 1; min-width: 0; --td-button-large-padding-horizontal: var(--sp-12); }
 .abar-main { flex: 1.4; }
+.exam-tool { position: relative; width: var(--hit-min); height: var(--hit-min); flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: var(--r-full); }
+.exam-tool--hover { background: var(--fill); }
+.exam-tool.on-brand { background: var(--brand-soft); }
+.exam-dot { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--brand); }

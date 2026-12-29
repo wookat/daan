@@ -10,6 +10,25 @@
           <kg-button variant="primary" size="lg" block bind:click="onGoPractice">去刷 {{unlockLeft}} 题</kg-button>
         </view>
       </view>
+      <kg-group title="学习排行榜" more="完整榜单" bind:more="onGoLeaderboard">
+        <view class="blk lb-card" hover-class="row--hover" role="button" bind:tap="onGoLeaderboard">
+          <view class="lb-hd">
+            <l-icon name="trophy" size="20" tone="warn" />
+            <view class="lb-hd-t">
+              <text class="lb-title">{{lbHeadline}}</text>
+              <text class="lb-sub">{{lbSubline}}</text>
+            </view>
+            <l-icon name="chevron-right" size="16" tone="faint" />
+          </view>
+          <view wx:if="{{lbTop3.length}}" class="lb-top3">
+            <view wx:for="{{lbTop3}}" wx:key="rank" class="lb-chip {{item.is_me ? 'is-me' : ''}}">
+              <text class="lb-rk num">{{item.rank}}</text>
+              <text class="lb-nm">{{item.name}}</text>
+              <text class="lb-n num">{{item.answered}}题 · {{item.dur}}</text>
+            </view>
+          </view>
+        </view>
+      </kg-group>
       <kg-empty wx:if="{{loadErr}}" compact icon="wifi-off" title="统计加载失败" desc="{{loadErr}}" cta-text="重试" bind:cta="onRetry" />
     </block>
 
@@ -33,6 +52,26 @@
 
       <kg-group title="预测">
         <kg-predict-card id="predict" />
+      </kg-group>
+
+      <kg-group title="排行榜" more="完整榜单" bind:more="onGoLeaderboard">
+        <view class="blk lb-card" hover-class="row--hover" role="button" bind:tap="onGoLeaderboard">
+          <view class="lb-hd">
+            <l-icon name="trophy" size="20" tone="warn" />
+            <view class="lb-hd-t">
+              <text class="lb-title">{{lbHeadline}}</text>
+              <text class="lb-sub">{{lbSubline}}</text>
+            </view>
+            <l-icon name="chevron-right" size="16" tone="faint" />
+          </view>
+          <view wx:if="{{lbTop3.length}}" class="lb-top3">
+            <view wx:for="{{lbTop3}}" wx:key="rank" class="lb-chip {{item.is_me ? 'is-me' : ''}}">
+              <text class="lb-rk num">{{item.rank}}</text>
+              <text class="lb-nm">{{item.name}}</text>
+              <text class="lb-n num">{{item.answered}}题 · {{item.dur}}</text>
+            </view>
+          </view>
+        </view>
       </kg-group>
 
       <kg-group title="能力">
@@ -153,6 +192,7 @@
       </kg-group>
 
       <kg-group title="更多">
+        <kg-row icon="trophy" title="学习排行榜" value="{{lbHeadline}}" bind:click="onGoLeaderboard" />
         <kg-row icon="calendar" title="学习计划" bind:click="onGoPlanSetup" />
         <kg-row icon="file-text" title="周学习报告" bind:click="onGoWeekly" />
         <kg-row icon="calendar-check" title="学习日历" value="{{streak ? '连续 ' + streak + ' 天' : ''}}" bind:click="onGoCalendar" />

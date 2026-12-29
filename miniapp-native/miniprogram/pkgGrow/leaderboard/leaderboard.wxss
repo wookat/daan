@@ -1,0 +1,224 @@
+.wrap {
+  padding: var(--sp-12) var(--page-x) calc(var(--sp-32) + env(safe-area-inset-bottom));
+}
+
+.ctl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  margin-bottom: var(--sp-12);
+}
+
+.ctl-chips {
+  margin: 0 calc(-1 * var(--page-x));
+}
+
+.sec {
+  display: block;
+  margin-bottom: var(--card-gap);
+}
+
+/* 我的排名概览卡 */
+.me-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-8);
+  margin-bottom: var(--sp-12);
+}
+
+.me-hd-l {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.me-rank {
+  font-size: var(--fs-h1);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.me-range {
+  font-size: var(--fs-caption);
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.me-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-8);
+  padding: var(--sp-12) 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.me-it {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.me-v {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink);
+  text-align: center;
+}
+
+.me-k {
+  font-size: var(--fs-caption);
+  color: var(--ink-3);
+}
+
+.me-gap {
+  display: block;
+  margin-top: var(--sp-12);
+  font-size: var(--fs-sub);
+  font-weight: 500;
+  color: var(--brand-text);
+}
+
+.me-avg {
+  display: block;
+  margin-top: var(--sp-4);
+  font-size: var(--fs-caption);
+  color: var(--ink-3);
+}
+
+/* 前三名领奖台 */
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-8);
+}
+
+.pod-item {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--sp-12) var(--sp-8);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  text-align: center;
+  min-width: 0;
+}
+
+.pod-item.is-r1 {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.pod-item.is-me {
+  border-color: var(--brand);
+}
+
+.pod-ico {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.pod-rk {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.pod-name {
+  max-width: 100%;
+  font-size: var(--fs-sub);
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pod-val {
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  color: var(--brand-text);
+}
+
+.pod-sub {
+  font-size: var(--fs-caption);
+  color: var(--ink-3);
+}
+
+/* 完整榜单列表 */
+.lb-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-16);
+  border-bottom: 1px solid var(--line);
+}
+
+.lb-row:last-child {
+  border-bottom: none;
+}
+
+.lb-row.is-me {
+  background: var(--brand-soft);
+}
+
+.lb-rk {
+  width: 28px;
+  text-align: center;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+
+.lb-rk.is-top {
+  color: var(--warn);
+}
+
+.lb-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lb-name-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.lb-name {
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-sub {
+  font-size: var(--fs-caption);
+  color: var(--ink-3);
+}
+
+.lb-val {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink);
+  flex-shrink: 0;
+}

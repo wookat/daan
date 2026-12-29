@@ -390,3 +390,54 @@ export interface NextEvent {
 export function fetchNextWeeklyEvent(): Promise<{ event: NextEvent | null }> {
   return request<{ event: NextEvent | null }>('/api/report/weekly/next_event');
 }
+
+// ---------- 全站每日 / 每周学习排行榜 ----------
+
+export type LeaderboardPeriod = 'day' | 'week';
+export type LeaderboardMetric = 'count' | 'time' | 'accuracy';
+
+export interface LeaderboardRow {
+  rank: number;
+  name: string;
+  is_me?: boolean;
+  answered: number;
+  correct: number;
+  acc: number | null;
+  study_secs: number;
+  avg_secs: number | null;
+}
+
+export interface LeaderboardMe {
+  rank: number | null;
+  answered: number;
+  correct: number;
+  acc: number | null;
+  study_secs: number;
+  avg_secs: number | null;
+  beat_pct: number | null;
+  gap_to_prev: number | null;
+  qualified_acc?: boolean;
+  need_for_acc?: number;
+}
+
+export interface LeaderboardResp {
+  period: LeaderboardPeriod;
+  metric: LeaderboardMetric;
+  range_label?: string;
+  min_for_acc?: number;
+  participants: number;
+  ranked_count: number;
+  summary?: { avg_answered: number; avg_study_secs: number; avg_acc?: number | null };
+  me: LeaderboardMe | null;
+  items: LeaderboardRow[];
+}
+
+export function fetchLeaderboard(
+  period: LeaderboardPeriod = 'week',
+  metric: LeaderboardMetric = 'count',
+  limit = 50
+): Promise<LeaderboardResp> {
+  return request<LeaderboardResp>(
+    `/api/leaderboard?uid=${encodeURIComponent(anonUid())}&period=${encodeURIComponent(period)}&metric=${encodeURIComponent(metric)}&limit=${limit}`
+  );
+}

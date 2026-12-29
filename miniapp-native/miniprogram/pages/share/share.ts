@@ -1,6 +1,7 @@
 import { shareAnswer, shareDetail, teamJoin, trackEvent } from '../../api/index';
 import type { QStats, ShareAnswerRow, ShareDetailResp, TeamInvite } from '../../api/types';
 import { getToken } from '../../utils/auth';
+import { optionImages } from '../../utils/q-imgs';
 import { imgUrl } from '../../utils/request';
 import { modName } from '../../utils/stats';
 
@@ -15,7 +16,7 @@ interface ShareOptRow {
 
 function buildOpts(
   opts: Record<string, string>,
-  optImgs: Record<string, string> | null | undefined,
+  optImgs: Record<string, string | string[]> | null | undefined,
   revealed: boolean,
   picked: string,
   answer: string,
@@ -28,7 +29,8 @@ function buildOpts(
       if (!revealed) cls = picked.includes(k) ? 'pick' : '';
       else if (answer.includes(k)) cls = 'right';
       else if (myPicked.includes(k)) cls = 'wrong';
-      return { k, v: opts[k], img: imgUrl(optImgs && optImgs[k]), cls };
+      const firstImg = optionImages({ option_imgs: optImgs }, k)[0] || '';
+      return { k, v: opts[k], img: imgUrl(firstImg), cls };
     });
 }
 

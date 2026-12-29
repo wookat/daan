@@ -119,6 +119,37 @@ export function followup(body: {
   return request<{ answer: string }>('/api/followup', { method: 'POST', data: { uid: anonUid(), ...body } });
 }
 
+export interface FollowupStreamArgs extends SseHandlers<Record<string, unknown>> {
+  question_text?: string;
+  explanation?: string;
+  history: { role: 'user' | 'assistant'; content: string }[];
+  query: string;
+}
+
+// 流式追问优先：走 /api/followup/stream（enableChunked），不可用时自动降级 /api/followup
+export async function streamFollowup(args: FollowupStreamArgs): Promise<{ answer: string }> {
+  const { question_text, explanation, history, query, onDelta } = args;
+  const body = { uid: anonUid(), question_text, explanation, history, query };
+  const fallback = async () => {
+    const d = await followup({ question_text, explanation, history, query });
+    if (onDelta && d.answer) onDelta(d.answer);
+    return d;
+  };
+  try {
+    const st = await streamPost<Record<string, unknown>>({
+      path: '/api/followup/stream',
+      header: { 'Content-Type': 'application/json', 'X-Access-Code': getAccessCode(), ...authHeader() },
+      data: body,
+      onDelta,
+      errMsg: '追问失败',
+    });
+    return { answer: st.full };
+  } catch (e) {
+    if (e instanceof StreamUnsupportedError) return fallback();
+    throw e;
+  }
+}
+
 export function similarQuestion(
   questionText: string,
   questionType?: string,

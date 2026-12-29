@@ -13,7 +13,11 @@ import {
 import { postAnswerLog } from '../../api/index';
 import type { ExamPaperInfo, ExamSubmitResp, Question, AnswerLogItem } from '../../api/types';
 import { anonUid } from '../../utils/auth';
+import { splitMaterial } from '../../utils/material';
+import { optionImages, preloadQuestionImages, questionImages, sanitizeTuDisplay } from '../../utils/q-imgs';
+import { imgUrl } from '../../utils/request';
 import { recordStat } from '../../utils/stats';
+import { createSwipeTracker } from '../../utils/swipe-nav';
 import { moduleLabel } from '../../utils/module-meta';
 import { ExamTimer, QuestionTimer, fmtClock, toggleExcl, pickWithExcl, type TimeAlert } from '../../utils/kg-exam-timer';
 import {
@@ -34,17 +38,35 @@ interface PQuestion extends EQuestion {
   _logged?: boolean;
 }
 
+function normAns(s: string | null | undefined): string {
+  return Array.from(
+    new Set(
+      String(s || '')
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '')
+        .split('')
+        .filter(Boolean)
+    )
+  )
+    .sort()
+    .join('');
+}
+
 function optList(q: Question | null): OptionItem[] {
   const o = (q && q.options) || {};
   return Object.keys(o)
     .sort()
-    .map((k) => ({ k, v: String(o[k] == null ? '' : o[k]) }));
+    .map((k) => ({
+      k,
+      v: String(o[k] == null ? '' : o[k]),
+      imgs: optionImages(q, k).map((u) => imgUrl(u)),
+    }));
 }
 
 function cellsOf(items: EQuestion[], practice: boolean): AnswerCell[] {
   return items.map((q, i) => {
     let state: AnswerCell['state'] = '';
-    if (practice && q._picked) state = q._picked === q.answer ? 'right' : 'wrong';
+    if (practice && q._picked) state = normAns(q._picked) === normAns(q.answer) ? 'right' : 'wrong';
     else if (q._marked) state = 'marked';
     else if (q._picked) state = 'done';
     return { no: i + 1, state, module: moduleLabel(q.module) };
@@ -61,6 +83,11 @@ Page({
     items: [] as PQuestion[],
     idx: 0,
     cur: null as PQuestion | null,
+    curImgs: [] as string[],
+    curMaterial: '',
+    curStem: '',
+    curIsMulti: false,
+    curCleanExpl: '',
     opts: [] as OptionItem[],
     answered: 0,
     fmtLeft: '--:--',
@@ -69,6 +96,10 @@ Page({
     cells: [] as AnswerCell[],
     submitting: false,
     fontPx: 17,
+    // 透明叠加草稿本
+    scratchOpen: false,
+    scratchKey: 'default',
+    curHasDraft: false,
     // 练习模式
     revealed: false,
     correctN: 0,
@@ -87,7 +118,8 @@ Page({
   _retryTimer: 0 as ReturnType<typeof setTimeout> | 0,
   _autoNextTimer: 0 as ReturnType<typeof setTimeout> | 0,
   _submitTries: 0,
-  _tsx: 0,
+  _swipe: createSwipeTracker({ minDx: 56, maxSlope: 0.72, maxMs: 900 }),
+  _draftMap: {} as Record<string, boolean>,
 
   async onLoad(opt: Record<string, string>) {
     this._clock = new ExamTimer();
@@ -209,6 +241,34 @@ Page({
   onBack() {
     wx.navigateBack({ fail: () => wx.redirectTo({ url: '/pkgExam/list/list' }) });
   },
+  curViewPatch(q: PQuestion | null, i: number) {
+    if (!q) {
+      return {
+        cur: null,
+        curImgs: [] as string[],
+        curMaterial: '',
+        curStem: '',
+        curIsMulti: false,
+        curCleanExpl: '',
+        opts: [] as OptionItem[],
+        scratchKey: 'default',
+        curHasDraft: false,
+      };
+    }
+    const mat = q.module === 'ziliao' ? splitMaterial(q.question, q.material_hash) : null;
+    const scratchKey = q.id ? `eq:${q.id}` : `eidx:${i}`;
+    return {
+      cur: q,
+      curImgs: questionImages(q).map((u) => imgUrl(u)),
+      curMaterial: mat ? mat.material : '',
+      curStem: mat ? mat.stem : q.question,
+      curIsMulti: normAns(q.answer).length > 1,
+      curCleanExpl: sanitizeTuDisplay(q.explanation),
+      opts: optList(q),
+      scratchKey,
+      curHasDraft: !!this._draftMap[scratchKey],
+    };
+  },
   mount(items: PQuestion[], idx: number, paper: ExamPaperInfo) {
     const title = this.data.mini ? '迷你模考' : paper.title.slice(0, 16);
     // 模板卷标题带模板名（后端 title_prefix 已是模板名/「· 薄弱加权」）
@@ -218,11 +278,11 @@ Page({
       title,
       items,
       idx,
-      cur: items[idx] || null,
-      opts: optList(items[idx] || null),
+      ...this.curViewPatch(items[idx] || null, idx),
       answered: items.filter((q) => q._picked).length,
       cells: cellsOf(items, false),
     });
+    preloadQuestionImages(items, idx + 1, imgUrl, 3);
     this.startClock();
     wx.enableAlertBeforeUnload({ message: '模考进行中，退出后可从卷库「继续模考」续考，确定离开吗？' });
   },
@@ -316,7 +376,8 @@ Page({
     }
     if (!this.data.practice) this.flushQSecs();
     const cur = items[i];
-    this.setData({ idx: i, cur, opts: optList(cur), revealed: !!cur._picked });
+    this.setData({ idx: i, ...this.curViewPatch(cur, i), revealed: !!cur._picked });
+    preloadQuestionImages(items, i + 1, imgUrl, 3);
     if (!this.data.practice) this.saveProgress();
   },
   onPrev() {
@@ -324,6 +385,21 @@ Page({
   },
   onNext() {
     this.goto(this.data.idx + 1);
+  },
+  onToggleScratch() {
+    this.setData({ scratchOpen: !this.data.scratchOpen });
+  },
+  onCloseScratch() {
+    this.setData({ scratchOpen: false });
+  },
+  onScratchChange(e: WechatMiniprogram.CustomEvent<{ key: string; hasStrokes: boolean }>) {
+    const key = String((e.detail && e.detail.key) || '');
+    if (!key) return;
+    const has = !!(e.detail && e.detail.hasStrokes);
+    this._draftMap[key] = has;
+    if (key === this.data.scratchKey) {
+      this.setData({ curHasDraft: has });
+    }
   },
   onOpenCard() {
     this.setData({ cardOpen: true });
@@ -336,13 +412,12 @@ Page({
     this.goto(e.detail.index);
   },
   onTouchStart(e: WechatMiniprogram.TouchEvent) {
-    this._tsx = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : 0;
+    this._swipe.start(e, this.data.scratchOpen || this.data.cardOpen);
   },
   onTouchEnd(e: WechatMiniprogram.TouchEvent) {
-    const x = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : 0;
-    const dx = x - this._tsx;
-    if (Math.abs(dx) < 60) return;
-    if (dx < 0) this.onNext();
+    const dir = this._swipe.end(e, this.data.scratchOpen || this.data.cardOpen);
+    if (!dir) return;
+    if (dir === 'next') this.onNext();
     else this.onPrev();
   },
 
@@ -407,7 +482,7 @@ Page({
       clearTimeout(this._autoNextTimer);
       this._autoNextTimer = 0;
     }
-    this.setData({ submitting: true, cardOpen: false });
+    this.setData({ submitting: true, cardOpen: false, scratchOpen: false });
     this._clock.stop();
     this.flushQSecs();
     wx.showLoading({ title: '判分中…', mask: true });
@@ -523,14 +598,14 @@ Page({
         loading: false,
         items,
         idx: 0,
-        cur: items[0],
-        opts: optList(items[0]),
+        ...this.curViewPatch(items[0], 0),
         answered: 0,
         correctN: 0,
         revealed: false,
         cells: cellsOf(items, true),
         fmtLeft: '不计时',
       });
+      preloadQuestionImages(items, 1, imgUrl, 3);
     } catch (e) {
       this.setData({ loading: false, loadErr: '加载试卷失败：' + (e as Error).message });
     }

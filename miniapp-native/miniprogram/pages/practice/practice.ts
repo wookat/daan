@@ -14,6 +14,7 @@ import {
 } from '../../api/index';
 import {
   drawQuestions,
+  excludeQuestion,
   fetchAnnouncement,
   fetchCommentCount,
   fetchFavStatus,
@@ -24,6 +25,7 @@ import {
   redoMistakesFiltered,
   savePracticePref,
   setFav,
+  unexcludeQuestion,
 } from '../../api/learn';
 import type { Announcement } from '../../api/learn';
 import type { AnswerLogItem, AnswerLogReviewed, Question } from '../../api/types';
@@ -51,8 +53,11 @@ import { redoSkippedNote } from '../../utils/redo-note';
 import { fixReportOf, fixReportText, redoReportOf, redoReportTip } from '../../utils/review-advance';
 import type { FixReport, RedoReport } from '../../utils/review-advance';
 import { imgUrl } from '../../utils/request';
+import { splitMaterial } from '../../utils/material';
+import { formatDisplayStem, optionImages, preloadQuestionImages, questionImages, sanitizeTuDisplay } from '../../utils/q-imgs';
 import { beatLine, difficultyTag, kpChain, qStatLine, sourceLabel } from '../../utils/q-stat';
 import { modName, recordStat, streakDays } from '../../utils/stats';
+import { createSwipeTracker } from '../../utils/swipe-nav';
 
 const BADGE_MILESTONES = [3, 7, 14, 30, 60, 100];
 
@@ -74,6 +79,56 @@ function fmtSecs(s: number): string {
   return `${m < 10 ? '0' + m : m}:${r < 10 ? '0' + r : r}`;
 }
 
+function normAns(s: string | null | undefined): string {
+  return Array.from(
+    new Set(
+      String(s || '')
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '')
+        .split('')
+        .filter(Boolean)
+    )
+  )
+    .sort()
+    .join('');
+}
+
+function isRightAns(picked: string | null | undefined, answer: string | null | undefined): boolean {
+  const p = normAns(picked);
+  const a = normAns(answer);
+  return !!p && p === a;
+}
+
+function optStateFor(
+  k: string,
+  answer: string,
+  picked: string,
+  multiSel: string[],
+  beiMode: boolean,
+  excl: boolean
+): string {
+  const aSet = normAns(answer);
+  const pSet = normAns(picked);
+  if (beiMode) return aSet.includes(k) ? 'right' : 'dim';
+  if (picked) {
+    if (aSet.includes(k)) return 'right';
+    if (pSet.includes(k)) return 'wrong';
+    return 'dim';
+  }
+  if (multiSel.includes(k)) return 'sel';
+  return excl ? 'excl' : '';
+}
+
+interface POpt {
+  k: string;
+  v: string;
+  x: boolean;
+  imgs: string[];
+  cls: string;
+  isRight: boolean;
+  isWrong: boolean;
+}
+
 interface PQuestion extends ProgressQuestion {
   _picked: string;
   _secs: number;
@@ -83,23 +138,47 @@ interface PQuestion extends ProgressQuestion {
   _mid: number | null;
   _reason: string;
   _reported: boolean;
-  optList: Array<{ k: string; v: string; x: boolean }>;
+  optList: POpt[];
 }
 
-function optListOf(options: Record<string, string>, excl: string[]): Array<{ k: string; v: string; x: boolean }> {
-  return Object.keys(options || {})
+function optListOf(
+  q: Question | ProgressQuestion,
+  excl: string[],
+  picked = '',
+  multiSel: string[] = [],
+  beiMode = false
+): POpt[] {
+  const options = q.options || {};
+  const aSet = normAns(q.answer);
+  const pSet = normAns(picked);
+  const revealed = !!picked || beiMode;
+  return Object.keys(options)
     .sort()
-    .map((k) => ({ k, v: options[k], x: excl.includes(k) }));
+    .map((k) => {
+      const up = k.toUpperCase();
+      const isRight = revealed && aSet.includes(up);
+      const isWrong = !!picked && !beiMode && pSet.includes(up) && !aSet.includes(up);
+      return {
+        k,
+        v: options[k],
+        x: excl.includes(k),
+        imgs: optionImages(q, k).map((u) => imgUrl(u)),
+        cls: optStateFor(up, q.answer, picked, multiSel, beiMode, excl.includes(k)),
+        isRight,
+        isWrong,
+      };
+    });
 }
 
 function toPQ(q: Question | ProgressQuestion): PQuestion {
   const pq = q as ProgressQuestion;
   const excl = Array.isArray(pq._excl) ? pq._excl : [];
+  const picked = pq._picked || '';
   return {
     ...q,
     // 时政题（_sz）的 id 属 shizheng_questions，与题库 id 撞号：置空让作答/错题/收藏/讨论/纠错/分享全部按无题号 fail-closed（H5 practice.vue 同口径）
     id: q._sz ? null : q.id,
-    _picked: pq._picked || '',
+    _picked: picked,
     _secs: pq._secs || 0,
     _logged: !!pq._logged,
     _saved: !!pq._saved,
@@ -107,7 +186,7 @@ function toPQ(q: Question | ProgressQuestion): PQuestion {
     _mid: Number.isInteger(pq._mid) && (pq._mid as number) > 0 ? (pq._mid as number) : null,
     _reason: typeof pq._reason === 'string' ? pq._reason : '',
     _reported: false,
-    optList: optListOf(q.options, excl),
+    optList: optListOf(q, excl, picked, [], false),
   };
 }
 
@@ -135,9 +214,25 @@ Page({
     cur: null as PQuestion | null,
     diffTag: null as ReturnType<typeof difficultyTag>,
     curImg: '',
+    curImgs: [] as string[],
+    curStem: '',
+    curMaterial: '',
+    matOpen: true,
+    curLawDeprecated: false,
+    curIsMulti: false,
+    multiSel: [] as string[],
+    curPickedRight: false,
+    curHsExpl: '',
+    curXpExpl: '',
+    curExpl: '',
     curStat: '',
     curKp: '',
     curSource: '',
+    // 草稿本与排除已会
+    scratchOpen: false,
+    scratchKey: 'default',
+    curHasDraft: false,
+    excludedUndoBanner: '',
     loadErr: '',
     picked: '',
     beatText: '',
@@ -216,6 +311,9 @@ Page({
   _favSeq: 0,
   _reviewed: [] as AnswerLogReviewed[],
   _logPending: [] as Promise<unknown>[],
+  _swipe: createSwipeTracker({ minDx: 56, maxSlope: 0.72, maxMs: 900 }),
+  _excludedUndo: null as { q: PQuestion; idx: number } | null,
+  _draftMap: {} as Record<string, boolean>,
 
   onLoad(query: Record<string, string>) {
     const savedFont = wx.getStorageSync('fontLv');
@@ -316,7 +414,11 @@ Page({
       moduleName: modName(args.module || ''),
       navTitle: this.navTitleFor(args),
       offline: false,
+      scratchOpen: false,
+      excludedUndoBanner: '',
     });
+    this._excludedUndo = null;
+    this._draftMap = {};
     const limit = args.count || 10;
     try {
       let d: { items: Question[]; skipped?: number };
@@ -398,6 +500,40 @@ Page({
   },
 
   // 统一进入作答态：items 已带 _picked（续做）或全空（新开）
+  buildCurPatch(q: PQuestion, i: number, beiMode: boolean, multiSel: string[] = []) {
+    const imgs = questionImages(q).map((u) => imgUrl(u));
+    const mat = q.module === 'ziliao' ? splitMaterial(q.question, q.material_hash) : null;
+    const rawStem = mat ? mat.stem : q.question;
+    const picked = q._picked || '';
+    const isMulti = normAns(q.answer).length > 1;
+    q.optList = optListOf(q, q._excl, picked, multiSel, beiMode);
+    const scratchKey = q.id ? `q:${q.id}` : `idx:${i}`;
+    return {
+      cur: q,
+      curImg: imgs[0] || '',
+      curImgs: imgs,
+      curStem: formatDisplayStem(rawStem, q.module),
+      curMaterial: mat ? mat.material : '',
+      matOpen: true,
+      curLawDeprecated: q.law_status === 'deprecated',
+      curIsMulti: isMulti,
+      multiSel,
+      curPickedRight: isRightAns(picked, q.answer),
+      curHsExpl: sanitizeTuDisplay(q.hs_explanation),
+      curXpExpl: sanitizeTuDisplay(q.xp_explanation),
+      curExpl: sanitizeTuDisplay(q.explanation),
+      curStat: qStatLine(q),
+      diffTag: difficultyTag(q),
+      curKp: kpChain(q, modName(q.module)),
+      curSource: sourceLabel(q),
+      picked,
+      beatText: beatLine(q, picked),
+      targetSecs: TARGET_SECS[q.module] || 60,
+      scratchKey,
+      curHasDraft: !!this._draftMap[scratchKey],
+    };
+  },
+
   adopt(items: PQuestion[], idx: number, right: number, streak: number, bestStreak: number) {
     this._bestStreak = bestStreak;
     this._adoptSeq++;
@@ -409,22 +545,15 @@ Page({
       finished: false,
       items,
       idx: i,
-      cur,
-      curImg: imgUrl(cur.image),
-      curStat: qStatLine(cur),
-      diffTag: difficultyTag(cur),
-      curKp: kpChain(cur, modName(cur.module)),
-      curSource: sourceLabel(cur),
-      picked: cur._picked || '',
-      beatText: beatLine(cur, cur._picked || ''),
+      ...this.buildCurPatch(cur, i, this.data.beiMode, []),
       right,
       streak,
-      wrongCount: items.filter((q) => q._picked && q._picked !== q.answer).length,
+      wrongCount: items.filter((q) => q._picked && !isRightAns(q._picked, q.answer)).length,
       answeredCount: items.filter((q) => q._picked).length,
-      targetSecs: TARGET_SECS[cur.module] || 60,
       percentile: null,
       hsRated: '',
     });
+    preloadQuestionImages(items, i + 1, imgUrl, 3);
     this.refreshCardCells();
     this.loadSocial(cur);
     if (!cur._picked) this.startTimer();
@@ -584,9 +713,47 @@ Page({
   applyFont(lv: number) {
     this.setData({ fontLv: lv, fontLabel: FONT_LABELS[lv], qFs: Q_FS[lv], optFs: OPT_FS[lv], expFs: EXP_FS[lv] });
   },
-  onPreviewImg() {
-    const url = this.data.curImg;
-    if (url) wx.previewImage({ urls: [url] });
+  onPreviewImg(e?: WechatMiniprogram.TouchEvent) {
+    const urls = this.data.curImgs;
+    if (!urls.length) return;
+    const idx = e && e.currentTarget && e.currentTarget.dataset ? Number(e.currentTarget.dataset.idx) || 0 : 0;
+    wx.previewImage({ current: urls[idx] || urls[0], urls });
+  },
+  onPreviewOptImg(e: WechatMiniprogram.TouchEvent) {
+    const url = String(e.currentTarget.dataset.url || '');
+    if (url) wx.previewImage({ current: url, urls: [url] });
+  },
+  onToggleMat() {
+    this.setData({ matOpen: !this.data.matOpen });
+  },
+  onToggleScratch() {
+    this.setData({ scratchOpen: !this.data.scratchOpen });
+  },
+  onCloseScratch() {
+    this.setData({ scratchOpen: false });
+  },
+  onScratchChange(e: WechatMiniprogram.CustomEvent<{ key: string; hasStrokes: boolean }>) {
+    const key = String((e.detail && e.detail.key) || '');
+    if (!key) return;
+    const has = !!(e.detail && e.detail.hasStrokes);
+    this._draftMap[key] = has;
+    if (key === this.data.scratchKey) {
+      this.setData({ curHasDraft: has });
+    }
+  },
+  onSwipeStart(e: WechatMiniprogram.TouchEvent) {
+    const blocked = this.data.scratchOpen || this.data.toolsOpen || this.data.cardOpen || this.data.reportOpen || this.data.noteOpen;
+    this._swipe.start(e, blocked);
+  },
+  onSwipeEnd(e: WechatMiniprogram.TouchEvent) {
+    const blocked = this.data.scratchOpen || this.data.toolsOpen || this.data.cardOpen || this.data.reportOpen || this.data.noteOpen;
+    const dir = this._swipe.end(e, blocked);
+    if (!dir) return;
+    if (dir === 'prev' && this.data.idx > 0) {
+      this.onPrev();
+    } else if (dir === 'next' && (this.data.picked || this.data.beiMode)) {
+      this.onNext();
+    }
   },
   onCycleFont() {
     const lv = (this.data.fontLv + 1) % 3;
@@ -603,7 +770,11 @@ Page({
   onToggleBei() {
     const on = !this.data.beiMode;
     wx.setStorageSync('beiMode', on ? '1' : '');
-    this.setData({ beiMode: on, timerText: this.timerLabel(this._qsecs) });
+    const cur = this.data.cur;
+    if (cur) {
+      cur.optList = optListOf(cur, cur._excl, cur._picked || '', this.data.multiSel, on);
+    }
+    this.setData({ beiMode: on, ...(cur ? { cur } : {}), timerText: this.timerLabel(this._qsecs) });
     wx.showToast({ title: on ? '背题模式：直接显示答案与解析，不计分' : '已切回做题模式', icon: 'none' });
   },
   onToggleAutoNext() {
@@ -659,15 +830,35 @@ Page({
     const k = String(e.currentTarget.dataset.key);
     const cur = this.data.cur;
     if (!cur || cur._excl.includes(k)) return;
+    if (this.data.curIsMulti) {
+      const sel = this.data.multiSel.includes(k)
+        ? this.data.multiSel.filter((x) => x !== k)
+        : [...this.data.multiSel, k].sort();
+      cur.optList = optListOf(cur, cur._excl, '', sel, false);
+      this.setData({ multiSel: sel, cur });
+      return;
+    }
+    this.commitPick(k);
+  },
+  onConfirmMulti() {
+    if (this.data.picked || this.data.beiMode || !this.data.multiSel.length) return;
+    this.commitPick(normAns(this.data.multiSel.join('')));
+  },
+  commitPick(k: string) {
+    const cur = this.data.cur;
+    if (!cur) return;
     cur._picked = k;
     cur._secs = this._qsecs;
+    cur.optList = optListOf(cur, cur._excl, k, [], this.data.beiMode);
     this.stopTimer();
-    const correct = k === cur.answer;
+    const correct = isRightAns(k, cur.answer);
     const right = this.data.right + (correct ? 1 : 0);
     const streak = correct ? this.data.streak + 1 : 0;
     this._bestStreak = Math.max(this._bestStreak, streak);
     this.setData({
       picked: k,
+      multiSel: [],
+      curPickedRight: correct,
       beatText: beatLine(cur, k),
       right,
       streak,
@@ -705,10 +896,65 @@ Page({
     const cur = this.data.cur;
     if (!cur) return;
     const excl = cur._excl.includes(k) ? cur._excl.filter((x) => x !== k) : [...cur._excl, k].slice(0, 3);
+    const multiSel = this.data.multiSel.filter((x) => x !== k);
     cur._excl = excl;
-    cur.optList = optListOf(cur.options, excl);
-    this.setData({ cur, [`items[${this.data.idx}]._excl`]: excl });
+    cur.optList = optListOf(cur, excl, '', multiSel, this.data.beiMode);
+    this.setData({ cur, multiSel, [`items[${this.data.idx}]._excl`]: excl });
     this.saveSession();
+  },
+  // 已会：排除当前题目（不再在随机练习中出现），支持立即撤销
+  async onExcludeCurrent() {
+    const cur = this.data.cur;
+    if (!cur || !cur.id || this.data.offline) {
+      wx.showToast({ title: '该题暂不支持排除', icon: 'none' });
+      return;
+    }
+    const qid = cur.id;
+    const idx = this.data.idx;
+    try {
+      await excludeQuestion(qid);
+    } catch (err) {
+      wx.showToast({ title: '排除失败：' + (err as Error).message, icon: 'none' });
+      return;
+    }
+    this.clearAutoTimer();
+    this.stopTimer();
+    this._excludedUndo = { q: cur, idx };
+    const nextItems = this.data.items.filter((_, i) => i !== idx);
+    this.setData({ toolsOpen: false, excludedUndoBanner: '已标记为「已会」并排除，后续随机刷题不再出现' });
+    if (!nextItems.length) {
+      this.setData({ items: [], cur: null, scratchOpen: false });
+      this.onRetry();
+      return;
+    }
+    const nextIdx = Math.min(idx, nextItems.length - 1);
+    const right = nextItems.filter((q) => q._picked && isRightAns(q._picked, q.answer)).length;
+    this.adopt(nextItems, nextIdx, right, this.data.streak, this._bestStreak);
+  },
+  async onUndoExclude() {
+    const u = this._excludedUndo;
+    if (!u || !u.q.id) {
+      this.setData({ excludedUndoBanner: '' });
+      return;
+    }
+    try {
+      await unexcludeQuestion(u.q.id);
+    } catch (err) {
+      wx.showToast({ title: '恢复失败：' + (err as Error).message, icon: 'none' });
+      return;
+    }
+    this._excludedUndo = null;
+    const items = [...this.data.items];
+    const insertAt = Math.min(u.idx, items.length);
+    items.splice(insertAt, 0, u.q);
+    const right = items.filter((q) => q._picked && isRightAns(q._picked, q.answer)).length;
+    this.setData({ excludedUndoBanner: '' });
+    this.adopt(items, insertAt, right, this.data.streak, this._bestStreak);
+    wx.showToast({ title: '已撤销，题目已恢复', icon: 'none' });
+  },
+  onDismissExcludeUndo() {
+    this._excludedUndo = null;
+    this.setData({ excludedUndoBanner: '' });
   },
   onStayHere() {
     this.clearAutoTimer();
@@ -726,7 +972,7 @@ Page({
         mid: q.mistake_id || q.due_mid || undefined,
         module: q.module || this._module || null,
         submodule: q.submodule || null,
-        correct: q._picked === q.answer,
+        correct: isRightAns(q._picked, q.answer),
         secs: q._secs || 0,
         picked: q._picked,
         source: this._source || null,
@@ -856,18 +1102,11 @@ Page({
     this.clearAutoTimer();
     this.setData({
       idx: next,
-      cur: q,
-      curImg: imgUrl(q.image),
-      curStat: qStatLine(q),
-      diffTag: difficultyTag(q),
-      curKp: kpChain(q, modName(q.module)),
-      curSource: sourceLabel(q),
-      picked: q._picked || '',
-      beatText: beatLine(q, q._picked || ''),
-      targetSecs: TARGET_SECS[q.module] || 60,
+      ...this.buildCurPatch(q, next, this.data.beiMode, []),
       hsRated: '',
       cardOpen: false,
     });
+    preloadQuestionImages(items, next + 1, imgUrl, 3);
     this.refreshCardCells();
     this.loadSocial(q);
     if (!q._picked) this.startTimer();
@@ -901,7 +1140,7 @@ Page({
     this.setData({
       cardCells: items.map((q, i) => ({
         i,
-        cls: i === idx ? 'cur' : !q._picked ? '' : beiMode ? 'seen' : q._picked === q.answer ? 'ok' : 'bad',
+        cls: i === idx ? 'cur' : !q._picked ? '' : beiMode ? 'seen' : isRightAns(q._picked, q.answer) ? 'ok' : 'bad',
       })),
     });
   },
@@ -911,14 +1150,16 @@ Page({
     this.clearAutoTimer();
     const { items, right, beiMode } = this.data;
     const totalSecs = items.reduce((s, q) => s + (q._secs || 0), 0);
-    const wrongN = items.filter((q) => q._picked && q._picked !== q.answer).length;
+    const wrongN = items.filter((q) => q._picked && !isRightAns(q._picked, q.answer)).length;
     this.setData({
       finished: true,
       cur: null,
       curImg: '',
+      curImgs: [],
       curStat: '',
       curKp: '',
       curSource: '',
+      scratchOpen: false,
       pct: Math.round((right / items.length) * 100),
       totalSecs,
       wrongCount: wrongN,
@@ -945,7 +1186,7 @@ Page({
   },
   // 结算态：只重练本组答错的题
   onRedoWrong() {
-    const wrong = this.data.items.filter((q) => q._picked && q._picked !== q.answer);
+    const wrong = this.data.items.filter((q) => q._picked && !isRightAns(q._picked, q.answer));
     if (!wrong.length) return;
     wx.setStorageSync(
       'redoSet',

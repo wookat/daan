@@ -546,3 +546,40 @@ def test_llm_breaker_trips_on_alternating_50pct_error_rate():
     llm._breaker_record_fail(base, model)
     assert llm._breaker_is_open(base, model)
     llm.reset_breaker()
+
+
+def test_llm_breaker_exponential_backoff_on_half_open_probe_fail(monkeypatch):
+    llm.reset_breaker()
+    now = [1000.0]
+    monkeypatch.setattr(llm.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(llm, "BREAKER_COOLDOWN_S", 300.0)
+    monkeypatch.setattr(llm, "BREAKER_MAX_COOLDOWN_S", 1800.0)
+    monkeypatch.setattr(llm, "BREAKER_FAIL_THRESHOLD", 2)
+
+    base, model = "http://dead.test", "grok-dead"
+    llm._breaker_record_fail(base, model)
+    llm._breaker_record_fail(base, model)
+    assert llm._breaker_is_open(base, model)
+    assert llm._BREAKER_STATE[llm._breaker_key(base, model)]["open_until"] == 1300.0
+
+    # 300s 冷却结束进入半开态，单次探测失败立刻以 600s 重新熔断（无需再次连败 2 次）
+    now[0] = 1301.0
+    assert not llm._breaker_is_open(base, model)
+    llm._breaker_record_fail(base, model)
+    assert llm._breaker_is_open(base, model)
+    assert llm._BREAKER_STATE[llm._breaker_key(base, model)]["open_until"] == 1901.0
+
+    # 再次探测失败 → 1200s；再失败 → 封顶 1800s
+    now[0] = 1902.0
+    llm._breaker_record_fail(base, model)
+    assert llm._BREAKER_STATE[llm._breaker_key(base, model)]["open_until"] == 3102.0
+    now[0] = 3103.0
+    llm._breaker_record_fail(base, model)
+    assert llm._BREAKER_STATE[llm._breaker_key(base, model)]["open_until"] == 4903.0
+
+    # 探测成功 → 彻底恢复，退避次数清零
+    now[0] = 4904.0
+    llm._breaker_record_ok(base, model)
+    assert not llm._breaker_is_open(base, model)
+    assert llm._breaker_key(base, model) not in llm._BREAKER_STATE
+    llm.reset_breaker()

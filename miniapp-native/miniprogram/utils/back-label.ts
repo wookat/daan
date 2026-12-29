@@ -12,6 +12,7 @@ const ROUTE_NAMES: Record<string, string> = {
   'pkgGrow/daily/daily': '每日一练',
   'pkgGrow/weekly-report/weekly-report': '周报',
   'pkgGrow/mastery-map/mastery-map': '掌握度地图',
+  'pkgGrow/leaderboard/leaderboard': '排行榜',
   'pkgLearn/practice-history/practice-history': '练习历史',
   'pkgLearn/search/search': '搜索',
   'pkgLearn/setup/setup': '练习设置',

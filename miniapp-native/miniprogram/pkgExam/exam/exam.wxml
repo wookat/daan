@@ -34,9 +34,11 @@
           total="{{items.length}}"
           module="{{cur.module}}"
           submodule="{{cur.submodule || ''}}"
-          question="{{cur.question}}"
-          image="{{cur.image || ''}}"
-          imageCredit="{{cur.image_credit || ''}}"
+          material="{{curMaterial}}"
+          question="{{curStem}}"
+          images="{{curImgs}}"
+          multiple="{{curIsMulti}}"
+          lawStatus="{{cur.law_status || ''}}"
           markable="{{!practice}}"
           marked="{{cur._marked}}"
           fontSize="{{fontPx}}"
@@ -47,19 +49,20 @@
             picked="{{cur._picked}}"
             answer="{{cur.answer || ''}}"
             revealed="{{practice && revealed}}"
+            multiple="{{curIsMulti}}"
             exclusive="{{!practice}}"
             excl="{{cur._excl}}"
             fontSize="{{fontPx}}"
             bind:pick="onPick"
             bind:excl="onExcl"
           />
-          <view wx:if="{{!practice}}" slot="footer" class="hint">长按选项可排除干扰项</view>
+          <view wx:if="{{!practice}}" slot="footer" class="hint">长按选项可排除干扰项 · 左右滑可翻题</view>
           <view wx:if="{{practice && revealed}}" slot="footer" class="expl">
             <view class="expl-h">
               <kg-tag tone="{{cur._picked === cur.answer ? 'ok' : 'bad'}}">{{cur._picked === cur.answer ? '回答正确' : '回答错误'}}</kg-tag>
               <text class="expl-ans">正确答案 <text class="num">{{cur.answer}}</text></text>
             </view>
-            <text wx:if="{{cur.explanation}}" class="expl-t q-text" user-select>{{cur.explanation}}</text>
+            <text wx:if="{{curCleanExpl}}" class="expl-t q-text" user-select>{{curCleanExpl}}</text>
             <text wx:else class="expl-t expl-none">本题暂无解析</text>
           </view>
         </kg-question-card>
@@ -69,12 +72,25 @@
 </scroll-view>
 
 <kg-action-bar class="{{tc}}" wx:if="{{!loading && !loadErr && cur}}" layout="answer" index="{{idx}}" total="{{items.length}}">
+  <view class="exam-tool {{scratchOpen ? 'on-brand' : ''}}" hover-class="exam-tool--hover" role="button" aria-label="{{scratchOpen ? '收起草稿本' : '打开草稿本'}}" bind:tap="onToggleScratch">
+    <l-icon name="pen-line" size="20" tone="{{scratchOpen ? 'brand-text' : 'ink-2'}}" />
+    <view wx:if="{{curHasDraft && !scratchOpen}}" class="exam-dot" />
+  </view>
   <kg-button class="abar-btn" variant="ghost" size="lg" disabled="{{idx === 0}}" bind:click="onPrev">上一题</kg-button>
   <kg-button class="abar-btn" variant="ghost" size="lg" bind:click="onOpenCard">答题卡</kg-button>
   <kg-button wx:if="{{idx + 1 < items.length}}" class="abar-btn abar-main" variant="primary" size="lg" bind:click="onNext">下一题</kg-button>
   <kg-button wx:elif="{{practice}}" class="abar-btn abar-main" variant="primary" size="lg" bind:click="onFinishPractice">完成</kg-button>
   <kg-button wx:else class="abar-btn abar-main" variant="primary" size="lg" loading="{{submitting}}" bind:click="onConfirmSubmit">交卷</kg-button>
 </kg-action-bar>
+
+<kg-scratchpad
+  class="{{tc}}"
+  visible="{{scratchOpen}}"
+  questionKey="{{scratchKey}}"
+  storageKey="kgScratchpadExam"
+  bind:close="onCloseScratch"
+  bind:strokechange="onScratchChange"
+/>
 
 <kg-answer-card class="{{tc}}"
   visible="{{cardOpen}}"

@@ -86,9 +86,10 @@ PRIMARY_CHAT_TIMEOUT = float(os.environ.get("LLM_PRIMARY_CHAT_TIMEOUT") or "12")
 PRIMARY_STREAM_TIMEOUT = float(os.environ.get("LLM_PRIMARY_STREAM_TIMEOUT") or "9")
 
 # 主通道熔断器：连续失败或近期滑动窗口错误率过高（如 60% 间歇超时）时直接短路到高速备用通道，
-# 避免每个用户都白等 9–12s 超时；冷却期结束后自动放行一次探测恢复。
+# 避免每个用户都白等 9–12s 超时；冷却期结束后自动放行一次半开探测，若探测仍失败则指数退避拉长冷却（300→600→1200→1800s）。
 BREAKER_FAIL_THRESHOLD = int(os.environ.get("LLM_BREAKER_FAIL_THRESHOLD") or "2")
 BREAKER_COOLDOWN_S = float(os.environ.get("LLM_BREAKER_COOLDOWN_S") or "300")
+BREAKER_MAX_COOLDOWN_S = float(os.environ.get("LLM_BREAKER_MAX_COOLDOWN_S") or "1800")
 BREAKER_WINDOW_SIZE = int(os.environ.get("LLM_BREAKER_WINDOW_SIZE") or "8")
 BREAKER_MIN_SAMPLES = int(os.environ.get("LLM_BREAKER_MIN_SAMPLES") or "4")
 BREAKER_ERR_RATE = float(os.environ.get("LLM_BREAKER_ERR_RATE") or "0.5")
@@ -110,22 +111,26 @@ def _breaker_record_ok(base: str, model: str) -> None:
     key = _breaker_key(base, model)
     st = _BREAKER_STATE.get(key)
     if not st:
-        _BREAKER_STATE[key] = {"consec": 0, "open_until": 0.0, "window": deque([True], maxlen=BREAKER_WINDOW_SIZE)}
+        _BREAKER_STATE[key] = {"consec": 0, "open_until": 0.0, "trips": 0, "window": deque([True], maxlen=BREAKER_WINDOW_SIZE)}
         return
-    # 冷却结束后的半开探测成功 → 彻底恢复健康态
+    # 冷却结束后的半开探测成功 → 彻底恢复健康态（清零退避次数）
     if st["open_until"] > 0 and time.monotonic() >= st["open_until"]:
         _BREAKER_STATE.pop(key, None)
         return
     st["consec"] = 0
+    st["trips"] = 0
     st["window"].append(True)
 
 
 def _breaker_record_fail(base: str, model: str) -> None:
     key = _breaker_key(base, model)
+    now = time.monotonic()
     st = _BREAKER_STATE.get(key)
     if not st:
-        st = {"consec": 0, "open_until": 0.0, "window": deque(maxlen=BREAKER_WINDOW_SIZE)}
+        st = {"consec": 0, "open_until": 0.0, "trips": 0, "window": deque(maxlen=BREAKER_WINDOW_SIZE)}
         _BREAKER_STATE[key] = st
+    # 半开探测立即失败：不再多烧 1 个用户请求，直接以指数退避冷却期重新熔断
+    half_open_fail = st["open_until"] > 0 and now >= st["open_until"]
     st["consec"] += 1
     st["window"].append(False)
     n = len(st["window"])
@@ -133,16 +138,22 @@ def _breaker_record_fail(base: str, model: str) -> None:
     err_rate = fails_in_win / n if n else 0.0
     tripped_consec = st["consec"] >= BREAKER_FAIL_THRESHOLD
     tripped_rate = n >= BREAKER_MIN_SAMPLES and err_rate >= BREAKER_ERR_RATE
-    if tripped_consec or tripped_rate:
-        st["open_until"] = time.monotonic() + BREAKER_COOLDOWN_S
+    if half_open_fail or tripped_consec or tripped_rate:
+        trips = int(st.get("trips", 0)) + 1
+        st["trips"] = trips
+        cap = max(BREAKER_MAX_COOLDOWN_S, BREAKER_COOLDOWN_S)
+        cooldown = min(cap, BREAKER_COOLDOWN_S * (2 ** (trips - 1)))
+        st["open_until"] = now + cooldown
         reason = (
-            f"{st['consec']} consecutive failures"
+            f"half-open probe failed (trip #{trips})"
+            if half_open_fail
+            else f"{st['consec']} consecutive failures"
             if tripped_consec
             else f"error rate {fails_in_win}/{n} ({err_rate:.0%})"
         )
         st["consec"] = 0
         st["window"].clear()
-        log.warning("[llm] breaker OPEN for %s (%s, skip for %.0fs)", model, reason, BREAKER_COOLDOWN_S)
+        log.warning("[llm] breaker OPEN for %s (%s, skip for %.0fs)", model, reason, cooldown)
 
 
 def reset_breaker() -> None:
@@ -219,8 +230,15 @@ def _endpoint(messages: list) -> tuple[str, str, str]:
     return TEXT_BASE_URL, TEXT_API_KEY, TEXT_MODEL
 
 
-async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000, think: bool = True) -> str:
-    """think=False：抽取/分类类任务关闭推理模型的 thinking 阶段（网关不识别该字段时无副作用）。"""
+async def chat(
+    messages: list,
+    temperature: float = 0.2,
+    max_tokens: int = 4000,
+    think: bool = True,
+    timeout: float | None = None,
+) -> str:
+    """think=False：抽取/分类类任务关闭推理模型的 thinking 阶段（网关不识别该字段时无副作用）。
+    timeout：可选主通道单次等待上限（秒）；默认使用 PRIMARY_CHAT_TIMEOUT，长文本任务（如申论批改）可显式传更大值避免误触发熔断。"""
     base, key, model = _endpoint(messages)
     img = _has_image(messages)
     channel = "main" if img else "text"
@@ -232,6 +250,7 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
         base, key, model = RESCUE_BASE_URL, RESCUE_API_KEY, RESCUE_MODEL
         channel, used_model = "rescue", RESCUE_MODEL
     _require_configured(base, key)
+    primary_timeout = float(timeout) if timeout is not None else PRIMARY_CHAT_TIMEOUT
     t0 = time.perf_counter()
     ok = False
     try:
@@ -245,7 +264,12 @@ async def chat(messages: list, temperature: float = 0.2, max_tokens: int = 4000,
                         headers={"Authorization": f"Bearer {key}"},
                         json=_body(model, messages, temperature, max_tokens, think),
                     )
-                    resp = await (asyncio.wait_for(post_coro, timeout=PRIMARY_CHAT_TIMEOUT) if has_rescue else post_coro)
+                    if has_rescue:
+                        resp = await asyncio.wait_for(post_coro, timeout=primary_timeout)
+                    elif timeout is not None:
+                        resp = await asyncio.wait_for(post_coro, timeout=float(timeout))
+                    else:
+                        resp = await post_coro
                 except (httpx.HTTPError, asyncio.TimeoutError) as e:
                     # 中转站偶发"挂起不回"：批量模式退避重试；普通模式网络/超时异常立即回落 rescue
                     if _main_only() and attempt < max_attempts - 1:
@@ -485,10 +509,16 @@ async def chat_stream(messages: list, temperature: float = 0.2, max_tokens: int 
                 record_llm(ch, m, attempt_ok, (time.perf_counter() - t0) * 1000, img, True)
 
 
-async def chat_fast(messages: list, temperature: float = 0.2, max_tokens: int = 2000, think: bool = True) -> str:
+async def chat_fast(
+    messages: list,
+    temperature: float = 0.2,
+    max_tokens: int = 2000,
+    think: bool = True,
+    timeout: float | None = None,
+) -> str:
     """轻量任务（分类/抽取）：路由与 chat() 一致——主通道优先，备用端点仅在
     主通道 402/403/429 或 5xx 时接管（按成本优先调度：当前主通道单价远低于备用端点）。"""
-    return await chat(messages, temperature=temperature, max_tokens=max_tokens, think=think)
+    return await chat(messages, temperature=temperature, max_tokens=max_tokens, think=think, timeout=timeout)
 
 
 def image_content(images, mime_or_text=None, text=None) -> list:

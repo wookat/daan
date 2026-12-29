@@ -18,7 +18,12 @@ export interface Question {
   correct_ratio?: number | null;
   most_wrong?: string | null;
   image?: string | null;
+  images?: string[];
+  extra_imgs?: string[] | string | null;
+  option_imgs?: Record<string, string | string[]> | string | null;
   image_credit?: string | null;
+  law_status?: string | null;
+  material_hash?: string | null;
   /** 时政题（shizheng_daily / mistakes redo 回源）：id 属 shizheng_questions，不得当题库 id 用 */
   _sz?: boolean;
   /** 错题重练（/api/mistakes/redo）回源时对应的 mistakes.id，answer_log 以 mid 上送让无 qid 行也能推进复习 */
@@ -76,6 +81,11 @@ export interface Mistake {
   type_group?: string | null;
   created_at?: number | string;
   options?: Record<string, string> | null;
+  image?: string | null;
+  images?: string[];
+  extra_imgs?: string[] | string | null;
+  option_imgs?: Record<string, string | string[]> | string | null;
+  law_status?: string | null;
   source?: string | null;
   /** B1：AI 讲解解析出的结构化复盘字段 */
   mistake_analysis?: string | null;
@@ -200,7 +210,8 @@ export interface ShareQuestion {
   question: string;
   options: Record<string, string>;
   image?: string | null;
-  option_imgs?: Record<string, string> | null;
+  images?: string[];
+  option_imgs?: Record<string, string | string[]> | null;
   multi?: boolean;
   answer?: string;
   explanation?: string | null;

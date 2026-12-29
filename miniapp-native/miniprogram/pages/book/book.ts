@@ -37,9 +37,12 @@ import type { FavFolder, FavItem, Mistake } from '../../api/types';
 import { anonUid } from '../../utils/auth';
 import { emptyManualEntry, letterRow, MANUAL_MODULES, manualEntryBody, manualEntryError, manualSavedToast, toggleLetter } from '../../utils/manual-entry';
 import { md } from '../../utils/md';
-import { buildReviewSnap, parseReviewSnap, reviewElapsedSecs, REVIEW_SNAP_KEY, type ReviewResume } from '../../utils/review-snap';
+import { formatDisplayStem, optionImages, preloadQuestionImages, questionImages, sanitizeTuDisplay } from '../../utils/q-imgs';
+import { imgUrl } from '../../utils/request';
+import { buildCompactRemoteSnap, buildReviewSnap, parseReviewSnap, reviewElapsedSecs, REVIEW_SNAP_KEY, type ReviewResume } from '../../utils/review-snap';
 import { nextReviewText, reviewVerdict, streakProgressText, similarRoom, reviewDueLeft, reviewDoneCopy } from '../../utils/review-verdict';
 import { MODULE_NAMES, modName } from '../../utils/stats';
+import { createSwipeTracker } from '../../utils/swipe-nav';
 import { syncTabBar } from '../../utils/tabbar';
 import { confirmDanger, toastOk, toastErrFrom } from '../../utils/toast';
 
@@ -48,7 +51,11 @@ interface MRow extends Mistake {
   typeName: string;
   streakText: string;
   open: boolean;
-  optList: { k: string; v: string; ok: boolean; bad: boolean }[];
+  imgs: string[];
+  displayStem: string;
+  cleanExpl: string;
+  isDeprecatedLaw: boolean;
+  optList: { k: string; v: string; imgs: string[]; ok: boolean; bad: boolean }[];
   attempts?: string[];
 }
 
@@ -147,8 +154,14 @@ function optList(m: Mistake): MRow['optList'] {
   const bad = extractLetter(m.user_answer);
   return Object.keys(o)
     .sort()
-    .filter((k) => (o[k] || '').trim())
-    .map((k) => ({ k, v: o[k], ok: ok.includes(k), bad: bad.includes(k) && !ok.includes(k) }));
+    .filter((k) => (o[k] || '').trim() || optionImages(m, k).length > 0)
+    .map((k) => ({
+      k,
+      v: o[k] || '',
+      imgs: optionImages(m, k).map((u) => imgUrl(u)),
+      ok: ok.includes(k),
+      bad: bad.includes(k) && !ok.includes(k),
+    }));
 }
 
 interface RItem extends Mistake {
@@ -159,6 +172,10 @@ interface RItem extends Mistake {
   streak?: number;
   masteredNow?: boolean;
   nextDays?: number;
+  _picked?: string;
+  _answered?: boolean;
+  _wasCorrect?: boolean;
+  _verdict?: string;
 }
 
 interface RecapRow {
@@ -230,9 +247,13 @@ Page({
     rItems: [] as RItem[],
     rIdx: 0,
     rCur: null as RItem | null,
+    rStem: '',
+    rImgs: [] as string[],
+    rCleanExpl: '',
+    rDeprecatedLaw: false,
     rLetter: '',
     rMulti: false,
-    rOpts: [] as { k: string; text: string; state: string }[],
+    rOpts: [] as { k: string; text: string; imgs: string[]; state: string }[],
     picked: '',
     answered: false,
     wasCorrect: false,
@@ -339,6 +360,7 @@ Page({
   _autoCode: '',
   _aiIntent: false,
   _qStart: 0,
+  _reviewSwipe: createSwipeTracker({ minDx: 56, maxSlope: 0.72, maxMs: 900 }),
   // 分片渲染的全量过滤结果（不进 data，避免整表进 setData 通道）
   _shownAll: [] as MRow[],
   onShow() {
@@ -379,6 +401,10 @@ Page({
         typeName: groupName(x),
         streakText: x.mastered ? '' : streakProgressText(x.review_streak),
         open: false,
+        imgs: questionImages(x).map((u) => imgUrl(u)),
+        displayStem: formatDisplayStem(x.question_text, x.module),
+        cleanExpl: sanitizeTuDisplay(x.explanation),
+        isDeprecatedLaw: x.law_status === 'deprecated',
         optList: optList(x),
       }));
       const modOptions = Array.from(new Set(all.map((x) => x.modName).filter(Boolean)));
@@ -1084,6 +1110,34 @@ Page({
     }
   },
 
+  onPreviewListImg(e: WechatMiniprogram.TouchEvent) {
+    const idx = Number(e.currentTarget.dataset.index);
+    const imgIdx = Number(e.currentTarget.dataset.imgidx) || 0;
+    const m = this.data.shown[idx];
+    const urls = m && m.imgs ? m.imgs : [];
+    if (urls.length) wx.previewImage({ current: urls[imgIdx] || urls[0], urls });
+  },
+  onPreviewReviewImg(e: WechatMiniprogram.TouchEvent) {
+    const idx = Number(e.currentTarget.dataset.idx) || 0;
+    const urls = this.data.rImgs;
+    if (urls.length) wx.previewImage({ current: urls[idx] || urls[0], urls });
+  },
+  onPreviewOptImg(e: WechatMiniprogram.TouchEvent) {
+    const url = String(e.currentTarget.dataset.url || '');
+    if (url) wx.previewImage({ current: url, urls: [url] });
+  },
+  onReviewSwipeStart(e: WechatMiniprogram.TouchEvent) {
+    this._reviewSwipe.start(e, !this.data.reviewing);
+  },
+  onReviewSwipeEnd(e: WechatMiniprogram.TouchEvent) {
+    const dir = this._reviewSwipe.end(e, !this.data.reviewing);
+    if (!dir) return;
+    if (dir === 'prev' && this.data.rIdx > 0) {
+      this.onPrevReview();
+    } else if (dir === 'next' && this.data.answered) {
+      this.onNextReview();
+    }
+  },
   // ---------- 遗忘曲线复习 ----------
   onReviewFromCard() {
     trackEvent('review_entry_click', 'book_card');
@@ -1106,10 +1160,11 @@ Page({
     );
     if (!snap) return;
     wx.setStorageSync(REVIEW_SNAP_KEY, snap);
+    const compact = buildCompactRemoteSnap(snap) || snap;
     if (this._snapTimer) clearTimeout(this._snapTimer);
     this._snapTimer = setTimeout(() => {
       this._snapTimer = 0;
-      saveReviewCur(snap).catch(() => {});
+      saveReviewCur(compact).catch(() => {});
     }, 1500);
   },
   clearSnap() {
@@ -1165,20 +1220,48 @@ Page({
   resetQ() {
     const cur = this.data.rItems[this.data.rIdx] || null;
     const opts = cur && cur.options ? cur.options : null;
-    const rOpts = ['A', 'B', 'C', 'D'].map((k) => ({ k, text: (opts && opts[k]) || '', state: '' }));
     const rLetter = extractLetter(cur ? cur.correct_answer : '');
+    const savedAnswered = !!(cur && cur._answered);
+    const savedPicked = (cur && cur._picked) || '';
+    const savedCorrect = !!(cur && cur._wasCorrect);
+    const savedNextDays = Number(cur && cur.nextDays) || 0;
+    const savedStreak = Number(cur && cur.streak) || 0;
+    const rOpts = ['A', 'B', 'C', 'D'].map((k) => {
+      let state = '';
+      if (savedAnswered) {
+        if (rLetter.includes(k)) state = 'ok';
+        else if (savedPicked.includes(k)) state = 'bad';
+        else state = 'dim';
+      } else if (savedPicked.includes(k)) {
+        state = 'sel';
+      }
+      return {
+        k,
+        text: (opts && opts[k]) || '',
+        imgs: optionImages(cur, k).map((u) => imgUrl(u)),
+        state,
+      };
+    });
+    const rImgs = questionImages(cur).map((u) => imgUrl(u));
     this.setData({
       rCur: cur,
+      rStem: formatDisplayStem(cur ? cur.question_text : '', cur ? cur.module : ''),
+      rImgs,
+      rCleanExpl: sanitizeTuDisplay(cur ? cur.explanation : ''),
+      rDeprecatedLaw: !!(cur && cur.law_status === 'deprecated'),
       rLetter,
       rMulti: rLetter.length > 1,
       rOpts,
-      picked: '',
-      answered: false,
-      wasCorrect: false,
-      nextDays: 0,
-      rStreak: 0,
-      rVerdict: '',
+      picked: savedPicked,
+      answered: savedAnswered,
+      wasCorrect: savedCorrect,
+      nextDays: savedNextDays,
+      rStreak: savedStreak,
+      rVerdict: savedAnswered
+        ? (cur && cur._verdict) || this.verdictFor(cur, savedCorrect, savedStreak, savedNextDays)
+        : '',
     });
+    preloadQuestionImages(this.data.rItems, this.data.rIdx + 1, imgUrl, 3);
     this._qStart = Date.now();
   },
   verdictFor(cur: RItem | null, wasCorrect: boolean, streak: number, nextDays: number): string {
@@ -1229,33 +1312,52 @@ Page({
   async recordReview(correct: boolean, picked?: string) {
     const cur = this.data.rCur;
     if (!cur) return;
+    const idx = this.data.rIdx;
+    const itemRef = this.data.rItems[idx];
     if (cur.extra) {
-      this.setData({ answered: true, wasCorrect: correct, rVerdict: this.verdictFor(cur, correct, 0, 0) });
+      const verdict = this.verdictFor(cur, correct, 0, 0);
+      if (itemRef) {
+        itemRef._answered = true;
+        itemRef._wasCorrect = correct;
+        itemRef._picked = picked || '';
+        itemRef._verdict = verdict;
+      }
+      this.setData({ answered: true, wasCorrect: correct, rVerdict: verdict });
+      this.saveSnap();
       return;
     }
     const rItems = this.data.rItems;
     if (!correct && !cur.requeued) {
-      rItems.push({ ...cur, requeued: true });
+      rItems.push({ ...cur, requeued: true, _answered: false, _picked: '', _wasCorrect: false, _verdict: '' });
     }
-    this.setData({ answered: true, wasCorrect: correct, rItems, rVerdict: this.verdictFor(cur, correct, 0, 0) });
+    const initVerdict = this.verdictFor(cur, correct, 0, 0);
+    if (itemRef) {
+      itemRef._answered = true;
+      itemRef._wasCorrect = correct;
+      itemRef._picked = picked || '';
+      itemRef._verdict = initVerdict;
+    }
+    this.setData({ answered: true, wasCorrect: correct, rItems, rVerdict: initVerdict });
     if (!correct) this.appendSimilar(cur);
     try {
       const res = await postReviewRecord(cur.id, correct, picked, reviewElapsedSecs(this._qStart, Date.now()));
-      const idx = this.data.rIdx;
       const mastered = res.mastered === true;
       const item = this.data.rItems[idx];
       if (item) {
         item.streak = res.streak;
         item.masteredNow = mastered;
         item.nextDays = res.next_review_days;
+        item._verdict = this.verdictFor({ ...cur, masteredNow: mastered }, correct, res.streak, res.next_review_days);
       }
-      this.setData({
-        nextDays: res.next_review_days,
-        rStreak: res.streak,
-        'rCur.streak': res.streak,
-        'rCur.masteredNow': mastered,
-        rVerdict: this.verdictFor({ ...cur, masteredNow: mastered }, correct, res.streak, res.next_review_days),
-      });
+      if (this.data.rIdx === idx) {
+        this.setData({
+          nextDays: res.next_review_days,
+          rStreak: res.streak,
+          'rCur.streak': res.streak,
+          'rCur.masteredNow': mastered,
+          rVerdict: this.verdictFor({ ...cur, masteredNow: mastered }, correct, res.streak, res.next_review_days),
+        });
+      }
     } catch (e) {
       wx.showToast({ title: '记录失败：' + (e as Error).message, icon: 'none' });
     }
@@ -1291,6 +1393,11 @@ Page({
           correct_answer: x.answer,
           explanation: x.hs_explanation || x.explanation || '',
           options: x.options || null,
+          image: x.image || null,
+          images: x.images,
+          extra_imgs: x.extra_imgs,
+          option_imgs: x.option_imgs,
+          law_status: x.law_status,
         }));
       if (add.length) {
         const rItems = this.data.rItems.concat(add);
@@ -1313,6 +1420,12 @@ Page({
     } catch (err) {
       /* 非关键路径 */
     }
+  },
+  onPrevReview() {
+    if (this.data.rIdx <= 0) return;
+    this.setData({ rIdx: this.data.rIdx - 1 });
+    this.resetQ();
+    this.saveSnap();
   },
   onNextReview() {
     if (this.data.rIdx + 1 < this.data.rItems.length) {

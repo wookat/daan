@@ -76,6 +76,7 @@
     </kg-group>
 
     <kg-group title="设置">
+      <kg-row icon="eye-off" title="已排除的题" desc="刷题中标记「已会」的题" value="{{excludedN ? excludedN + ' 题' : ''}}" bind:click="onOpenExcluded" />
       <kg-row icon="package" title="离线题包" value="{{offlineN ? offlineN + ' 个' : ''}}" bind:click="onOffline" />
       <kg-row wx:if="{{remindAvail}}" icon="alarm-clock" title="学习提醒" value="{{reminderOn ? '已开启' : '未开启'}}" bind:click="onReminder" />
       <kg-row icon="refresh-cw" title="数据同步" desc="{{user ? '' : '登录后错题与进度跨设备同步'}}" value="{{user ? '云端' : '仅本机'}}" chevron="{{false}}" bind:click="onCopyUid" />
@@ -84,3 +85,23 @@
     </kg-group>
   </view>
 </scroll-view>
+
+<kg-sheet class="{{tc}}" visible="{{exclOpen}}" title="已排除的题（{{excludedN}}）" bind:close="onCloseExcluded">
+  <view wx:if="{{exclLoading}}" class="excl-empty">正在加载…</view>
+  <view wx:elif="{{!exclList.length}}" class="excl-empty">暂无已排除的题。刷题时点底栏「已会」即可排除已掌握的简单题。</view>
+  <view wx:else class="excl-list">
+    <view wx:for="{{exclList}}" wx:key="question_id" class="excl-row">
+      <view class="excl-main">
+        <view class="excl-hd">
+          <kg-tag wx:if="{{item.module}}" tone="module" module="{{item.module}}">{{item.modLabel}}</kg-tag>
+          <text wx:if="{{item.submodule}}" class="excl-sub">{{item.submodule}}</text>
+        </view>
+        <text class="excl-q q-text">{{item.snippet}}</text>
+      </view>
+      <kg-button variant="ghost" size="sm" disabled="{{exclBusy}}" data-qid="{{item.question_id}}" bind:click="onRestoreExcluded">恢复</kg-button>
+    </view>
+  </view>
+  <view wx:if="{{exclList.length}}" slot="footer" class="excl-ft">
+    <kg-button variant="secondary" size="lg" block loading="{{exclBusy}}" bind:click="onClearExcluded">全部恢复出题</kg-button>
+  </view>
+</kg-sheet>

@@ -915,4 +915,56 @@ def test_r31_r32_option_pct_chart_displacement_and_dangxuan_conflicts(tmp_path):
     )
 
 
+def test_r31_and_r15_catch_author_emphasis_yanyu_and_ziliao_info_orphans():
+    # R31 扩展：言语孤立篇章题（作者特别强调/作者认为）
+    assert (
+        is_missing_parent_material(
+            "yanyu",
+            "逻辑判断",
+            "关于订单农业购销合同缺乏约束力的原因，作者特别强调的是：",
+            "原文强调订单农业难以推行...",
+        )
+        == "yanyu_orphan_passage"
+    )
+    assert (
+        is_missing_parent_material(
+            "yanyu",
+            "细节理解",
+            "作者认为影响载人空间站发射和运行安全的最大因素在于",
+            "定位文章第三段可得...",
+        )
+        == "yanyu_orphan_passage"
+    )
+    # 完整长文段中含“作者认为”不得误杀
+    assert (
+        is_missing_parent_material(
+            "yanyu",
+            "中心理解",
+            "近年来，我国大力发展数字经济，推动制造业向智能化、绿色化转型升级。数字技术不仅提升了生产效率，还重塑了产业链协同模式。作者认为，未来推动经济高质量发展的核心在于：",
+            "文段重点强调数字技术推动制造业转型。",
+        )
+        is None
+    )
+    # R15 扩展：资料分析缺失图表但题干以“关于…，以下信息能够从上述资料中推出”或“以下信息中，能够从上述资料中推出”开头
+    assert (
+        is_ziliao_missing_material(
+            "ziliao",
+            "关于2018年4月手机产量前12位的省市手机产量，以下信息能够从上述资料中推出的有几条？ ①2018年1~4月，有3个省市...",
+            None,
+            "全国56479.3万部...",
+        )
+        == "ziliao_missing_text_material"
+    )
+    assert (
+        is_ziliao_missing_material(
+            "ziliao",
+            "以下信息中，能够从上述资料中推出的有几条？ ①2017年3月，国内手机市场上市新机型100多款 ②2018年3月...",
+            None,
+            "材料未给2017年3月数据...",
+        )
+        == "ziliao_missing_text_material"
+    )
+
+
+
 

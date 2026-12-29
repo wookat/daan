@@ -211,6 +211,10 @@ export interface SearchDetail extends SearchBrief {
   answer: string;
   explanation?: string | null;
   tag3?: string | null;
+  image?: string | null;
+  images?: string[];
+  option_imgs?: Record<string, string | string[]> | null;
+  law_status?: string | null;
 }
 export function searchQuestion(qid: number): Promise<SearchDetail> {
   return request<SearchDetail>('/api/search/question/' + qid);
@@ -330,8 +334,45 @@ export interface ReviewSnap {
 export function fetchReviewCur(): Promise<{ snap?: ReviewSnap }> {
   return request<{ snap?: ReviewSnap }>('/api/review/cur?uid=' + encodeURIComponent(anonUid()));
 }
-export function saveReviewCur(snap: ReviewSnap | null): Promise<void> {
+export function saveReviewCur(snap: ReviewSnap | Record<string, unknown> | null): Promise<void> {
   return request<void>('/api/review/cur', { method: 'POST', data: { uid: anonUid(), snap } });
+}
+
+// ---------- 已会 / 排除题目 ----------
+
+export interface ExcludedQuestionItem {
+  question_id: number;
+  module?: string | null;
+  submodule?: string | null;
+  question?: string;
+  created_at?: number;
+}
+
+export function excludeQuestion(questionId: number): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>('/api/excluded_questions', {
+    method: 'POST',
+    data: { uid: anonUid(), question_id: questionId },
+  });
+}
+
+export function unexcludeQuestion(questionId: number): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(
+    '/api/excluded_questions/' + questionId + '?uid=' + encodeURIComponent(anonUid()),
+    { method: 'DELETE' }
+  );
+}
+
+export function fetchExcludedQuestions(limit = 100): Promise<{ items: ExcludedQuestionItem[]; total: number }> {
+  return request<{ items: ExcludedQuestionItem[]; total: number }>(
+    '/api/excluded_questions?uid=' + encodeURIComponent(anonUid()) + '&limit=' + limit
+  );
+}
+
+export function clearExcludedQuestions(): Promise<{ ok: boolean; cleared?: number }> {
+  return request<{ ok: boolean; cleared?: number }>(
+    '/api/excluded_questions?uid=' + encodeURIComponent(anonUid()),
+    { method: 'DELETE' }
+  );
 }
 
 export interface ReinforceItem {

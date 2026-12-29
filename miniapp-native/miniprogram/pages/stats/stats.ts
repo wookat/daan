@@ -3,7 +3,8 @@ import { fetchCheckinSummary, fetchGrowth, fetchProfile, trackEvent } from '../.
 import type { GrowthResp } from '../../api/types';
 import { fetchExamAttempts, fetchShenlunStats } from '../../api/exam';
 import type { ShenlunStats } from '../../api/exam-types';
-import { fetchMasteryMap, fetchStats, type StatsResp } from '../../api/grow';
+import { fetchLeaderboard, fetchMasteryMap, fetchStats, type StatsResp } from '../../api/grow';
+import { formatStudyDuration, leaderboardPreviewSummary } from '../../utils/leaderboard';
 import { examTrend, type ExamTrend } from '../../utils/kg-exam-report';
 import { buildHeatmap, dayCountMap, fmtTs, streakFromDays, weekLabel, type HeatCell } from '../../utils/cn-date';
 import { dayKey, loadPStats, modName, type PStats } from '../../utils/stats';
@@ -182,6 +183,10 @@ Page({
     kmCovText: '',
     // 考点地图（本机 bySub）
     subMap: [] as SubGroup[],
+    // 本周全站排行榜预览
+    lbHeadline: '每日 / 每周全站排行榜',
+    lbSubline: '与同期考友比拼题量、学习用时与正确率',
+    lbTop3: [] as Array<{ rank: number; name: string; answered: number; dur: string; is_me?: boolean }>,
   },
   _pstats: { byModule: {}, days: {} } as PStats,
   _growth: null as GrowthResp | null,
@@ -201,7 +206,27 @@ Page({
     this.loadSlStats();
     this.loadMastery();
     this.loadExamTrend();
+    this.loadLeaderboardPreview();
     this.load();
+  },
+  async loadLeaderboardPreview() {
+    try {
+      const d = await fetchLeaderboard('week', 'count', 3);
+      const p = leaderboardPreviewSummary(d);
+      this.setData({
+        lbHeadline: p.headline,
+        lbSubline: p.subline,
+        lbTop3: p.top3.map((r) => ({
+          rank: r.rank,
+          name: r.name,
+          answered: r.answered,
+          dur: formatStudyDuration(r.study_secs),
+          is_me: r.is_me,
+        })),
+      });
+    } catch (e) {
+      /* 非关键路径 */
+    }
   },
 
   // ---------- 派生量（H5 computed）----------
@@ -473,6 +498,12 @@ Page({
   },
   onGoMasteryMap() {
     wx.navigateTo({ url: '/pkgGrow/mastery-map/mastery-map' });
+  },
+  onGoLeaderboard() {
+    wx.navigateTo({ url: '/pkgGrow/leaderboard/leaderboard' });
+  },
+  onGoBook() {
+    wx.switchTab({ url: '/pages/book/book' });
   },
   onGoWeekly() {
     wx.navigateTo({ url: '/pkgGrow/weekly-report/weekly-report' });

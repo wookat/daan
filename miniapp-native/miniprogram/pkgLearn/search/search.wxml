@@ -34,7 +34,7 @@
           <view class="stem q-text"><text wx:for="{{codeHit.segs}}" wx:key="index" class="{{item.hi ? 'hi' : ''}}">{{item.t}}</text></view>
           <view wx:if="{{detailWant === codeHit.id && detailId !== codeHit.id}}" class="q-loading"><t-skeleton theme="text" animation="gradient" /></view>
           <view wx:if="{{detail && detailId === codeHit.id}}" class="q-detail">
-            <kg-question-view options="{{detail.options}}" answer="{{detail.answer}}" explanation="{{detail.explanation}}" dense />
+            <kg-question-view module="{{detail.module}}" image="{{detail.image || ''}}" images="{{detail.images || []}}" optionImgs="{{detail.option_imgs || null}}" lawStatus="{{detail.law_status || ''}}" options="{{detail.options}}" answer="{{detail.answer}}" explanation="{{detail.explanation}}" dense />
             <view class="d-acts">
               <kg-button variant="secondary" size="sm" icon="sparkles" bind:click="onAsk">AI 详解本题</kg-button>
               <kg-button variant="text" size="sm" icon="copy" bind:click="onCopyLink">复制题号</kg-button>
@@ -54,7 +54,7 @@
             <view class="stem q-text"><text wx:for="{{item.segs}}" wx:for-item="s" wx:key="index" class="{{s.hi ? 'hi' : ''}}">{{s.t}}</text></view>
             <view wx:if="{{detailWant === item.id && detailId !== item.id}}" class="q-loading"><t-skeleton theme="text" animation="gradient" /></view>
             <view wx:if="{{detail && detailId === item.id}}" class="q-detail">
-              <kg-question-view options="{{detail.options}}" answer="{{detail.answer}}" explanation="{{detail.explanation}}" dense />
+              <kg-question-view module="{{detail.module}}" image="{{detail.image || ''}}" images="{{detail.images || []}}" optionImgs="{{detail.option_imgs || null}}" lawStatus="{{detail.law_status || ''}}" options="{{detail.options}}" answer="{{detail.answer}}" explanation="{{detail.explanation}}" dense />
               <view class="d-acts">
                 <kg-button variant="secondary" size="sm" icon="sparkles" bind:click="onAsk">AI 详解本题</kg-button>
                 <kg-button variant="text" size="sm" icon="copy" bind:click="onCopyLink">复制题号</kg-button>

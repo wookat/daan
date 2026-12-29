@@ -1,4 +1,10 @@
 import { authLogout, fetchCheckinBadges, fetchGrowth, fetchReminders } from '../../api/index';
+import {
+  clearExcludedQuestions,
+  fetchExcludedQuestions,
+  unexcludeQuestion,
+  type ExcludedQuestionItem,
+} from '../../api/learn';
 import { fetchCommentInbox, pkMine } from '../../api/social';
 import type { CheckinBadgesResp } from '../../api/types';
 import { anonUid, clearAuth, getAuthUser, getToken } from '../../utils/auth';
@@ -6,7 +12,7 @@ import { subscribeAvailable } from '../../utils/config';
 import { THEME_ACCENTS, THEME_MODES, themeAccent, themeMode, setThemeAccent, setThemeMode, type ThemeAccent, type ThemeMode } from '../../utils/theme';
 import { buildMedals, type Medal } from '../../utils/kg-medals';
 import { listPacks } from '../../utils/offline-pack';
-import { loadPStats, streakDays } from '../../utils/stats';
+import { loadPStats, modName, streakDays } from '../../utils/stats';
 import { syncTabBar } from '../../utils/tabbar';
 import { confirmDanger, toastInfo, toastOk } from '../../utils/toast';
 
@@ -29,6 +35,11 @@ Page({
     mastered: 0,
     mistakeN: 0,
     offlineN: 0,
+    excludedN: 0,
+    exclOpen: false,
+    exclLoading: false,
+    exclBusy: false,
+    exclList: [] as Array<ExcludedQuestionItem & { modLabel: string; snippet: string }>,
     version: '',
     themeModes: THEME_MODES.map((m) => ({ value: m.key, label: m.label })),
     themeAccents: THEME_ACCENTS,
@@ -61,10 +72,72 @@ Page({
       accKey: themeAccent(),
     });
     this.recomputeMedals();
+    this.loadExcludedCount();
     this.loadBadges();
     this.loadGrowth();
     this.loadReminder();
     this.loadSocial();
+  },
+  async loadExcludedCount() {
+    try {
+      const d = await fetchExcludedQuestions(100);
+      this.setData({ excludedN: Number(d.total ?? (d.items || []).length) || 0 });
+    } catch (e) {
+      /* 非关键路径 */
+    }
+  },
+  async onOpenExcluded() {
+    this.setData({ exclOpen: true, exclLoading: true });
+    try {
+      const d = await fetchExcludedQuestions(100);
+      const list = (d.items || []).map((it) => ({
+        ...it,
+        modLabel: modName(it.module || ''),
+        snippet: String(it.question || '题目 #' + it.question_id).replace(/\s+/g, ' ').slice(0, 60),
+      }));
+      this.setData({ exclList: list, excludedN: Number(d.total ?? list.length) || list.length });
+    } catch (e) {
+      toastInfo('加载失败，请稍后重试');
+    } finally {
+      this.setData({ exclLoading: false });
+    }
+  },
+  onCloseExcluded() {
+    this.setData({ exclOpen: false });
+  },
+  async onRestoreExcluded(e: WechatMiniprogram.TouchEvent) {
+    const qid = Number(e.currentTarget.dataset.qid);
+    if (!qid || this.data.exclBusy) return;
+    this.setData({ exclBusy: true });
+    try {
+      await unexcludeQuestion(qid);
+      const next = this.data.exclList.filter((x) => x.question_id !== qid);
+      this.setData({ exclList: next, excludedN: Math.max(0, this.data.excludedN - 1) });
+      toastOk('已恢复出题');
+    } catch (err) {
+      toastInfo('恢复失败：' + (err as Error).message);
+    } finally {
+      this.setData({ exclBusy: false });
+    }
+  },
+  async onClearExcluded() {
+    if (!this.data.exclList.length || this.data.exclBusy) return;
+    const ok = await confirmDanger({
+      title: '全部恢复出题？',
+      content: `将恢复全部 ${this.data.excludedN} 道已排除题目，它们会重新进入随机刷题`,
+      confirmText: '全部恢复',
+    });
+    if (!ok) return;
+    this.setData({ exclBusy: true });
+    try {
+      await clearExcludedQuestions();
+      this.setData({ exclList: [], excludedN: 0, exclOpen: false });
+      toastOk('已全部恢复');
+    } catch (err) {
+      toastInfo('恢复失败：' + (err as Error).message);
+    } finally {
+      this.setData({ exclBusy: false });
+    }
   },
   // 成就勋章：本机 bestStreak + 服务端累计/连签/已斩错题，任一数据回来即重算
   recomputeMedals() {

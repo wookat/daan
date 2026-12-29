@@ -252,3 +252,14 @@
 .theme-acc.on { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); font-weight: var(--fw-medium); }
 .acc-dot { width: 10px; height: 10px; border-radius: var(--r-full); }
 .acc-t { font-size: var(--fs-sub); }
+
+/* 已排除的题管理面板 */
+.excl-empty { padding: var(--sp-24) var(--sp-8); text-align: center; font-size: var(--fs-sub); color: var(--ink-3); line-height: 1.6; }
+.excl-list { display: flex; flex-direction: column; }
+.excl-row { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-12) 0; border-bottom: 1px solid var(--line); }
+.excl-row:last-child { border-bottom: none; }
+.excl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.excl-hd { display: flex; align-items: center; gap: var(--sp-8); }
+.excl-sub { font-size: var(--fs-caption); color: var(--ink-3); }
+.excl-q { font-size: var(--fs-sub); color: var(--ink); line-height: 1.5; }
+.excl-ft { padding-top: var(--sp-12); }
