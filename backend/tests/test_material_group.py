@@ -178,18 +178,25 @@ def test_dashboard_flagged_count_uses_hs_down_partial_index(client):
     MULTI-INDEX OR 再逐活跃题回宽行看 hs_down（生产副本冷读 237 MB，管理台首访 11 s）；
     COALESCE 形式才选 idx_q_hs_down 部分索引，且与 OR 形式结果一致。"""
     conn = db.get_conn()
-    conn.execute("UPDATE questions SET hs_down=2 WHERE id=(SELECT MIN(id) FROM questions)")
-    conn.execute("UPDATE questions SET hs_down=3, disabled=1 WHERE id=(SELECT MAX(id) FROM questions)")
+    conn.execute("UPDATE questions SET hs_down=0")
+    min_id = conn.execute("SELECT MIN(id) FROM questions WHERE COALESCE(disabled,0)=0").fetchone()[0]
+    max_id = conn.execute("SELECT MAX(id) FROM questions WHERE id != ?", (min_id,)).fetchone()[0]
+    conn.execute("UPDATE questions SET hs_down=2, disabled=0 WHERE id=?", (min_id,))
+    conn.execute("UPDATE questions SET hs_down=3, disabled=1 WHERE id=?", (max_id,))
     conn.commit()
-    sql = "SELECT COUNT(*) FROM questions WHERE hs_down>0 AND COALESCE(disabled,0)=0"
-    plan = _plan(conn, sql)
-    assert "idx_q_hs_down" in plan and "MULTI-INDEX OR" not in plan
-    legacy = conn.execute(
-        "SELECT COUNT(*) FROM questions WHERE hs_down>0 AND (disabled IS NULL OR disabled=0)"
-    ).fetchone()[0]
-    assert conn.execute(sql).fetchone()[0] == legacy == 1
-    conn.close()
-    assert db._admin_dashboard_uncached()["health"]["flagged"] == 1
+    try:
+        sql = "SELECT COUNT(*) FROM questions WHERE hs_down>0 AND COALESCE(disabled,0)=0"
+        plan = _plan(conn, sql)
+        assert "idx_q_hs_down" in plan and "MULTI-INDEX OR" not in plan
+        legacy = conn.execute(
+            "SELECT COUNT(*) FROM questions WHERE hs_down>0 AND (disabled IS NULL OR disabled=0)"
+        ).fetchone()[0]
+        assert conn.execute(sql).fetchone()[0] == legacy == 1
+        assert db._admin_dashboard_uncached()["health"]["flagged"] == 1
+    finally:
+        conn.execute("UPDATE questions SET hs_down=0, disabled=0 WHERE id IN (?,?)", (min_id, max_id))
+        conn.commit()
+        conn.close()
 
 
 def test_tag3_pick_index_covers_module_filter(client):
