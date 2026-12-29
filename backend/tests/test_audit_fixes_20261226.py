@@ -2,8 +2,6 @@
 import base64
 import io
 import json
-import os
-import sqlite3
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -17,7 +15,6 @@ from app.services import engine
 from app.services import interview
 from app.services import kb
 from app.services import llm
-from app.services import mock_event
 from app.services import report
 from app.services import sse
 from tests.conftest import seed_questions
