@@ -8,6 +8,8 @@ import time
 import xml.etree.ElementTree as ET
 from urllib.parse import quote
 
+import pytest
+
 from app import db
 from app.seo import pages
 
@@ -244,6 +246,8 @@ def test_pk_landing_uses_lp_assets_og_card_and_dims(client):
 
 def test_crawler_stats_recognizes_ai_search_bots():
     script = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "crawler_stats.py")
+    if not os.path.exists(script):
+        pytest.skip("ops script moved to private daan-data repo")
     spec = importlib.util.spec_from_file_location("crawler_stats_seo", script)
     assert spec and spec.loader
     cs = importlib.util.module_from_spec(spec)

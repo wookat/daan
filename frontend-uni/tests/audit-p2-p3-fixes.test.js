@@ -1,8 +1,10 @@
 // 全栈代码审查 P2/P3 前端、管理台、落地页与工具链专项回归测试
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseSseEvents, trackReplayPayload } from '../src/api/api-policy.js';
+
+const HAS_LANDING = existsSync(fileURLToPath(new URL('../../landing/index.html', import.meta.url)));
 
 const rootRead = (rel) => readFileSync(fileURLToPath(new URL('../../' + rel, import.meta.url)), 'utf8');
 
@@ -113,7 +115,7 @@ describe('P2-F8/F12/Infra: 落地页、管理后台与工具路径', () => {
     expect(gov).toContain('/api/admin/governance?refresh=1');
   });
 
-  it('landing/index.html 统一支持邮箱与题库口径，并具备多端视图切换与动效降级', () => {
+  it.skipIf(!HAS_LANDING)('landing/index.html 统一支持邮箱与题库口径，并具备多端视图切换与动效降级', () => {
     const lp = rootRead('landing/index.html');
     expect(lp).not.toContain('wookat@qq.com');
     expect(lp).not.toContain('63,992');

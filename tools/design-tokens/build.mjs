@@ -632,17 +632,20 @@ export function runChecks(tree, flat, { zalizeCss }) {
 export async function generate(tree = JSON.parse(fs.readFileSync(TOKENS_PATH, 'utf8'))) {
   const flat = flatten(tree);
   const icons = loadIconPaths();
+  const files = {
+    [OUTPUTS.scss]: emitScss(flat),
+    [OUTPUTS.css]: emitCss(flat, tree),
+    [OUTPUTS.moduleMetaJs]: emitModuleMetaJs(tree),
+  };
+  if (fs.existsSync(MP)) {
+    files[OUTPUTS.wxss] = emitWxss(flat, tree);
+    files[OUTPUTS.moduleMetaTs] = emitModuleMetaTs(tree);
+    files[OUTPUTS.iconPathsTs] = emitIconPathsTs(icons);
+  }
   return {
     tree,
     flat,
-    files: {
-      [OUTPUTS.scss]: emitScss(flat),
-      [OUTPUTS.css]: emitCss(flat, tree),
-      [OUTPUTS.wxss]: emitWxss(flat, tree),
-      [OUTPUTS.moduleMetaJs]: emitModuleMetaJs(tree),
-      [OUTPUTS.moduleMetaTs]: emitModuleMetaTs(tree),
-      [OUTPUTS.iconPathsTs]: emitIconPathsTs(icons),
-    },
+    files,
   };
 }
 

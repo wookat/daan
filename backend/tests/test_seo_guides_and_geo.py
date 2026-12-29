@@ -7,6 +7,8 @@ import re
 
 from urllib.parse import quote
 
+import pytest
+
 from app.seo.guides import GUIDES
 
 from .conftest import seed_questions
@@ -159,6 +161,8 @@ def test_tiku_hub_module_and_papers_geo_upgrades(client):
 
 def test_access_log_report_tracks_new_ai_bots_and_guide_segment():
     script = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "access_log_report.py")
+    if not os.path.exists(script):
+        pytest.skip("ops script moved to private daan-data repo")
     spec = importlib.util.spec_from_file_location("access_log_report_geo", script)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)

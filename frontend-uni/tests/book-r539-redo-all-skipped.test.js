@@ -2,10 +2,12 @@
 // 服务端只回 items，前端只能在 0 题时提示。现服务端回 skipped（本次加载口径），redoAll 沿用 R527 redoNote →
 // 练习页开场 toast「已加载 N 题，另 M 题为手录/无题库原题，无法重练」；旧后端无 skipped 字段时行为不变。
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { redoSkippedNote } from '../src/book/book-redo-skipped.js';
-import { redoSkippedNote as mpRedoSkippedNote } from '../../miniapp-native/miniprogram/utils/redo-note.ts';
+
+const HAS_MP = existsSync(fileURLToPath(new URL('../../miniapp-native/miniprogram/utils/redo-note.ts', import.meta.url)));
+const mpRedoSkippedNote = HAS_MP ? (await import('../../miniapp-native/miniprogram/utils/redo-note.ts')).redoSkippedNote : null;
 
 const BOOK = readFileSync(new URL('../src/pages/book/book.vue', import.meta.url), 'utf8')+readFileSync(new URL('../src/pages/book/review-ops.js', import.meta.url), 'utf8');
 const mp = (p) => readFileSync(fileURLToPath(new URL('../../miniapp-native/miniprogram/' + p, import.meta.url)), 'utf8');
@@ -45,7 +47,7 @@ describe('redoAll 部分匹配说明（H5）', () => {
   });
 });
 
-describe('小程序同口径', () => {
+describe.skipIf(!HAS_MP)('小程序同口径', () => {
   it('utils/redo-note 文案与 H5 逐字相同', () => {
     for (const [s, l] of [[3, 2], [5, 1], [3, 3], [3, 0], [2, 5], [undefined, undefined]]) {
       expect(mpRedoSkippedNote(s, l)).toBe(redoSkippedNote(s, l));

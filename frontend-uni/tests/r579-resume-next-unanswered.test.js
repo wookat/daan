@@ -3,9 +3,12 @@
 // 点进却落在第 3 题的错答反馈态（顶栏 3/10、toast「第 3/10 题」），要再按一次「下一题」。
 // 修法：resumeIndex 快照 idx 停在已答题则接着其后第一道未答题；parsePendingPractice/parseRemotePractice 透出 next（1 基），hero 改用 next。
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { adoptPracticeResume, parsePendingPractice, parseRemotePractice, resumeIndex } from '../src/practice/practice-progress.js';
-import { adoptPracticeResume as mpAdopt, resumeIndex as mpResumeIndex } from '../../miniapp-native/miniprogram/utils/practice-progress.ts';
+
+const HAS_MP = existsSync(new URL('../../miniapp-native/miniprogram/utils/practice-progress.ts', import.meta.url));
+const mpMod = HAS_MP ? await import('../../miniapp-native/miniprogram/utils/practice-progress.ts') : {};
+const { adoptPracticeResume: mpAdopt, resumeIndex: mpResumeIndex } = mpMod;
 
 const q = (id, picked = '') => ({ id, stem: 's' + id, options: { A: 'a', B: 'b' }, answer: 'A', _picked: picked });
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -73,7 +76,7 @@ describe('调用方接线（源锁）', () => {
   });
 });
 
-describe('小程序同口径（落点；首页续练卡显「已做 n/N」不涉题号）', () => {
+describe.skipIf(!HAS_MP)('小程序同口径（落点；首页续练卡显「已做 n/N」不涉题号）', () => {
   it('resumeIndex 与 H5 同结果', () => {
     const cases = [
       [[q(1, 'A'), q(2, 'B'), q(3, 'B'), q(4), q(5)], 2],

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+const HAS_DEPLOY = existsSync(fileURLToPath(new URL('../../deploy/cf-pages/_headers', import.meta.url)));
 import {
   createScratchStore,
   renderAllStrokes,
@@ -144,7 +146,7 @@ describe('练习页与模考页草稿本接线 + 统一账号直换 JWT 契约',
     expect(await fetchCentralSsoToken(1000)).toBeUndefined();
   });
 
-  it('CSP connect-src 放行 account.zalize.com 且与 _headers 逐字节同步', () => {
+  it.skipIf(!HAS_DEPLOY)('CSP connect-src 放行 account.zalize.com 且与 _headers 逐字节同步', () => {
     const hdr = read('../../deploy/cf-pages/_headers');
     const fn = read('../../deploy/cf-pages/functions/[[path]].js');
     expect(hdr).toContain('https://account.zalize.com');

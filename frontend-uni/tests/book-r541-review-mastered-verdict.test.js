@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { reviewVerdict, reviewSummary } from '../src/review/review-summary.js';
 import { buildReviewSnap, parseReviewSnap } from '../src/review/review-snap.js';
-import { reviewVerdict as mpReviewVerdict } from '../../miniapp-native/miniprogram/utils/review-verdict.ts';
+
+const HAS_MP = existsSync(fileURLToPath(new URL('../../miniapp-native/miniprogram/utils/review-verdict.ts', import.meta.url)));
+const mpReviewVerdict = HAS_MP ? (await import('../../miniapp-native/miniprogram/utils/review-verdict.ts')).reviewVerdict : null;
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 
@@ -97,7 +99,7 @@ describe('R541 源锁', () => {
     expect(vue).not.toContain("'答对了！连对 ' + streak + ' 次'");
   });
 
-  it('小程序复习卡同口径：类型含 mastered、wxml 只渲染 rVerdict、record 写回条目 streak/masteredNow（Mistake.mastered 是服务端 0/1 列，另起字段避免类型冲突）', () => {
+  it.skipIf(!HAS_MP)('小程序复习卡同口径：类型含 mastered、wxml 只渲染 rVerdict、record 写回条目 streak/masteredNow（Mistake.mastered 是服务端 0/1 列，另起字段避免类型冲突）', () => {
     const types = read('../../miniapp-native/miniprogram/api/types.ts');
     const ts = read('../../miniapp-native/miniprogram/pages/book/book.ts');
     const wxml = read('../../miniapp-native/miniprogram/pages/book/book.wxml');
@@ -112,7 +114,7 @@ describe('R541 源锁', () => {
   });
 });
 
-describe('R541 小程序 reviewVerdict 与 H5 同结构（小程序用「解析」且不带 ✓，历史口径）', () => {
+describe.skipIf(!HAS_MP)('R541 小程序 reviewVerdict 与 H5 同结构（小程序用「解析」且不带 ✓，历史口径）', () => {
   it('掌握态 / 未掌握态 / requeue / 答错 / extra', () => {
     expect(mpReviewVerdict({ wasCorrect: true, streak: 6, nextDays: 30, mastered: true })).toBe('答对了！连对 6 次 · 已掌握，移出复习计划');
     expect(mpReviewVerdict({ wasCorrect: true, streak: 2, nextDays: 3, mastered: false })).toBe('答对了！连对 2 次（下次复习：3 天后）');

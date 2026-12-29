@@ -2,11 +2,12 @@
 // 细分名以「组名+分隔符」开头 10702 行（常识-法律-xx → 「法律」+「法律-xx」；逻辑判断(加强削弱)），
 // 非测试错题 4/287；无分隔符前缀（政治常识 / 增长率比较）2222 行不切。只改展示，筛选值与 redo qtype 不变。
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fineTypeLabel, qtypeName } from '../src/utils/type-label.js';
 
 const BOOK = readFileSync(new URL('../src/pages/book/book.vue', import.meta.url), 'utf8')+readFileSync(new URL('../src/pages/book/review-ops.js', import.meta.url), 'utf8');
-const MP_BOOK = readFileSync(new URL('../../miniapp-native/miniprogram/pages/book/book.ts', import.meta.url), 'utf8');
+const mpBookUrl = new URL('../../miniapp-native/miniprogram/pages/book/book.ts', import.meta.url);
+const MP_BOOK = existsSync(mpBookUrl) ? readFileSync(mpBookUrl, 'utf8') : null;
 
 // R567 生产复验 FAIL（P1，R545 起既有）：库内 question_type 已被后端 norm_qtype 去过「常识判断-」成「法律-个税」，
 // H5 tagName 再无条件去首段成「个税」→ 细分 chip 筛选值 / redo qtype=个税 与库内不等 → /api/mistakes/redo 回 0 题「未能匹配到题库原题」。
@@ -31,8 +32,10 @@ describe('qtypeName 与后端 norm_qtype 同口径', () => {
   it('H5 tagName 与小程序 tagName 均走该口径（redo qtype = 库内 question_type）', () => {
     expect(BOOK).toContain("if (!qt || ANSWER_FORMATS.includes(qt)) return this.modName(m.module);\n      return qtypeName(qt);");
     expect(BOOK).not.toContain("qt.split('-').slice(1).join('-') : qt;\n    },");
-    expect(MP_BOOK).toContain("const QTYPE_MOD_PREFIXES = ['资料分析', '数量关系', '言语理解', '判断推理', '常识判断', '常识', '时政'];");
-    expect(MP_BOOK).toContain('return QTYPE_MOD_PREFIXES.includes(qt.slice(0, i)) && rest ? rest : qt;');
+    if (MP_BOOK) {
+      expect(MP_BOOK).toContain("const QTYPE_MOD_PREFIXES = ['资料分析', '数量关系', '言语理解', '判断推理', '常识判断', '常识', '时政'];");
+      expect(MP_BOOK).toContain('return QTYPE_MOD_PREFIXES.includes(qt.slice(0, i)) && rest ? rest : qt;');
+    }
   });
 });
 

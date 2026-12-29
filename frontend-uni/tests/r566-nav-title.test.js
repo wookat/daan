@@ -1,8 +1,10 @@
 // R566：H5 练习页导航栏标题随会话来源（R565-1：按卷练习顶栏静态「刷题」，小程序早已显示卷名）。
 // 生产 375 截图（r565 prod paper-complete）：顶栏「刷题」+ 内容头「本卷练完 · <卷名>」；小程序 navTitleFor 返回 ptitle。
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { practiceNavTitle, practicePageOnTop, PRACTICE_TITLE_DEFAULT } from '../src/practice/practice-title.js';
+
+const HAS_MP = existsSync(new URL('../../miniapp-native/miniprogram', import.meta.url));
 
 const PRACTICE =
   readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8') +
@@ -48,7 +50,7 @@ describe('practiceNavTitle', () => {
     expect(practiceNavTitle({ session: true }, mod)).toBe('综合 · 专项练习');
     expect(practiceNavTitle({ session: true, module: 'yanyu' })).toBe('综合 · 专项练习');
   });
-  it('与小程序 navTitleFor 同口径：卷名优先 / 错题重练 / 强化练习 / 模块 · 子模块 / 专项练习', () => {
+  it.skipIf(!HAS_MP)('与小程序 navTitleFor 同口径：卷名优先 / 错题重练 / 强化练习 / 模块 · 子模块 / 专项练习', () => {
     const mini = readFileSync(new URL('../../miniapp-native/miniprogram/pages/practice/practice.ts', import.meta.url), 'utf8');
     expect(mini).toContain('if (a.ptitle) return a.ptitle;');
     expect(mini).toContain("if (a.mode === 'redo' || a.mode === 'redoset') return '错题重练';");

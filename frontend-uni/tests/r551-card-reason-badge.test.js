@@ -1,7 +1,9 @@
 // R551：H5 错题本列表卡直接显示「错因」标签，与小程序 m-meta-warn 对齐；未掌握可点直达更多操作层的错因自评
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+const HAS_MP = existsSync(fileURLToPath(new URL('../../miniapp-native/miniprogram', import.meta.url)));
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const book = read('../src/pages/book/book.vue')+read('../src/pages/book/review-ops.js');
@@ -20,7 +22,7 @@ describe('R551 列表卡错因标签', () => {
     expect(book).toContain('.pbadge-hit, .rzbadge-hit { position: relative; z-index: 1;');
     expect(book).toContain('<view v-if="!moreSheet.m.mastered" class="reasons more-reasons">');
   });
-  it('小程序既有口径不变：m-meta-warn 直显 error_reason', () => {
+  it.skipIf(!HAS_MP)('小程序既有口径不变：m-meta-warn 直显 error_reason', () => {
     const wxml = read('../../miniapp-native/miniprogram/pages/book/book.wxml');
     expect(wxml).toContain('<text wx:if="{{item.error_reason}}" class="m-meta-warn">{{item.error_reason}}</text>');
   });

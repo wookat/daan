@@ -1,7 +1,9 @@
 // R544：生产 UX 走查（2026-09-08，kaogong.zalize.com rev 74a5d62a）四项用户可感知差距的源锁与口径测试
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+const HAS_MP = existsSync(fileURLToPath(new URL('../../miniapp-native/miniprogram', import.meta.url)));
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const book = read('../src/pages/book/book.vue')+read('../src/pages/book/review-ops.js');
@@ -66,18 +68,18 @@ describe('R544-5 历次作答合并复习记录（/api/attempts source=practice|
   });
 });
 
-describe('R544 小程序同口径', () => {
+describe.skipIf(!HAS_MP)('R544 小程序同口径', () => {
   // PR #805 起雷达图由 kg-chart-radar 自绘组件迁到 stats.ts 内 optRadar（echarts option），「未练」标签在 indicator.name 上
-  const statsTs = read('../../miniapp-native/miniprogram/pages/stats/stats.ts');
-  const statsWxml = read('../../miniapp-native/miniprogram/pages/stats/stats.wxml');
-  const bookTs = read('../../miniapp-native/miniprogram/pages/book/book.ts');
-  const apiTs = read('../../miniapp-native/miniprogram/api/index.ts');
   it('雷达标签 n===0 → 未练；最薄弱/去补弱文案按 weakAxes.length>=2', () => {
+    const statsTs = read('../../miniapp-native/miniprogram/pages/stats/stats.ts');
+    const statsWxml = read('../../miniapp-native/miniprogram/pages/stats/stats.wxml');
     expect(statsTs).toMatch(/`\$\{a\.name\} \$\{a\.n \? a\.pct \+ '%' : '未练'\}`/);
     expect(statsWxml).toMatch(/\{\{weakAxes\.length >= 2 \? '最薄弱' : '已练模块'\}\}/);
     expect(statsWxml).toMatch(/\{\{weakAxes\.length >= 2 \? '去补弱' : '继续练'\}\} ›/);
   });
   it('复习上送 picked；历次作答行带来源', () => {
+    const bookTs = read('../../miniapp-native/miniprogram/pages/book/book.ts');
+    const apiTs = read('../../miniapp-native/miniprogram/api/index.ts');
     expect(apiTs).toMatch(/postReviewRecord\(mid: number, correct: boolean, picked\?: string, secs\?: number\)/);
     expect(bookTs).toMatch(/postReviewRecord\(cur\.id, correct, picked, reviewElapsedSecs\(this\._qStart, Date\.now\(\)\)\)/);
     expect(bookTs).toMatch(/\(a\.source === 'review' \? '复习' : '练习'\)/);

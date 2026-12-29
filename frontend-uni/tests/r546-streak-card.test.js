@@ -1,9 +1,10 @@
 // R546：错题本列表卡「连对 n/6」进度（生产只读：未掌握错题 review_streak 1→15 道 / 2→6 道，此前只在复习判定弹层一闪而过）
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { MASTER_STREAK, streakProgressText } from '../src/review/review-summary.js';
 
+const HAS_MP = existsSync(fileURLToPath(new URL('../../miniapp-native/miniprogram', import.meta.url)));
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const book = read('../src/pages/book/book.vue')+read('../src/pages/book/review-ops.js');
 
@@ -27,7 +28,7 @@ describe('R546 列表卡接线', () => {
     expect(head.indexOf('streakText(m)')).toBeLessThan(head.indexOf('已掌握</kg-tag>'));
     expect(book).toMatch(/streakText\(m\) \{\s*return streakProgressText\(m\.review_streak\);/);
   });
-  it('小程序：页面层算好 streakText 下发，wxml m-meta 显示（同口径 6 档）', () => {
+  it.skipIf(!HAS_MP)('小程序：页面层算好 streakText 下发，wxml m-meta 显示（同口径 6 档）', () => {
     const ts = read('../../miniapp-native/miniprogram/pages/book/book.ts');
     const wxml = read('../../miniapp-native/miniprogram/pages/book/book.wxml');
     const util = read('../../miniapp-native/miniprogram/utils/review-verdict.ts');

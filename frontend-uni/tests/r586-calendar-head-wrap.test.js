@@ -4,13 +4,14 @@
 // 「2026 年 12 月」需 115.5px（390 下 102.8px 也容不下 12 月）→ 两行。
 // 修法：标题行只放「‹ 年月 ›」，「本月打卡 N 天」下移到「本月共练 N 题」同一行两端对齐（都是本月口径），
 // 月份文案 nowrap、箭头 flex-shrink:0 保 44px 热区；小程序同结构同口径。
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { rule, BOX40 } from './_w5-hit.js';
 
 const h5 = readFileSync(new URL('../src/pages/stats/calendar.vue', import.meta.url), 'utf8');
-const wxml = readFileSync(new URL('../../miniapp-native/miniprogram/pkgGrow/calendar/calendar.wxml', import.meta.url), 'utf8');
-const wxss = readFileSync(new URL('../../miniapp-native/miniprogram/pkgGrow/calendar/calendar.wxss', import.meta.url), 'utf8');
+const HAS_MP = existsSync(new URL('../../miniapp-native/miniprogram/pkgGrow/calendar/calendar.wxml', import.meta.url));
+const wxml = HAS_MP ? readFileSync(new URL('../../miniapp-native/miniprogram/pkgGrow/calendar/calendar.wxml', import.meta.url), 'utf8') : '';
+const wxss = HAS_MP ? readFileSync(new URL('../../miniapp-native/miniprogram/pkgGrow/calendar/calendar.wxss', import.meta.url), 'utf8') : '';
 const css = h5.slice(h5.indexOf('<style'));
 
 // 生产 375 实测（canvas measureText，同字体）
@@ -44,7 +45,7 @@ describe('R586 学习日历标题行不再被打卡 tag 挤折行', () => {
     expect(rule(css, '.cal-head')).not.toMatch(/space-between/);
   });
 
-  it('小程序：同结构同口径', () => {
+  it.skipIf(!HAS_MP)('小程序：同结构同口径', () => {
     const head = wxml.match(/<view class="cal-head">([\s\S]*?)\n {6}<\/view>/);
     expect(head).toBeTruthy();
     expect(head[1]).not.toContain('kg-tag');

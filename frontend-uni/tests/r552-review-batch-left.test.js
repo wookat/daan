@@ -3,15 +3,17 @@
 // （20 道全错 → 20 requeue + 40 extra = 80 道）。本轮：① 小结按「本组 N 道完成 · 还有 M 道到期」+「继续复习下一组」CTA，
 // 剩余为 0 才说清零；② 加练同类每轮总上限 6；③ 小程序 celebrateN 与 H5 同口径（不计 extra/requeue）。H5 与小程序同口径。
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { REVIEW_BATCH, REVIEW_EXTRA_MAX, similarRoom, reviewDueLeft, reviewDoneCopy } from '../src/review/review-summary.js';
-import * as mp from '../../miniapp-native/miniprogram/utils/review-verdict.ts';
+
+const HAS_MP = existsSync(fileURLToPath(new URL('../../miniapp-native/miniprogram/utils/review-verdict.ts', import.meta.url)));
+const mp = HAS_MP ? await import('../../miniapp-native/miniprogram/utils/review-verdict.ts') : null;
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const BOOK = read('../src/pages/book/book.vue')+read('../src/pages/book/review-ops.js');
-const MP_TS = read('../../miniapp-native/miniprogram/pages/book/book.ts');
-const MP_WXML = read('../../miniapp-native/miniprogram/pages/book/book.wxml');
+const MP_TS = HAS_MP ? read('../../miniapp-native/miniprogram/pages/book/book.ts') : '';
+const MP_WXML = HAS_MP ? read('../../miniapp-native/miniprogram/pages/book/book.wxml') : '';
 
 describe('R552 reviewDoneCopy / reviewDueLeft（H5）', () => {
   it('剩余到期 >0 → 本组完成口径 + 继续下一组 CTA（CTA 数量不超过一组 20）', () => {
@@ -57,7 +59,7 @@ describe('R552 similarRoom 加练同类每轮上限（H5）', () => {
   });
 });
 
-describe('R552 小程序纯函数与 H5 同口径', () => {
+describe.skipIf(!HAS_MP)('R552 小程序纯函数与 H5 同口径', () => {
   it('reviewDoneCopy / reviewDueLeft / similarRoom 结果一致（标题保留小程序原有「！」）', () => {
     expect(mp.REVIEW_BATCH).toBe(REVIEW_BATCH);
     expect(mp.REVIEW_EXTRA_MAX).toBe(REVIEW_EXTRA_MAX);
@@ -114,7 +116,7 @@ describe('R552 源锁：H5 book.vue', () => {
   });
 });
 
-describe('R552 源锁：小程序 book.ts / book.wxml', () => {
+describe.skipIf(!HAS_MP)('R552 源锁：小程序 book.ts / book.wxml', () => {
   it('celebrateN 不计 extra/requeue；dueLeft 完成时估算、load 后以 total 为准；onContinueReview 重拉后 startReview', () => {
     expect(MP_TS).toContain('const n = items.filter((x) => !x.extra && !x.requeued).length;');
     expect(MP_TS).toContain('const dueLeft = reviewDueLeft(this.data.dueTotal, n);');

@@ -3,7 +3,7 @@
  * 现文（before）作为禁词回归；再锁 H5 模板与小程序同源字符串。来源 prod = 生产 test-w17-copy-* 实测，local = 本地 uvicorn 补样。
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   RANK_MIN_SAMPLE,
@@ -25,7 +25,9 @@ import {
   percentileShareTail,
 } from '../src/exam/exam-copy.js';
 import { reviewDoneCopy, reviewVerdict } from '../src/review/review-summary.js';
-import * as mp from '../../miniapp-native/miniprogram/utils/review-verdict.ts';
+
+const HAS_MP = existsSync(fileURLToPath(new URL('../../miniapp-native/miniprogram/utils/review-verdict.ts', import.meta.url)));
+const mp = HAS_MP ? await import('../../miniapp-native/miniprogram/utils/review-verdict.ts') : null;
 
 const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), 'utf8');
 const U = 'https://kaogong.zalize.com/s/bttwmr74?v=';
@@ -112,7 +114,7 @@ describe('W17-C1 保持不改的空串分支（S13/S15/S37/S42/S47）', () => {
   });
 });
 
-describe('W17-C1 小程序纯函数同文', () => {
+describe.skipIf(!HAS_MP)('W17-C1 小程序纯函数同文', () => {
   it('review-verdict.ts 与 review-summary.js 同句（标题保留小程序「！」）', () => {
     expect(mp.reviewDoneCopy(8, 39).line).toBe(reviewDoneCopy(8, 39).line);
     expect(mp.reviewDoneCopy(82, 0).line).toBe(reviewDoneCopy(82, 0).line);
@@ -132,7 +134,7 @@ describe('W17-C1 源锁：H5 模板与小程序同源字符串', () => {
     book: read('../src/pages/book/book.vue')+read('../src/pages/book/review-ops.js'),
     practice: read('../src/pages/practice/practice.vue')+read('../src/practice/feedback-ops.js')+read('../src/practice/daily-ops.js')+read('../src/practice/session-ops.js'),
   };
-  const MP = {
+  const MP = HAS_MP ? {
     reportTs: read('../../miniapp-native/miniprogram/pkgExam/report/report.ts'),
     reportWxml: read('../../miniapp-native/miniprogram/pkgExam/report/report.wxml'),
     contestTs: read('../../miniapp-native/miniprogram/pkgExam/contest-report/contest-report.ts'),
@@ -140,7 +142,7 @@ describe('W17-C1 源锁：H5 模板与小程序同源字符串', () => {
     weeklyTs: read('../../miniapp-native/miniprogram/pkgGrow/weekly-report/weekly-report.ts'),
     weeklyWxml: read('../../miniapp-native/miniprogram/pkgGrow/weekly-report/weekly-report.wxml'),
     reminders: read('../../miniapp-native/miniprogram/pkgSocial/reminders/reminders.wxml'),
-  };
+  } : {};
   const ALL = { ...H5, ...MP };
 
   it('禁词在范围内文件 0 命中', () => {
@@ -179,7 +181,7 @@ describe('W17-C1 源锁：H5 模板与小程序同源字符串', () => {
     expect(H5.practice).toContain('percentileShareTail(this.percentile)');
   });
 
-  it('小程序同文', () => {
+  it.skipIf(!HAS_MP)('小程序同文', () => {
     for (const ts of [MP.reportTs, MP.contestTs]) {
       expect(ts).toContain('return `参与人数还少（${total} 人）`;');
       expect(ts).toContain('return `还没超过其他考友（共 ${total} 人）`;');

@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const css = fs.readFileSync(path.join(here, '../src/styles/tokens.generated.css'), 'utf8');
-const wxss = fs.readFileSync(path.join(here, '../../miniapp-native/miniprogram/styles/tokens.generated.wxss'), 'utf8');
+const wxssPath = path.join(here, '../../miniapp-native/miniprogram/styles/tokens.generated.wxss');
+const wxss = fs.existsSync(wxssPath) ? fs.readFileSync(wxssPath, 'utf8') : null;
 const tokens = JSON.parse(fs.readFileSync(path.join(here, '../../tools/design-tokens/tokens.json'), 'utf8'));
 
 const vars = (src) => new Set([...src.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((m) => m[1]));
@@ -19,10 +20,10 @@ describe('design tokens 一源多端（SPEC §6）', () => {
 
   it('H5 与小程序语义变量集合一致（页面只引语义名）', () => {
     const h5 = vars(css);
-    const mp = vars(wxss);
+    const mp = wxss ? vars(wxss) : null;
     for (const k of ['--ink', '--ink-4', '--line', '--fill', '--card', '--bg', '--mask', '--ok-strong', '--bad-soft', '--fs-body', '--r-md', '--sp-16', '--dur-base', '--z-toast', '--btn-h-lg', '--prog-track']) {
       expect(h5.has(k), `h5 ${k}`).toBe(true);
-      expect(mp.has(k), `mp ${k}`).toBe(true);
+      if (mp) expect(mp.has(k), `mp ${k}`).toBe(true);
     }
   });
 

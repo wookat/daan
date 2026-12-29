@@ -37,18 +37,19 @@ function h5Surface(name) {
   return { props, events };
 }
 
+const HAS_MP = existsSync(join(ROOT, 'miniapp-native/miniprogram/components'));
 const fails = [];
 for (const [mpName, pair] of Object.entries(spec.pairs)) {
-  const mp = mpSurface(mpName);
+  const mp = HAS_MP ? mpSurface(mpName) : null;
   const h5 = h5Surface(pair.h5);
-  if (!mp) { fails.push(`${mpName}: mp component missing`); continue; }
+  if (HAS_MP && !mp) { fails.push(`${mpName}: mp component missing`); continue; }
   if (!h5) { fails.push(`${mpName}: h5 component ${pair.h5} missing`); continue; }
   for (const p of pair.props) {
-    if (!mp.props.has(p)) fails.push(`${mpName}: mp missing prop '${p}'`);
+    if (mp && !mp.props.has(p)) fails.push(`${mpName}: mp missing prop '${p}'`);
     if (!h5.props.has(p)) fails.push(`${mpName}: h5 missing prop '${p}'`);
   }
   for (const [sem, ev] of Object.entries(pair.events)) {
-    if (!mp.events.has(ev.mp)) fails.push(`${mpName}: mp missing event '${ev.mp}' (semantic '${sem}')`);
+    if (mp && !mp.events.has(ev.mp)) fails.push(`${mpName}: mp missing event '${ev.mp}' (semantic '${sem}')`);
     if (!h5.events.has(ev.h5)) fails.push(`${mpName}: h5 missing event '${ev.h5}' (semantic '${sem}')`);
   }
 }
@@ -58,4 +59,4 @@ if (fails.length) {
   for (const f of fails) console.error('  - ' + f);
   process.exit(1);
 }
-console.log(`kg-spec contract OK (${Object.keys(spec.pairs).length} pairs)`);
+console.log(`kg-spec contract OK (${Object.keys(spec.pairs).length} pairs${HAS_MP ? '' : ', H5-only OSS mode'})`);

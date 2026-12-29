@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { md } from '../src/utils/md.js';
+
+const HAS_LANDING = existsSync(fileURLToPath(new URL('../../landing/index.html', import.meta.url)));
 
 const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
@@ -214,7 +216,7 @@ describe('审计 P1 H5 API / SW / Capacitor / 路由 / 计时器 / 数据安全�
     expect(html).not.toContain('background:#f0f2f8');
   });
 
-  it('landing/index.html 口径统一为 16万+ / 600+ 且移除移动端 hero-visual order:-1', () => {
+  it.skipIf(!HAS_LANDING)('landing/index.html 口径统一为 16万+ / 600+ 且移除移动端 hero-visual order:-1', () => {
     const landing = read('../../landing/index.html');
     expect(landing).toContain('16万+');
     expect(landing).toContain('600+');

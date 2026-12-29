@@ -2,8 +2,10 @@
 // 生产 375 全页截图（r560 b-complete-full-375）：主按钮「只重练本组错题（2 题）」位于页面 ~850/1050，首屏 667 之下需滚动才可见；
 // 小程序结算态与 H5 模考报告都已是固定底栏，H5 练习完成页是唯一例外。
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { doneBarPlan } from '../src/exam/paper-continue.js';
+
+const HAS_MP = existsSync(new URL('../../miniapp-native/miniprogram', import.meta.url));
 
 const PRACTICE = readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8');
 
@@ -48,7 +50,7 @@ describe('doneBarPlan', () => {
     expect(doneBarPlan([R], '', false, undefined).secondary).toBe('返回');
     expect(doneBarPlan(null, '', false, '返回首页')).toEqual({ primary: '再来一组', primaryAct: 'retry', secondary: '返回首页', secondaryAct: 'quit' });
   });
-  it('与小程序 doneBarPlan 同口径（普通练习三态文案一致）', () => {
+  it.skipIf(!HAS_MP)('与小程序 doneBarPlan 同口径（普通练习三态文案一致）', () => {
     const mini = readFileSync(new URL('../../miniapp-native/miniprogram/utils/done-bar.ts', import.meta.url), 'utf8');
     expect(mini).toContain("return { primary: `只重练本组错题（${n} 题）`, primaryAct: 'redo', secondary: '再来一组', secondaryAct: 'retry' };");
     expect(mini).toContain("return { primary: '再来一组', primaryAct: 'retry', secondary: back || '返回', secondaryAct: 'quit' };");
