@@ -49,7 +49,7 @@
             <text v-if="m.streaming && m.html" class="sai-stream-dot">生成中…</text>
             <view v-if="m.error" class="sai-err-box">
               <text class="sai-err">{{ m.error }}</text>
-              <kg-button variant="ghost" size="sm" @click="$emit('retry', m.id)">重试</kg-button>
+              <kg-button variant="ghost" size="sm" :disabled="offline || isStreaming" @click="$emit('retry', m.id)">重试</kg-button>
             </view>
           </view>
         </view>
@@ -57,7 +57,7 @@
     </view>
 
     <view class="sai-foot">
-      <view class="sai-comp" :class="{ dis: offline }">
+      <view ref="compRef" class="sai-comp" :class="{ dis: offline }">
         <textarea
           class="sai-inp"
           :value="draft"
@@ -66,8 +66,8 @@
           :maxlength="500"
           :auto-height="true"
           :adjust-position="false"
+          confirm-type="send"
           @input="onInput"
-          @keydown="onKeydown"
         />
         <view
           v-if="isStreaming"
@@ -155,7 +155,7 @@ export default {
     },
     inputPlaceholder() {
       if (this.offline) return '离线模式暂不可用';
-      return this.revealed ? '追问本题解析、易混点…' : '问不懂的概念（如“善意”是什么意思）…';
+      return this.revealed ? '追问本题解析、易混点…' : '问不懂的概念（如“善意”）…';
     },
     scrollSignature() {
       const len = this.messages.length;
@@ -168,11 +168,51 @@ export default {
       this.$nextTick(() => this.scrollToBottom());
     },
   },
+  mounted() {
+    this.$nextTick(() => this.scrollToBottom());
+    // #ifdef H5
+    this.bindNativeKeydown();
+    // #endif
+  },
+  beforeUnmount() {
+    // #ifdef H5
+    this.unbindNativeKeydown();
+    // #endif
+  },
   methods: {
+    // #ifdef H5
+    nativeTextarea() {
+      const r = this.$refs.compRef;
+      const el = (r && r.$el) || r;
+      return el && el.querySelector ? el.querySelector('textarea') : null;
+    },
+    bindNativeKeydown() {
+      const r = this.$refs.compRef;
+      const el = (r && r.$el) || r;
+      if (!el || !el.addEventListener || this._nativeHost === el) return;
+      this.unbindNativeKeydown();
+      this._nativeHost = el;
+      this._nativeKd = (e) => {
+        if (!e || !e.target || e.target.tagName !== 'TEXTAREA') return;
+        this.onKeydown(e);
+      };
+      el.addEventListener('keydown', this._nativeKd);
+    },
+    unbindNativeKeydown() {
+      if (this._nativeHost && this._nativeKd) {
+        this._nativeHost.removeEventListener('keydown', this._nativeKd);
+      }
+      this._nativeHost = null;
+      this._nativeKd = null;
+    },
+    // #endif
     thinkingText(secs) {
       return thinkingLabel(secs);
     },
     onInput(e) {
+      if (this.isStreaming || (this._justSubmittedAt && Date.now() - this._justSubmittedAt < 250)) {
+        return;
+      }
       const v = e && e.detail && typeof e.detail.value === 'string'
         ? e.detail.value
         : e && e.target && typeof e.target.value === 'string'
@@ -184,12 +224,25 @@ export default {
       if (!e || e.key !== 'Enter') return;
       if (e.isComposing || e.keyCode === 229 || e.shiftKey) return;
       if (typeof e.preventDefault === 'function') e.preventDefault();
-      this.submitInput();
+      const liveVal = e.target && typeof e.target.value === 'string' ? e.target.value : this.draft;
+      this.submitInput(liveVal, e.target);
     },
-    submitInput() {
-      if (!this.canSend) return;
-      const q = String(this.draft || '').trim();
+    submitInput(overrideText, nativeEl) {
+      if (this.offline || this.isStreaming) return;
+      let raw = overrideText != null ? overrideText : this.draft;
+      // #ifdef H5
+      const ta = nativeEl || (this.nativeTextarea && this.nativeTextarea());
+      if (overrideText == null && ta && typeof ta.value === 'string' && ta.value.trim()) {
+        raw = ta.value;
+      }
+      // #endif
+      const q = String(raw || '').trim();
       if (!q) return;
+      this._justSubmittedAt = Date.now();
+      this.$emit('update:draft', '');
+      // #ifdef H5
+      if (ta && typeof ta.value === 'string') ta.value = '';
+      // #endif
       this.$emit('send', q, 'input');
     },
     tapQuick(prompt) {

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const OPT_SRC = readFileSync(new URL('../src/components/kg-option-group/kg-option-group.vue', import.meta.url), 'utf8');
+const ABAR_SRC = readFileSync(new URL('../src/components/kg-action-bar/kg-action-bar.vue', import.meta.url), 'utf8');
 const PRACTICE_SRC = readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8');
 const SIDE_AI_COMP_SRC = readFileSync(
   new URL('../src/components/practice-side-ai/practice-side-ai.vue', import.meta.url),
@@ -30,22 +31,33 @@ describe('kg-option-group desktop mouse-drag selection guard', () => {
     globalThis.window = origWindow;
   });
 
-  it('pick(k) skips option selection when H5 window.getSelection() has non-empty text', () => {
-    const body = extractMethodBody(OPT_SRC, /pick\(k\)\s*\{/);
+  it('pick(k, e) skips selection inside clicked option but still selects when lingering selection is elsewhere', () => {
+    expect(OPT_SRC).toContain('@click="pick(o.key, $event)"');
+    const body = extractMethodBody(OPT_SRC, /pick\(k,\s*e\)\s*\{/);
     expect(body).toContain('getSelection');
-    const fn = new Function('nextPicked', 'k', body);
+    const fn = new Function('nextPicked', 'k', 'e', body);
     const emitted = [];
     const ctx = {
       ctx: () => ({}),
       $emit: (ev, val) => emitted.push([ev, val]),
     };
 
-    globalThis.window = { getSelection: () => ({ toString: () => '善意' }) };
-    fn.call(ctx, () => 'A', 'A');
+    const optNode = { id: 'opt-text' };
+    const stemNode = { id: 'stem-text' };
+    const optEl = { contains: (n) => n === optNode };
+
+    // Selection inside the clicked option -> skip
+    globalThis.window = {
+      getSelection: () => ({ toString: () => '善意', anchorNode: optNode, focusNode: optNode }),
+    };
+    fn.call(ctx, () => 'A', 'A', { currentTarget: optEl });
     expect(emitted).toEqual([]);
 
-    globalThis.window = { getSelection: () => ({ toString: () => '   ' }) };
-    fn.call(ctx, () => 'A', 'A');
+    // Lingering selection in stem outside clicked option -> MUST NOT swallow option click
+    globalThis.window = {
+      getSelection: () => ({ toString: () => '善意', anchorNode: stemNode, focusNode: stemNode }),
+    };
+    fn.call(ctx, () => 'A', 'A', { currentTarget: optEl });
     expect(emitted).toEqual([
       ['update:modelValue', 'A'],
       ['select', 'A'],
@@ -53,29 +65,43 @@ describe('kg-option-group desktop mouse-drag selection guard', () => {
   });
 });
 
-describe('practice-side-ai.vue Enter & IME composition guard', () => {
-  it('onKeydown ignores IME isComposing, keyCode 229, and Shift+Enter, and submits plain Enter', () => {
+describe('practice-side-ai.vue Enter, IME, throttle & retry guards', () => {
+  it('onKeydown ignores IME isComposing, keyCode 229, and Shift+Enter, and submits live e.target.value on plain Enter', () => {
     const body = extractMethodBody(SIDE_AI_COMP_SRC, /onKeydown\(e\)\s*\{/);
     const fn = new Function('e', body);
     const submitInput = vi.fn();
     const vm = { submitInput };
 
-    const eComp = { key: 'Enter', isComposing: true, preventDefault: vi.fn() };
+    const eComp = { key: 'Enter', isComposing: true, preventDefault: vi.fn(), target: { value: '善意' } };
     fn.call(vm, eComp);
     expect(submitInput).not.toHaveBeenCalled();
 
-    const e229 = { key: 'Enter', keyCode: 229, preventDefault: vi.fn() };
+    const e229 = { key: 'Enter', keyCode: 229, preventDefault: vi.fn(), target: { value: '善意' } };
     fn.call(vm, e229);
     expect(submitInput).not.toHaveBeenCalled();
 
-    const eShift = { key: 'Enter', shiftKey: true, preventDefault: vi.fn() };
+    const eShift = { key: 'Enter', shiftKey: true, preventDefault: vi.fn(), target: { value: '善意' } };
     fn.call(vm, eShift);
     expect(submitInput).not.toHaveBeenCalled();
 
-    const ePlain = { key: 'Enter', isComposing: false, shiftKey: false, preventDefault: vi.fn() };
+    const ePlain = { key: 'Enter', isComposing: false, shiftKey: false, preventDefault: vi.fn(), target: { value: '法律里的善意' } };
     fn.call(vm, ePlain);
     expect(ePlain.preventDefault).toHaveBeenCalledTimes(1);
-    expect(submitInput).toHaveBeenCalledTimes(1);
+    expect(submitInput).toHaveBeenCalledWith('法律里的善意', ePlain.target);
+  });
+
+  it('binds native H5 keydown on inner textarea, guards late throttled onInput after submit, disables retry when busy/offline, and uses concise 1-line placeholder', () => {
+    expect(SIDE_AI_COMP_SRC).toContain("querySelector('textarea')");
+    expect(SIDE_AI_COMP_SRC).toContain('_justSubmittedAt');
+    expect(SIDE_AI_COMP_SRC).toMatch(/<kg-button[^>]*:disabled="offline \|\| isStreaming"[^>]*@click="\$emit\('retry', m\.id\)"/);
+    expect(SIDE_AI_COMP_SRC).not.toContain('问不懂的概念（如“善意”是什么意思）…');
+  });
+});
+
+describe('kg-action-bar mobile 420-540px non-wrapping contract', () => {
+  it('prevents primary CTA wrap below 900px and adapts 420-560px tool layout', () => {
+    expect(ABAR_SRC).toMatch(/\.kg-abar--answer\s*:deep\(\.kg-btn\)\s*\{[^}]*white-space:\s*nowrap/);
+    expect(ABAR_SRC).toMatch(/@media\s*\(max-width:\s*560px\)/);
   });
 });
 
@@ -103,12 +129,16 @@ describe('practice.vue Side AI integration contracts', () => {
     expect(PRACTICE_SRC).toMatch(/if \(this\.sideAiOpen\) \{ this\.sideAiOpen = false; return true; \}/);
   });
 
-  it('enables text selection strictly inside desktop fine-pointer media query and renders selection ask pill', () => {
+  it('enables text selection strictly inside desktop fine-pointer media query (including .side-mat-body) and dismisses pill on capture-phase scroll', () => {
     const style = PRACTICE_SRC.slice(PRACTICE_SRC.indexOf('<style'));
     const fineBlockIdx = style.indexOf('@media (hover: hover) and (pointer: fine)');
     const userSelectIdx = style.indexOf('user-select: text');
     expect(fineBlockIdx).toBeGreaterThan(-1);
     expect(userSelectIdx).toBeGreaterThan(fineBlockIdx);
+    expect(style.slice(fineBlockIdx)).toContain('.side-mat-body');
+    expect(PRACTICE_SRC).toContain("closest('.kg-q, .kg-ana, .xp-card, .side-mat')");
+    expect(PRACTICE_SRC).toMatch(/addEventListener\('scroll',\s*this\._selDismiss,\s*\{\s*passive:\s*true,\s*capture:\s*true\s*\}\)/);
+    expect(PRACTICE_SRC).toMatch(/removeEventListener\('scroll',\s*this\._selDismiss,\s*true\)/);
     expect(PRACTICE_SRC).toContain('sideAiSelPill');
     expect(PRACTICE_SRC).toContain("trackEvent('practice_ai_select'");
     expect(PRACTICE_SRC).toContain("trackEvent('practice_ai_open'");

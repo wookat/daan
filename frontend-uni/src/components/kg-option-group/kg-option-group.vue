@@ -11,7 +11,7 @@
       :aria-disabled="locked ? 'true' : 'false'"
       hover-class="kg-opt--hover"
       :hover-stay-time="60"
-      @click="pick(o.key)"
+      @click="pick(o.key, $event)"
       @longpress="exclude(o.key)"
     >
       <view class="kg-opt__k num">
@@ -64,9 +64,17 @@ export default {
     },
     isPicked(k) { return this.picked.includes(k); },
     stateOf(k) { return optionState(k, this.ctx()); },
-    pick(k) {
+    pick(k, e) {
       // #ifdef H5
-      if (typeof window !== 'undefined' && window.getSelection && String(window.getSelection()).trim()) return;
+      if (typeof window !== 'undefined' && window.getSelection) {
+        const sel = window.getSelection();
+        if (sel && String(sel).trim()) {
+          const box = e && e.currentTarget;
+          if (!box || !box.contains || (sel.anchorNode && box.contains(sel.anchorNode)) || (sel.focusNode && box.contains(sel.focusNode))) {
+            return;
+          }
+        }
+      }
       // #endif
       const next = nextPicked(k, this.ctx());
       if (next == null) return;

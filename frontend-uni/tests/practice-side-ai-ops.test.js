@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { reactive, computed } from 'vue';
 
 const mockApi = vi.hoisted(() => ({
   streamFollowup: vi.fn(),
@@ -209,5 +210,105 @@ describe('practice/side-ai-ops controller', () => {
     const vmExam = makeVm({ examMode: true });
     expect(await vmExam.sendSideAi('善意是什么')).toBe(false);
     expect(mockApi.streamFollowup).not.toHaveBeenCalled();
+  });
+
+  it('Critical #1: reactive Vue 3 Proxy notifies computed consumers on streaming delta, thinking, completion, and error', async () => {
+    let emitThinking;
+    let emitDelta;
+    let resolveStream;
+    mockApi.streamFollowup.mockImplementationOnce(
+      ({ onThinking, onDelta }) =>
+        new Promise((resolve) => {
+          emitThinking = onThinking;
+          emitDelta = onDelta;
+          resolveStream = resolve;
+        })
+    );
+    const vm = reactive(makeVm());
+    const snap = computed(() => {
+      const list = vm.sideAiThreads['q:101'];
+      const ai = list && list[1];
+      return ai ? `${ai.thinkSecs}|${ai.content}|${ai.streaming}|${ai.error}` : 'none';
+    });
+
+    expect(snap.value).toBe('none');
+    const p = vm.sendSideAi('什么是善意？');
+    expect(snap.value).toBe('0||true|');
+
+    emitThinking({ secs: 4 });
+    expect(snap.value).toBe('4||true|');
+
+    emitDelta('民法里的善意指不知情。');
+    expect(snap.value).toBe('0|民法里的善意指不知情。|true|');
+
+    resolveStream({ answer: '民法里的善意指不知情。' });
+    await p;
+    expect(snap.value).toBe('0|民法里的善意指不知情。|false|');
+  });
+
+  it('Important #4: retrySideAi preserves failed message pair when offline or access prompt is canceled', async () => {
+    mockApi.streamFollowup.mockRejectedValueOnce(new Error('网络错误，请检查网络后重试'));
+    const vm = reactive(makeVm());
+    await vm.sendSideAi('善意是什么？');
+    const failedId = vm.sideAiThreads['q:101'][1].id;
+    expect(vm.sideAiThreads['q:101']).toHaveLength(2);
+
+    vm.offline = true;
+    expect(await vm.retrySideAi(failedId)).toBe(false);
+    expect(vm.sideAiThreads['q:101']).toHaveLength(2);
+
+    vm.offline = false;
+    mockApi.hasAccessCode.mockReturnValue(false);
+    mockApi.fetchAccessInfo.mockResolvedValue({ required: true });
+    mockApi.promptAccessCode.mockResolvedValue(false);
+    expect(await vm.retrySideAi(failedId)).toBe(false);
+    expect(vm.sideAiThreads['q:101']).toHaveLength(2);
+    expect(vm.sideAiThreads['q:101'][1].error).toContain('网络错误');
+  });
+
+  it('Important #5: stopping before first token prunes empty placeholder and orphan user bubble synchronously; rapid double send deduplicates access prompt', async () => {
+    mockApi.streamFollowup.mockImplementationOnce(
+      ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            const err = new Error('Aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        })
+    );
+    const vm = reactive(makeVm());
+    const p1 = vm.sendSideAi('第一问');
+    expect(vm.sideAiThreads['q:101']).toHaveLength(2);
+    // Stop before any token arrives and immediately send a second prompt
+    vm.stopSideAi();
+    expect(vm.sideAiThreads['q:101']).toHaveLength(0);
+
+    mockApi.streamFollowup.mockImplementationOnce(async ({ onDelta }) => {
+      onDelta('第二问的回答');
+      return { answer: '第二问的回答' };
+    });
+    await vm.sendSideAi('第二问');
+    await p1;
+    expect(vm.sideAiThreads['q:101']).toHaveLength(2);
+    expect(vm.sideAiThreads['q:101'][0].content).toBe('第二问');
+    expect(vm.sideAiThreads['q:101'][1].content).toBe('第二问的回答');
+
+    // Concurrent access-code prompt guard on rapid double-click
+    const vm2 = reactive(makeVm());
+    mockApi.hasAccessCode.mockReturnValue(false);
+    mockApi.fetchAccessInfo.mockResolvedValue({ required: true });
+    let resolvePrompt;
+    mockApi.promptAccessCode.mockImplementationOnce(
+      () => new Promise((r) => { resolvePrompt = r; })
+    );
+    const d1 = vm2.sendSideAi('快速连点');
+    const d2 = vm2.sendSideAi('快速连点');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mockApi.promptAccessCode).toHaveBeenCalledTimes(1);
+    resolvePrompt(false);
+    expect(await d1).toBe(false);
+    expect(await d2).toBe(false);
   });
 });

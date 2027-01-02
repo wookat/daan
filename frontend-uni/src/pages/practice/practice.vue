@@ -1189,6 +1189,7 @@ export default {
         this.syncNavTitle();
       },
     ],
+    // 保持 watch.items 原始结构不变以兼容 R578 源锁，通过 itemsRef 独立感知新题组替换并重置侧边 AI 会话
     itemsRef: {
       handler() {
         if (this._keepSideAiOnce) {
@@ -1276,7 +1277,7 @@ export default {
       };
       document.addEventListener('mouseup', this._selMouseUp);
       document.addEventListener('selectionchange', this._selChange);
-      window.addEventListener('scroll', this._selDismiss, { passive: true });
+      window.addEventListener('scroll', this._selDismiss, { passive: true, capture: true });
       document.addEventListener('mousedown', this._selDismiss);
     },
     unbindSelectionAsk() {
@@ -1287,7 +1288,7 @@ export default {
         if (this._selDismiss) document.removeEventListener('mousedown', this._selDismiss);
       }
       if (typeof window !== 'undefined' && this._selDismiss) {
-        window.removeEventListener('scroll', this._selDismiss);
+        window.removeEventListener('scroll', this._selDismiss, true);
       }
       this._selMouseUp = null;
       this._selChange = null;
@@ -1318,7 +1319,7 @@ export default {
       const range = sel.getRangeAt(0);
       const node = range.commonAncestorContainer;
       const host = node && node.nodeType === 1 ? node : node && node.parentElement;
-      if (!host || !host.closest || !host.closest('.kg-q, .kg-ana, .xp-card')) {
+      if (!host || !host.closest || !host.closest('.kg-q, .kg-ana, .xp-card, .side-mat')) {
         this.sideAiSelPill = null;
         return;
       }
@@ -2665,6 +2666,7 @@ export default {
 @media (hover: hover) and (pointer: fine) {
   .page :deep(.kg-q__stem),
   .page :deep(.kg-q__mat-b),
+  .page :deep(.side-mat-body),
   .page :deep(.kg-opt__b .q-text),
   .page :deep(.kg-ana__body),
   .page :deep(.xp-b) {

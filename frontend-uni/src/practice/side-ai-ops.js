@@ -17,6 +17,25 @@ function stripStopTokens(s) {
   return String(s || '').replace(/<\|[a-z_]+\|>/gi, '').trimEnd();
 }
 
+function pruneStreamingList(list) {
+  if (!Array.isArray(list) || !list.length) return list;
+  const dropIds = new Set();
+  for (let i = 0; i < list.length; i++) {
+    const m = list[i];
+    if (!m || !m.streaming) continue;
+    m.streaming = false;
+    m.thinkSecs = 0;
+    if (!String(m.content || '').trim()) {
+      dropIds.add(m.id);
+      const prev = i > 0 ? list[i - 1] : null;
+      if (prev && prev.role === 'user' && (!m.retryQuery || prev.content === m.retryQuery)) {
+        dropIds.add(prev.id);
+      }
+    }
+  }
+  return dropIds.size ? list.filter((m) => !dropIds.has(m.id)) : list;
+}
+
 export const sideAiOps = {
   sideAiKeyForCur() {
     return practiceAiQuestionKey(this.cur, this.idx);
@@ -24,17 +43,25 @@ export const sideAiOps = {
 
   async ensureSideAiAccess() {
     if (hasAccessCode()) return true;
+    if (this._sideAiAccessPromise) return this._sideAiAccessPromise;
+    this._sideAiAccessPromise = (async () => {
+      try {
+        const info = await fetchAccessInfo();
+        if (!info || !info.required) return true;
+      } catch (e) {
+        return true;
+      }
+      const ok = await promptAccessCode();
+      if (!ok && typeof uni !== 'undefined' && uni.showToast) {
+        uni.showToast({ title: '已取消，输入的内容已保留', icon: 'none' });
+      }
+      return !!ok;
+    })();
     try {
-      const info = await fetchAccessInfo();
-      if (!info || !info.required) return true;
-    } catch (e) {
-      return true;
+      return await this._sideAiAccessPromise;
+    } finally {
+      this._sideAiAccessPromise = null;
     }
-    const ok = await promptAccessCode();
-    if (!ok && typeof uni !== 'undefined' && uni.showToast) {
-      uni.showToast({ title: '已取消，输入的内容已保留', icon: 'none' });
-    }
-    return !!ok;
   },
 
   updateSideAiDraft(val) {
@@ -51,7 +78,8 @@ export const sideAiOps = {
     const originKey = this.sideAiKeyForCur();
     this._sideAiAcs = this._sideAiAcs || {};
     this._sideAiGens = this._sideAiGens || {};
-    if (this._sideAiAcs[originKey]) return false;
+    this._sideAiPending = this._sideAiPending || {};
+    if (this._sideAiAcs[originKey] || this._sideAiPending[originKey]) return false;
 
     const resetEpoch = this._sideAiResetEpoch || 0;
     const reveal = isPracticeAiRevealed({
@@ -70,7 +98,13 @@ export const sideAiOps = {
     });
 
     if (!hasAccessCode()) {
-      const allowed = await this.ensureSideAiAccess();
+      this._sideAiPending[originKey] = true;
+      let allowed = false;
+      try {
+        allowed = await this.ensureSideAiAccess();
+      } finally {
+        if (this._sideAiPending) delete this._sideAiPending[originKey];
+      }
       if (!allowed) return false;
       if ((this._sideAiResetEpoch || 0) !== resetEpoch || this.examMode || this.offline) {
         return false;
@@ -100,14 +134,16 @@ export const sideAiOps = {
       retryQuery: query,
     };
 
-    const nextList = prevList.concat([userMsg, aiMsg]);
-    this.sideAiThreads = { ...this.sideAiThreads, [originKey]: nextList };
+    this.sideAiThreads = { ...this.sideAiThreads, [originKey]: prevList.concat([userMsg, aiMsg]) };
+    // Vue 3 reactive() 下必须通过代理数组回取 liveAi，直接改原始对象不会触发视图更新
+    const liveList = this.sideAiThreads[originKey];
+    const liveAi = (liveList && liveList[liveList.length - 1]) || aiMsg;
 
     const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const ctrl = ac || { abort() {} };
     const gen = (this._sideAiGens[originKey] || 0) + 1;
     this._sideAiGens[originKey] = gen;
-    if (ac) this._sideAiAcs[originKey] = ac;
-    else this._sideAiAcs[originKey] = { abort() {} };
+    this._sideAiAcs[originKey] = ctrl;
 
     trackEvent('practice_ai_send', originQ.module || '', reveal ? 'revealed' : 'concept');
 
@@ -127,47 +163,45 @@ export const sideAiOps = {
         signal: ac ? ac.signal : undefined,
         onThinking: (t) => {
           if (isStale()) return;
-          aiMsg.thinkSecs = thinkingSecs(t);
+          liveAi.thinkSecs = thinkingSecs(t);
         },
         onDelta: (full) => {
           if (isStale()) return;
           const clean = stripStopTokens(full);
-          aiMsg.thinkSecs = 0;
-          aiMsg.content = clean;
-          aiMsg.html = md(clean);
+          liveAi.thinkSecs = 0;
+          liveAi.content = clean;
+          liveAi.html = md(clean);
         },
       });
       if (!isStale()) {
-        if (!aiMsg.content && res && res.answer) {
+        if (!liveAi.content && res && res.answer) {
           const clean = stripStopTokens(res.answer);
-          aiMsg.content = clean;
-          aiMsg.html = md(clean);
+          liveAi.content = clean;
+          liveAi.html = md(clean);
         }
-        aiMsg.streaming = false;
-        aiMsg.thinkSecs = 0;
+        liveAi.streaming = false;
+        liveAi.thinkSecs = 0;
       }
       return true;
     } catch (e) {
       if (!isStale()) {
-        aiMsg.streaming = false;
-        aiMsg.thinkSecs = 0;
+        liveAi.streaming = false;
+        liveAi.thinkSecs = 0;
         if (e && e.name === 'AbortError') {
-          if (!aiMsg.content.trim()) {
+          if (!String(liveAi.content || '').trim()) {
             const curArr = this.sideAiThreads[originKey] || [];
             this.sideAiThreads = {
               ...this.sideAiThreads,
-              [originKey]: curArr.filter((m) => m.id !== aiMsg.id),
+              [originKey]: curArr.filter((m) => m.id !== liveAi.id && m.id !== userMsg.id),
             };
           }
         } else {
-          aiMsg.error = failBannerText((e && e.message) || '追问失败');
+          liveAi.error = failBannerText((e && e.message) || '追问失败');
         }
       }
       return false;
     } finally {
-      if (this._sideAiAcs && this._sideAiAcs[originKey] === ac) {
-        delete this._sideAiAcs[originKey];
-      } else if (this._sideAiAcs && !ac) {
+      if (this._sideAiAcs && this._sideAiAcs[originKey] === ctrl) {
         delete this._sideAiAcs[originKey];
       }
     }
@@ -175,6 +209,8 @@ export const sideAiOps = {
 
   stopSideAi(qkey) {
     const key = qkey || this.sideAiKeyForCur();
+    this._sideAiGens = this._sideAiGens || {};
+    this._sideAiGens[key] = (this._sideAiGens[key] || 0) + 1;
     const ac = this._sideAiAcs && this._sideAiAcs[key];
     if (ac) {
       delete this._sideAiAcs[key];
@@ -186,17 +222,18 @@ export const sideAiOps = {
     }
     const list = this.sideAiThreads && this.sideAiThreads[key];
     if (Array.isArray(list)) {
-      list.forEach((m) => {
-        if (m && m.streaming) {
-          m.streaming = false;
-          m.thinkSecs = 0;
-        }
-      });
+      const pruned = pruneStreamingList(list);
+      if (pruned !== list) {
+        this.sideAiThreads = { ...this.sideAiThreads, [key]: pruned };
+      }
     }
   },
 
-  retrySideAi(msgId) {
+  async retrySideAi(msgId) {
+    if (this.examMode || this.offline || !this.cur) return false;
     const key = this.sideAiKeyForCur();
+    if ((this._sideAiAcs && this._sideAiAcs[key]) || (this._sideAiPending && this._sideAiPending[key])) return false;
+
     const list = Array.isArray(this.sideAiThreads[key]) ? this.sideAiThreads[key] : [];
     const idx = list.findIndex((m) => m && m.id === msgId);
     if (idx < 0) return false;
@@ -204,11 +241,29 @@ export const sideAiOps = {
     const prev = idx > 0 ? list[idx - 1] : null;
     const query = target.retryQuery || (prev && prev.role === 'user' ? prev.content : '');
     if (!query) return false;
+
+    const resetEpoch = this._sideAiResetEpoch || 0;
+    this._sideAiPending = this._sideAiPending || {};
+    this._sideAiPending[key] = true;
+    try {
+      if (!hasAccessCode()) {
+        const allowed = await this.ensureSideAiAccess();
+        if (!allowed) return false;
+        if ((this._sideAiResetEpoch || 0) !== resetEpoch || this.examMode || this.offline || !this.cur) {
+          return false;
+        }
+        if (this.sideAiKeyForCur() !== key || (this._sideAiAcs && this._sideAiAcs[key])) return false;
+      }
+    } finally {
+      if (this._sideAiPending) delete this._sideAiPending[key];
+    }
+
+    const latest = Array.isArray(this.sideAiThreads[key]) ? this.sideAiThreads[key] : [];
     const dropIds = new Set([target.id]);
     if (prev && prev.role === 'user' && prev.content === query) dropIds.add(prev.id);
     this.sideAiThreads = {
       ...this.sideAiThreads,
-      [key]: list.filter((m) => !dropIds.has(m.id)),
+      [key]: latest.filter((m) => !dropIds.has(m.id)),
     };
     return this.sendSideAi(query, 'retry');
   },
@@ -216,8 +271,6 @@ export const sideAiOps = {
   clearSideAiThread(qkey) {
     const key = qkey || this.sideAiKeyForCur();
     this.stopSideAi(key);
-    this._sideAiGens = this._sideAiGens || {};
-    this._sideAiGens[key] = (this._sideAiGens[key] || 0) + 1;
     const next = { ...this.sideAiThreads };
     delete next[key];
     this.sideAiThreads = next;
@@ -226,7 +279,9 @@ export const sideAiOps = {
   abortAllSideAiStreams() {
     const acs = this._sideAiAcs || {};
     this._sideAiAcs = {};
+    this._sideAiGens = this._sideAiGens || {};
     Object.keys(acs).forEach((k) => {
+      this._sideAiGens[k] = (this._sideAiGens[k] || 0) + 1;
       try {
         acs[k] && acs[k].abort && acs[k].abort();
       } catch (e) {
@@ -234,22 +289,25 @@ export const sideAiOps = {
       }
     });
     const threads = this.sideAiThreads || {};
+    let changed = false;
+    const nextThreads = { ...threads };
     Object.keys(threads).forEach((k) => {
       const list = threads[k];
       if (!Array.isArray(list)) return;
-      list.forEach((m) => {
-        if (m && m.streaming) {
-          m.streaming = false;
-          m.thinkSecs = 0;
-        }
-      });
+      const pruned = pruneStreamingList(list);
+      if (pruned !== list) {
+        nextThreads[k] = pruned;
+        changed = true;
+      }
     });
+    if (changed) this.sideAiThreads = nextThreads;
   },
 
   resetSideAi() {
     this._sideAiResetEpoch = (this._sideAiResetEpoch || 0) + 1;
     this.abortAllSideAiStreams();
     this._sideAiGens = {};
+    this._sideAiPending = {};
     this.sideAiThreads = {};
     this.sideAiDrafts = {};
     this.sideAiOpen = false;
