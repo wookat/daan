@@ -403,6 +403,16 @@ def api_rate(body: dict, request: Request):
         raise HTTPException(400, "缺少 key 或 question_id")
     return {"ok": True}
 
+def _followup_opts(body: dict) -> dict:
+    reveal = False if body.get("reveal") is False else True
+    return {
+        "reveal": reveal,
+        "user_answer": str(body.get("user_answer") or "").strip()[:16] if reveal else None,
+        "correct_answer": str(body.get("correct_answer") or "").strip()[:16] if reveal else None,
+        "module_name": str(body.get("module_name") or "").strip()[:32] or None,
+    }
+
+
 @router.post("/api/followup")
 async def api_followup(body: dict, request: Request, x_access_code: str | None = Header(None)):
     check_access(x_access_code)
@@ -410,12 +420,15 @@ async def api_followup(body: dict, request: Request, x_access_code: str | None =
     query = (body.get("query") or "").strip()
     if not query:
         raise HTTPException(400, "缺少追问内容")
+    opts = _followup_opts(body)
+    expl = (body.get("explanation") or "") if opts["reveal"] else ""
     try:
         answer = await engine.followup(
             body.get("question_text") or "",
-            body.get("explanation") or "",
+            expl,
             body.get("history") or [],
             query[:500],
+            **opts,
         )
     except Exception as e:
         raise HTTPException(502, friendly_ai_err(e)) from e
@@ -429,8 +442,9 @@ async def api_followup_stream(body: dict, request: Request, x_access_code: str |
     query = (body.get("query") or "").strip()
     if not query:
         raise HTTPException(400, "缺少追问内容")
+    opts = _followup_opts(body)
     qtext = body.get("question_text") or ""
-    expl = body.get("explanation") or ""
+    expl = (body.get("explanation") or "") if opts["reveal"] else ""
     hist = body.get("history") or []
     q = query[:500]
 
@@ -438,7 +452,7 @@ async def api_followup_stream(body: dict, request: Request, x_access_code: str |
         try:
             parts: list[str] = []
             async for line in sse.relay(
-                engine.followup_stream(qtext, expl, hist, q, with_thinking=True), parts, THINKING_TICK_SEC
+                engine.followup_stream(qtext, expl, hist, q, with_thinking=True, **opts), parts, THINKING_TICK_SEC
             ):
                 yield line
             yield "event: done\ndata: {}\n\n"

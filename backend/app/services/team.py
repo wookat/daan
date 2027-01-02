@@ -575,7 +575,7 @@ def api_track(body: dict, request: Request):
         "slow_load", "daily_archive_open", "login_nudge_show", "login_nudge_click",
         "stale_fallback", "boot", "push_nudge_show", "push_nudge_ok", "push_nudge_fail", "push_nudge_dismiss", "login_nudge_dismiss", "daily_open",
         "search_ask_click", "review_ask_click", "report_ask_click", "fav_ask_click", "history_ask_click",
-        "practice_ask_click", "book_ask_click", "ask_view_question",
+        "practice_ask_click", "practice_ai_send", "practice_ai_select", "practice_ai_open", "book_ask_click", "ask_view_question",
         "review_similar_auto", "review_similar_click", "review_reason_tag", "review_resume_click", "home_review_resume_click", "share_poster",
         "book_go_paper", "book_redo_paper", "book_redo_sel", "practice_quit_keep", "practice_quit_end",
         "book_scan_jump", "manual_entry_open", "manual_entry_save", "practice_stay_here",

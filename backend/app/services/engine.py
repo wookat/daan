@@ -205,27 +205,112 @@ async def similar_question(question_text: str, question_type: str | None = None,
 FOLLOWUP_SYSTEM = """你是公考 AI 学习助手，正在就一道题目和它的讲解回答学生的追问。
 要求：只围绕这道题和相关方法/考点回答；简明扼要、手机友好的 Markdown；禁止 LaTeX，算式用纯文本；不知道就说不知道，不编造。"""
 
+FOLLOWUP_CONCEPT_SYSTEM = """你是公考刷题概念助教，学生正在读题、尚未选出答案。
+要求：
+1. 用通俗易懂的中文解释学生问到的专业术语、法律/经济/科技/时政概念、常见公式或审题切入点；必要时举 1 个简短的生活例子帮助新人理解。
+2. 【红线-绝不剧透】严禁直接或间接透露本题正确答案字母，严禁逐项评价 A/B/C/D 哪个对哪个错，也不要用“所以选包含 XX 的那项”这类暗示。
+3. 若学生直接问“这题选什么 / 哪个正确”，温和提醒他先自己试着选一个答案，提交后再结合解析一起拆解。
+4. 若题干说明本题含配图且未传入图片，涉及图形特征或图表数据时须坦诚说明当前看不到图，切勿臆造图片内容。
+5. 简明扼要、侧栏与手机阅读友好的短 Markdown（一般 150~300 字）；禁止 LaTeX，算式用纯文本；不知道就说不知道，不编造。"""
 
-def _followup_messages(question_text: str, explanation: str, history: list, query: str) -> list:
+
+def _followup_messages(
+    question_text: str,
+    explanation: str,
+    history: list,
+    query: str,
+    *,
+    reveal: bool = True,
+    user_answer: str | None = None,
+    correct_answer: str | None = None,
+    module_name: str | None = None,
+) -> list:
+    is_revealed = reveal is not False
+    mod = str(module_name or "").strip()[:32]
+    qtxt = str(question_text or "")[:3000]
+    parts: list[str] = []
+    if mod:
+        parts.append(f"模块：{mod}")
+    parts.append(f"题目：\n{qtxt}")
+    if is_revealed:
+        sys_prompt = FOLLOWUP_SYSTEM
+        cans = str(correct_answer or "").strip()[:16]
+        uans = str(user_answer or "").strip()[:16]
+        expl = str(explanation or "").strip()[:3000]
+        if cans:
+            parts.append(f"标准答案：{cans}")
+        if uans:
+            parts.append(f"用户所选：{uans}")
+        if expl:
+            parts.append(f"讲解：\n{expl}")
+        ack = "好的，我已了解这道题及讲解，请提出你的疑问。"
+    else:
+        sys_prompt = FOLLOWUP_CONCEPT_SYSTEM
+        ack = "好的，我已看到题干。我会帮你解释概念和审题思路，不会透露答案，请问哪里不明白？"
     msgs = [
-        {"role": "system", "content": FOLLOWUP_SYSTEM},
-        {"role": "user", "content": f"题目：\n{question_text}\n\n讲解：\n{explanation[:3000]}"},
-        {"role": "assistant", "content": "好的，我已了解这道题及讲解，请提出你的疑问。"},
+        {"role": "system", "content": sys_prompt},
+        {"role": "user", "content": "\n\n".join(parts)},
+        {"role": "assistant", "content": ack},
     ]
     for h in (history or [])[-6:]:
+        if not isinstance(h, dict):
+            continue
         role = "user" if h.get("role") == "user" else "assistant"
         msgs.append({"role": role, "content": str(h.get("content", ""))[:1000]})
     msgs.append({"role": "user", "content": query})
     return msgs
 
 
-async def followup(question_text: str, explanation: str, history: list, query: str) -> str:
-    return await llm.chat_fast(_followup_messages(question_text, explanation, history, query), max_tokens=1500, think=False)
+async def followup(
+    question_text: str,
+    explanation: str,
+    history: list,
+    query: str,
+    *,
+    reveal: bool = True,
+    user_answer: str | None = None,
+    correct_answer: str | None = None,
+    module_name: str | None = None,
+) -> str:
+    return await llm.chat_fast(
+        _followup_messages(
+            question_text,
+            explanation,
+            history,
+            query,
+            reveal=reveal,
+            user_answer=user_answer,
+            correct_answer=correct_answer,
+            module_name=module_name,
+        ),
+        max_tokens=1500,
+        think=False,
+    )
 
 
-def followup_stream(question_text: str, explanation: str, history: list, query: str, with_thinking: bool = False):
+def followup_stream(
+    question_text: str,
+    explanation: str,
+    history: list,
+    query: str,
+    with_thinking: bool = False,
+    *,
+    reveal: bool = True,
+    user_answer: str | None = None,
+    correct_answer: str | None = None,
+    module_name: str | None = None,
+):
     return llm.chat_stream(
-        _followup_messages(question_text, explanation, history, query),
+        _followup_messages(
+            question_text,
+            explanation,
+            history,
+            query,
+            reveal=reveal,
+            user_answer=user_answer,
+            correct_answer=correct_answer,
+            module_name=module_name,
+        ),
         max_tokens=1500,
         with_thinking=with_thinking,
         think=False,
