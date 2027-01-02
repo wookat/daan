@@ -145,6 +145,10 @@
               <view v-if="curHasDraft && !scratchOpen" class="qsp-dot" />
             </view>
             <!-- #endif -->
+            <view v-if="!examMode" class="kg-tool kg-tool--m qsp-trig" :class="{ 'on-brand': sideAiOpen }" role="button" aria-label="AI 助教" :aria-pressed="sideAiOpen ? 'true' : 'false'" hover-class="tool-hover" @click="openSideAi">
+              <l-icon name="sparkles" :size="22" :tone="sideAiOpen || curHasSideAi ? 'brand-text' : 'ink-2'" />
+              <view v-if="curHasSideAi && !sideAiOpen" class="qsp-dot" />
+            </view>
             <view class="kg-tool" :class="{ on: isFav }" role="button" :aria-label="isFav ? '取消收藏' : '收藏本题'" :aria-pressed="isFav ? 'true' : 'false'" hover-class="tool-hover" @click="toggleFav">
               <l-icon :class="{ 'kg-icon-pop': favPop }" name="star" :size="24" :tone="isFav ? 'warn' : 'ink-2'" :fill="isFav ? 'currentColor' : 'none'" />
             </view>
@@ -189,16 +193,42 @@
           </view>
           <kg-button v-if="(examMode || deferMode) && !resultSent" size="md" block @click="deferMode ? confirmFinishDefer() : confirmFinishExam()">{{ deferMode ? '提交看解析' : '交卷' }}</kg-button>
         </kg-card>
-        <kg-card class="side-card">
+        <kg-card v-if="!examMode" class="side-card side-ai-card">
+          <practice-side-ai
+            variant="card"
+            :question="cur"
+            :question-key="sideAiKey"
+            :module-name="sideAiModName"
+            :revealed="sideAiRevealed"
+            :picked="beiMode ? '' : picked"
+            :bei-mode="beiMode"
+            :offline="offline"
+            :messages="curSideAiMessages"
+            :draft="curSideAiDraft"
+            :can-deep-explain="!!(cur && !cur._sz)"
+            @update:draft="updateSideAiDraft"
+            @send="sendSideAi"
+            @stop="stopSideAi()"
+            @retry="retrySideAi"
+            @clear="clearSideAiThread()"
+            @deep-explain="deepExplain"
+          />
+        </kg-card>
+        <kg-card class="side-card side-kbd-card">
           <view class="side-h">
-            <text class="side-t">键盘快捷键</text>
+            <view class="side-kbd-trig" role="button" :aria-expanded="kbdExpanded ? 'true' : 'false'" @click="toggleKbdCard">
+              <text class="side-t">键盘快捷键</text>
+              <l-icon class="side-kbd-ico" :class="{ 'is-open': kbdExpanded }" name="chevron-down" :size="16" tone="muted" />
+            </view>
             <kg-button variant="text" size="sm" @click="kbdOpen = true">自定义</kg-button>
           </view>
-          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.optA) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optB) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optC) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optD) }}</text><text class="kbd-d">选择答案</text></view>
-          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.confirm) }}</text><text class="kbd-d">下一题</text></view>
-          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.prev) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.next) }}</text><text class="kbd-d">上一题 / 下一题</text></view>
-          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.scratch) }}</text><text class="kbd-d">草稿本（透明勾画）</text></view>
-          <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.exclude) }}</text><text class="kbd-d">已会（排除此题）</text></view>
+          <template v-if="kbdExpanded">
+            <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.optA) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optB) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optC) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.optD) }}</text><text class="kbd-d">选择答案</text></view>
+            <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.confirm) }}</text><text class="kbd-d">下一题</text></view>
+            <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.prev) }}</text><text class="kbd">{{ kbdLbl(shortcutMap.next) }}</text><text class="kbd-d">上一题 / 下一题</text></view>
+            <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.scratch) }}</text><text class="kbd-d">草稿本（透明勾画）</text></view>
+            <view class="kbd-row"><text class="kbd">{{ kbdLbl(shortcutMap.exclude) }}</text><text class="kbd-d">已会（排除此题）</text></view>
+          </template>
         </kg-card>
       </template>
       <!-- #endif -->
@@ -479,7 +509,43 @@
       <kg-button size="lg" block :disabled="!reportType || reportBusy" :loading="reportBusy" @click="submitReport">提交纠错</kg-button>
     </kg-sheet>
 
+    <!-- 移动端 AI 助教抽屉（与桌面侧栏共享同一组件与会话状态） -->
+    <kg-sheet v-model="sideAiOpen" title="AI 助教">
+      <practice-side-ai
+        v-if="session && cur && !examMode"
+        variant="sheet"
+        :question="cur"
+        :question-key="sideAiKey"
+        :module-name="sideAiModName"
+        :revealed="sideAiRevealed"
+        :picked="beiMode ? '' : picked"
+        :bei-mode="beiMode"
+        :offline="offline"
+        :messages="curSideAiMessages"
+        :draft="curSideAiDraft"
+        :can-deep-explain="!!(cur && !cur._sz)"
+        @update:draft="updateSideAiDraft"
+        @send="sendSideAi"
+        @stop="stopSideAi()"
+        @retry="retrySideAi"
+        @clear="clearSideAiThread()"
+        @deep-explain="sideAiOpen = false; deepExplain()"
+      />
+    </kg-sheet>
+
     <!-- #ifdef H5 -->
+    <view
+      v-if="sideAiSelPill && session && cur && !examMode && !offline"
+      class="sai-sel-pill"
+      :style="{ left: sideAiSelPill.left + 'px', top: sideAiSelPill.top + 'px' }"
+      role="button"
+      :aria-label="'问 AI：' + sideAiSelPill.term"
+      @mousedown.prevent
+      @click.stop="askSelectedTerm"
+    >
+      <l-icon name="sparkles" :size="14" tone="on-brand" />
+      <text class="sai-sel-pill__t">问 AI「{{ sideAiSelPill.term.length > 10 ? sideAiSelPill.term.slice(0, 10) + '…' : sideAiSelPill.term }}」</text>
+    </view>
     <q-scratchpad
       v-if="session && cur && (scratchOpen || scratchEverOpen)"
       ref="scratchpad"
@@ -520,6 +586,8 @@ import { sessionOps } from '../../practice/session-ops.js';
 import { paperOps } from '../../practice/paper-ops.js';
 import { launchOps } from '../../practice/launch-ops.js';
 import { feedbackOps } from '../../practice/feedback-ops.js';
+import { sideAiOps } from '../../practice/side-ai-ops.js';
+import { isPracticeAiRevealed, practiceAiQuestionKey, extractSelectionTerm } from '../../practice/side-ai.js';
 import { paperFinishState, paperWrongItems, wrongRetryPlan, doneBarPlan } from '../../exam/paper-continue.js';
 import { adoptServerDailyGoal } from '../../home/daily-goal.js';
 import { adoptServerPracticePrefs } from '../../practice/practice-prefs.js';
@@ -628,8 +696,13 @@ export default {
       draftMap: {},
       kbdOpen: false,
       kbdEverOpen: false,
+      kbdExpanded: !!uni.getStorageSync('practiceKbdOpen'),
       shortcutMap: loadShortcuts(),
       variantLoading: false,
+      sideAiOpen: false,
+      sideAiThreads: {},
+      sideAiDrafts: {},
+      sideAiSelPill: null,
     };
   },
   computed: {
@@ -739,6 +812,33 @@ export default {
     },
     curHasDraft() {
       return !!this.draftMap[this.scratchKey];
+    },
+    sideAiKey() {
+      return practiceAiQuestionKey(this.cur, this.idx);
+    },
+    sideAiRevealed() {
+      return isPracticeAiRevealed({
+        examMode: this.examMode,
+        deferMode: this.deferMode,
+        resultSent: this.resultSent,
+        beiMode: this.beiMode,
+        picked: this.picked,
+      });
+    },
+    sideAiModName() {
+      return this.cur ? this.modName(this.cur.module) : '';
+    },
+    curSideAiMessages() {
+      return (this.sideAiThreads && this.sideAiThreads[this.sideAiKey]) || [];
+    },
+    curSideAiDraft() {
+      return (this.sideAiDrafts && this.sideAiDrafts[this.sideAiKey]) || '';
+    },
+    curHasSideAi() {
+      return this.curSideAiMessages.length > 0;
+    },
+    itemsRef() {
+      return this.items;
     },
     wrongCount() {
       return this.items.filter((q) => q._picked && !this.isAnswerRight(q._picked, q.answer)).length;
@@ -904,8 +1004,10 @@ export default {
       this._pkHandler = (e) => this.onPKeydown(e);
       window.addEventListener('keydown', this._pkHandler);
     }
+    this.bindSelectionAsk();
     if (!this._unregNativeBack) {
       this._unregNativeBack = registerNativeBackHandler(() => {
+        if (this.sideAiOpen) { this.sideAiOpen = false; return true; }
         if (this.scratchOpen) { this.scratchOpen = false; return true; }
         if (this.kbdOpen) { this.kbdOpen = false; return true; }
         if (this.reportOpen) { this.reportOpen = false; return true; }
@@ -1035,6 +1137,7 @@ export default {
     if (this._loadTick) { clearInterval(this._loadTick); this._loadTick = null; }
     this.stopQTimer();
     // #ifdef H5
+    this.unbindSelectionAsk();
     if (this._pkHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._pkHandler);
       this._pkHandler = null;
@@ -1048,6 +1151,7 @@ export default {
   onUnload() {
     // 顶栏/浏览器返回不经 quit()：全部答完就视同完成
     this.finalizeIfAnswered();
+    this.resetSideAi();
     if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; }
     if (this._advTimer) { clearTimeout(this._advTimer); this._advTimer = null; }
     if (this._favPopT) { clearTimeout(this._favPopT); this._favPopT = null; }
@@ -1060,6 +1164,7 @@ export default {
       this._actx = null;
     }
     // #ifdef H5
+    this.unbindSelectionAsk();
     if (this._pkHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._pkHandler);
       this._pkHandler = null;
@@ -1084,17 +1189,31 @@ export default {
         this.syncNavTitle();
       },
     ],
+    itemsRef: {
+      handler() {
+        if (this._keepSideAiOnce) {
+          this._keepSideAiOnce = false;
+        } else {
+          this.resetSideAi();
+        }
+      },
+      flush: 'sync',
+    },
     session() {
       this.syncNavTitle();
     },
     idx() {
       this.multiSel = [];
+      this.sideAiSelPill = null;
     },
     resumeOpen(v) {
       if (!v && resumeDismissAction(this._resumeAct) === 'cont') this.resumePick(true);
     },
     scratchOpen(v) {
-      if (v) this.scratchEverOpen = true;
+      if (v) {
+        this.scratchEverOpen = true;
+        this.sideAiSelPill = null;
+      }
     },
     kbdOpen(v) {
       if (v) this.kbdEverOpen = true;
@@ -1104,6 +1223,9 @@ export default {
         if (!v) {
           this.scratchOpen = false;
           this.draftMap = {};
+          this.sideAiOpen = false;
+          this.sideAiSelPill = null;
+          this.abortAllSideAiStreams();
         } else {
           const na = normAnswerLetters(v.answer);
           if (na && v.answer !== na) v.answer = na;
@@ -1124,9 +1246,120 @@ export default {
     ...paperOps,
     ...launchOps,
     ...feedbackOps,
+    ...sideAiOps,
     percentileLine,
     exclVisible,
     isExplanationCovered,
+    openSideAi() {
+      if (this.examMode) return;
+      this.sideAiSelPill = null;
+      this.sideAiOpen = true;
+      trackEvent('practice_ai_open', (this.cur && this.cur.module) || '', this.sideAiRevealed ? 'revealed' : 'concept');
+    },
+    toggleKbdCard() {
+      this.kbdExpanded = !this.kbdExpanded;
+      uni.setStorageSync('practiceKbdOpen', this.kbdExpanded ? '1' : '');
+    },
+    // #ifdef H5
+    bindSelectionAsk() {
+      if (typeof window === 'undefined' || typeof document === 'undefined' || this._selMouseUp) return;
+      const isFine = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      if (!isFine) return;
+      this._selMouseUp = () => this.scheduleSelectionPill();
+      this._selChange = () => {
+        const sel = window.getSelection && window.getSelection();
+        if (!sel || sel.isCollapsed || !String(sel).trim()) this.sideAiSelPill = null;
+      };
+      this._selDismiss = (e) => {
+        if (e && e.target && e.target.closest && e.target.closest('.sai-sel-pill')) return;
+        this.sideAiSelPill = null;
+      };
+      document.addEventListener('mouseup', this._selMouseUp);
+      document.addEventListener('selectionchange', this._selChange);
+      window.addEventListener('scroll', this._selDismiss, { passive: true });
+      document.addEventListener('mousedown', this._selDismiss);
+    },
+    unbindSelectionAsk() {
+      if (this._selTimer) { clearTimeout(this._selTimer); this._selTimer = null; }
+      if (typeof document !== 'undefined') {
+        if (this._selMouseUp) document.removeEventListener('mouseup', this._selMouseUp);
+        if (this._selChange) document.removeEventListener('selectionchange', this._selChange);
+        if (this._selDismiss) document.removeEventListener('mousedown', this._selDismiss);
+      }
+      if (typeof window !== 'undefined' && this._selDismiss) {
+        window.removeEventListener('scroll', this._selDismiss);
+      }
+      this._selMouseUp = null;
+      this._selChange = null;
+      this._selDismiss = null;
+      this.sideAiSelPill = null;
+    },
+    scheduleSelectionPill() {
+      if (this._selTimer) clearTimeout(this._selTimer);
+      this._selTimer = setTimeout(() => {
+        this._selTimer = null;
+        this.updateSelectionPill();
+      }, 60);
+    },
+    updateSelectionPill() {
+      if (typeof window === 'undefined' || !this.session || !this.cur || this.examMode || this.offline) {
+        this.sideAiSelPill = null;
+        return;
+      }
+      if (this.scratchOpen || this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen || this.sideAiOpen) {
+        this.sideAiSelPill = null;
+        return;
+      }
+      const sel = window.getSelection && window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) {
+        this.sideAiSelPill = null;
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      const node = range.commonAncestorContainer;
+      const host = node && node.nodeType === 1 ? node : node && node.parentElement;
+      if (!host || !host.closest || !host.closest('.kg-q, .kg-ana, .xp-card')) {
+        this.sideAiSelPill = null;
+        return;
+      }
+      if (host.closest('.side-ai-card, .sai-sel-pill, input, textarea')) {
+        this.sideAiSelPill = null;
+        return;
+      }
+      const parsed = extractSelectionTerm(sel.toString());
+      if (!parsed) {
+        this.sideAiSelPill = null;
+        return;
+      }
+      const rect = range.getBoundingClientRect();
+      if (!rect || (!rect.width && !rect.height)) {
+        this.sideAiSelPill = null;
+        return;
+      }
+      const left = Math.max(96, Math.min(window.innerWidth - 96, rect.left + rect.width / 2));
+      const top = rect.top > 56 ? rect.top - 44 : Math.min(window.innerHeight - 52, rect.bottom + 8);
+      this.sideAiSelPill = {
+        term: parsed.term,
+        query: parsed.query,
+        left: Math.round(left),
+        top: Math.round(top),
+      };
+    },
+    askSelectedTerm() {
+      const pill = this.sideAiSelPill;
+      if (!pill || this.examMode || this.offline || !this.cur) return;
+      this.sideAiSelPill = null;
+      try {
+        const sel = window.getSelection && window.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      } catch (e) { /* ignore */ }
+      trackEvent('practice_ai_select', this.cur.module || '', this.sideAiRevealed ? 'revealed' : 'concept');
+      if (typeof window !== 'undefined' && window.innerWidth < 900) {
+        this.sideAiOpen = true;
+      }
+      this.sendSideAi(pill.query, 'select');
+    },
+    // #endif
     renderAuxMd(text) {
       return md(sanitizeTuDisplay(text || ''));
     },
@@ -1718,8 +1951,12 @@ export default {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const tag = (e.target && e.target.tagName) || '';
       if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable)) return;
+      if (e.key === 'Escape' && this.sideAiSelPill) {
+        this.sideAiSelPill = null;
+        return;
+      }
       if (!this.session || !this.cur) return;
-      if (this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen) return;
+      if (this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen || this.sideAiOpen) return;
       const k = e.key;
       const act = matchShortcut(e, this.shortcutMap);
       if (!act) return;
@@ -1766,6 +2003,7 @@ export default {
       if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; }
       if (this._advTimer) { clearTimeout(this._advTimer); this._advTimer = null; }
       const res = removeSessionItem(this.items, origIdx);
+      this._keepSideAiOnce = true;
       this.items = res.items;
       if (res.finished) {
         this.idx = 0;
@@ -1790,6 +2028,7 @@ export default {
         unexcludeQuestion(qid, anonUid()).catch(() => {});
         if (!this.session) return;
         const back = restoreSessionItem(this.items, origIdx, q);
+        this._keepSideAiOnce = true;
         this.items = back.items;
         this.navDir = 'prev';
         this.qAnimSeq++;
@@ -1803,12 +2042,12 @@ export default {
     },
     onSwipeStart(e) {
       if (!this._swipe) this._swipe = createSwipeTracker();
-      const blocked = this.scratchOpen || this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen;
+      const blocked = this.scratchOpen || this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen || this.sideAiOpen;
       this._swipe.start(e, blocked);
     },
     onSwipeEnd(e) {
       if (!this._swipe) return;
-      const blocked = this.scratchOpen || this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen;
+      const blocked = this.scratchOpen || this.cardOpen || this.toolsOpen || this.reportOpen || this.quitOpen || this.resumeOpen || this.kbdOpen || this.sideAiOpen;
       const dir = this._swipe.end(e, blocked);
       if (dir === 'prev' && this.idx > 0) {
         this.jumpTo(this.idx - 1);
@@ -2275,6 +2514,7 @@ export default {
         this.examTimer = null;
       }
       this.session = false;
+      this.resetSideAi();
       this.items = [];
       this.idx = 0;
       this.picked = '';
@@ -2410,6 +2650,28 @@ export default {
 .side-mat-body { margin-top: var(--sp-12); max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-question); white-space: pre-wrap; }
 .side-grid { display: grid; grid-template-columns: repeat(6, var(--acard-cell)); justify-content: space-between; gap: var(--sp-8); max-height: 46vh; overflow-y: auto; padding-bottom: var(--sp-4); }
 .kbd-row { display: flex; align-items: center; gap: var(--sp-4); margin-top: var(--sp-8); }
+.side-kbd-trig { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: 28px; cursor: pointer; }
+.side-kbd-ico { transition: transform var(--dur-fast) var(--ease-standard); }
+.side-kbd-ico.is-open { transform: rotate(180deg); }
+.sai-sel-pill {
+  position: fixed; z-index: var(--z-overlay); transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: var(--sp-4);
+  min-height: 36px; padding: 0 var(--sp-12); border-radius: var(--r-full);
+  background: var(--brand); color: var(--on-brand); cursor: pointer;
+  box-shadow: var(--sh-2); /* kg-allow */
+  animation: kg-fade-in var(--dur-fast) var(--ease-decel);
+}
+.sai-sel-pill__t { font-size: var(--fs-caption); font-weight: 600; color: var(--on-brand); white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  .page :deep(.kg-q__stem),
+  .page :deep(.kg-q__mat-b),
+  .page :deep(.kg-opt__b .q-text),
+  .page :deep(.kg-ana__body),
+  .page :deep(.xp-b) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
 .kbd {
   display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 var(--sp-4); box-sizing: border-box;
   background: var(--fill); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: var(--r-xs); font-size: var(--fs-caption); font-weight: 600; color: var(--ink-2);

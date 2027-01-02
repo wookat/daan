@@ -65,6 +65,9 @@ export default {
     isPicked(k) { return this.picked.includes(k); },
     stateOf(k) { return optionState(k, this.ctx()); },
     pick(k) {
+      // #ifdef H5
+      if (typeof window !== 'undefined' && window.getSelection && String(window.getSelection()).trim()) return;
+      // #endif
       const next = nextPicked(k, this.ctx());
       if (next == null) return;
       this.$emit('update:modelValue', next);
