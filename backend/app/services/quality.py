@@ -520,10 +520,13 @@ def is_clone(a: tuple[str, str], b: tuple[str, str], ratio: float = CLONE_STEM_R
 
 def family_key(row: dict) -> str | None:
     """分发互斥用的题族键（同键题在一组内只出一道）：ziliao 同材料 → 'mh:'+material_hash；
-    R12 合成题族 → 'fam:'+族键；选项集合非空 → 'ck:'+归一题干（R13 克隆的精确形态）；否则 None（不参与去重）。"""
+    已归族模板题 → 'vg:'+variant_group_id；R12 合成题族 → 'fam:'+族键；选项集合非空 → 'ck:'+归一题干（R13 克隆的精确形态）；否则 None。"""
     mh = row.get("material_hash")
     if (row.get("module") or "") == "ziliao" and mh and mh != "-":
         return f"mh:{mh}"
+    vg = row.get("variant_group_id")
+    if vg:
+        return f"vg:{vg}"
     fam = synthetic_family_key(row)
     if fam:
         return f"fam:{fam}"

@@ -164,6 +164,7 @@ def _gate_questions(items: list[dict], *, qimg_dir: str | None = None) -> tuple[
     rejected: list[dict] = []
     flags: dict = {}
     kept: list[tuple] = []
+    seen_dk: set[str] = set()
     for idx, raw_q in enumerate(items):
         key = raw_q.get("id") if raw_q.get("id") is not None else idx
         q, _norm_actions = qbank_integrity.normalize_question(raw_q)
@@ -175,6 +176,17 @@ def _gate_questions(items: list[dict], *, qimg_dir: str | None = None) -> tuple[
         if insp["hard_errors"]:
             rejected.append({"id": key, "rule": insp["hard_errors"][0]})
             continue
+        dk = qbank_integrity.normalized_dedupe_key(
+            q.get("question"),
+            q.get("options"),
+            image=q.get("image"),
+            option_imgs=q.get("option_imgs"),
+            submodule=q.get("submodule"),
+        )
+        if dk and dk in seen_dk:
+            _flag(flags, key, "R30_batch_dup")
+        elif dk:
+            seen_dk.add(dk)
         for sf in insp["soft_flags"]:
             _flag(flags, key, sf)
         if quality.hollow_exclusion(text):

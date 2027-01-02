@@ -775,12 +775,19 @@ def _render_topic(code: str, page: int, version: tuple = (0, None)) -> str:
     if not topic or not total:
         raise HTTPException(404, "考点不存在")
     conn = db.get_conn()
-    rows = conn.execute(
-        "SELECT id, question, submodule, is_real, exam_year, exam_region FROM questions "
-        "WHERE tag3=? AND disabled=0 ORDER BY id DESC LIMIT ? OFFSET ?",
-        (code, PAGE_SIZE, (page - 1) * PAGE_SIZE),
-    ).fetchall()
-    conn.close()
+    try:
+        tier_cond = (
+            " AND COALESCE(pool_tier,'main')!='variant'"
+            if "pool_tier" in db.table_cols(conn, "questions")
+            else ""
+        )
+        rows = conn.execute(
+            "SELECT id, question, submodule, is_real, exam_year, exam_region FROM questions "
+            f"WHERE tag3=? AND disabled=0{tier_cond} ORDER BY id DESC LIMIT ? OFFSET ?",
+            (code, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+        ).fetchall()
+    finally:
+        conn.close()
     if not rows and page > 1:
         raise HTTPException(404, "页码超出范围")
     name = topic["name"]

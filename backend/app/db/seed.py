@@ -288,10 +288,46 @@ def _enrich_new_question(conn, qid: int, batch: str | None = None):
         )
 
 
+def _ensure_dedupe_index(conn) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS question_dedupe_index (
+            qid INTEGER PRIMARY KEY,
+            dk TEXT NOT NULL,
+            updated_at REAL
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_qdi_dk ON question_dedupe_index(dk)")
+    # 小库/测试库首次为空时懒建一次，保证入库规范化去重开箱即用；大库由治理脚本维护
+    has_any = conn.execute("SELECT 1 FROM question_dedupe_index LIMIT 1").fetchone()
+    if has_any:
+        return
+    cnt = conn.execute("SELECT COUNT(*) FROM questions WHERE disabled IN (0, 2)").fetchone()[0]
+    if 0 < cnt <= 5000:
+        now = time.time()
+        cols = db.table_cols(conn, "questions")
+        oimg_sel = "option_imgs" if "option_imgs" in cols else "NULL AS option_imgs"
+        batch_rows = []
+        for r in conn.execute(
+            f"SELECT id, question, options, image, {oimg_sel}, submodule FROM questions WHERE disabled IN (0, 2)"
+        ):
+            dk = qbank_integrity.normalized_dedupe_key(
+                r["question"], r["options"], image=r["image"], option_imgs=r["option_imgs"], submodule=r["submodule"]
+            )
+            if dk:
+                batch_rows.append((r["id"], dk, now))
+        if batch_rows:
+            conn.executemany(
+                "INSERT OR IGNORE INTO question_dedupe_index (qid, dk, updated_at) VALUES (?,?,?)",
+                batch_rows,
+            )
+
+
 def import_questions(items: list[dict], batch: str | None = None, *, qimg_dir: str | None = None) -> dict:
     conn = db.get_conn()
+    _ensure_dedupe_index(conn)
     inserted = 0
     skipped = 0
+    seen_dk: dict[str, int] = {}
     for raw_q in items:
         q, _ = qbank_integrity.normalize_question(raw_q)
         opts = q.get("options") or {}
@@ -314,6 +350,35 @@ def import_questions(items: list[dict], batch: str | None = None, *, qimg_dir: s
         imgs = qbank_integrity.parse_images_list(q.get("image"), q.get("extra_imgs") or q.get("images"))
         primary_img = imgs[0] if imgs else None
         extra_imgs_json = json.dumps(imgs[1:], ensure_ascii=False) if len(imgs) > 1 else None
+        norm_sub = db.normalize_submodule(q.get("submodule"))
+        dk = qbank_integrity.normalized_dedupe_key(
+            q.get("question"),
+            opts,
+            image=primary_img,
+            option_imgs=q.get("option_imgs"),
+            submodule=norm_sub,
+        )
+        dup_target_id: int | None = None
+        if dk:
+            if dk in seen_dk:
+                dup_target_id = seen_dk[dk]
+            else:
+                hit = conn.execute(
+                    "SELECT q.id FROM question_dedupe_index i JOIN questions q ON q.id=i.qid "
+                    "WHERE i.dk=? AND (q.disabled IS NULL OR q.disabled IN (0, 2)) LIMIT 1",
+                    (dk,),
+                ).fetchone()
+                if hit:
+                    dup_target_id = int(hit["id"])
+                    seen_dk[dk] = dup_target_id
+        if dup_target_id is not None:
+            skipped += 1
+            if q.get("is_real"):
+                conn.execute(
+                    "UPDATE questions SET is_real=1, exam_year=COALESCE(exam_year,?), exam_region=COALESCE(exam_region,?), updated_at=? WHERE id=?",
+                    (q.get("exam_year"), q.get("exam_region"), time.time(), dup_target_id),
+                )
+            continue
         disabled_val = (
             2
             if (
@@ -322,6 +387,7 @@ def import_questions(items: list[dict], batch: str | None = None, *, qimg_dir: s
             )
             else 0
         )
+        now = time.time()
         cur = conn.execute(
             "INSERT OR IGNORE INTO questions (module, question_type, question, options, answer, explanation, source, submodule, is_real, exam_year, exam_region, disabled, import_batch, image, extra_imgs, image_credit, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
@@ -332,7 +398,7 @@ def import_questions(items: list[dict], batch: str | None = None, *, qimg_dir: s
                 answer,
                 q.get("explanation"),
                 q.get("source"),
-                db.normalize_submodule(q.get("submodule")),
+                norm_sub,
                 1 if q.get("is_real") else 0,
                 q.get("exam_year"),
                 q.get("exam_region"),
@@ -341,18 +407,25 @@ def import_questions(items: list[dict], batch: str | None = None, *, qimg_dir: s
                 primary_img,
                 extra_imgs_json,
                 q.get("image_credit"),
-                time.time(),
+                now,
             ),
         )
         if cur.rowcount:
+            qid = cur.lastrowid
             inserted += 1
-            _enrich_new_question(conn, cur.lastrowid, batch)
+            _enrich_new_question(conn, qid, batch)
+            if dk:
+                conn.execute(
+                    "INSERT OR REPLACE INTO question_dedupe_index (qid, dk, updated_at) VALUES (?,?,?)",
+                    (qid, dk, now),
+                )
+                seen_dk[dk] = qid
         else:
             skipped += 1
             if q.get("is_real"):
                 conn.execute(
                     "UPDATE questions SET is_real=1, exam_year=COALESCE(exam_year,?), exam_region=COALESCE(exam_region,?), updated_at=? WHERE question=?",
-                    (q.get("exam_year"), q.get("exam_region"), time.time(), q.get("question")),
+                    (q.get("exam_year"), q.get("exam_region"), now, q.get("question")),
                 )
     conn.commit()
     conn.close()

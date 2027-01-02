@@ -33,7 +33,15 @@ def _question_stats() -> dict[str, int]:
             "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN is_real=1 THEN 1 ELSE 0 END), 0) AS real_total "
             "FROM questions WHERE disabled=0"
         ).fetchone()
-        return {"total": int(row["total"] or 0), "real_total": int(row["real_total"] or 0)}
+        var_n = 0
+        if "pool_tier" in db.table_cols(conn, "questions"):
+            var_n = conn.execute(
+                "SELECT COUNT(*) FROM questions WHERE disabled=0 AND pool_tier='variant'"
+            ).fetchone()[0]
+        return {
+            "total": max(0, int(row["total"] or 0) - int(var_n or 0)),
+            "real_total": int(row["real_total"] or 0),
+        }
     finally:
         conn.close()
 

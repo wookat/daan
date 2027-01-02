@@ -75,6 +75,14 @@ def _corpus_stats() -> dict[str, int]:
         ).fetchone()
         total = int(row["total"] or 0)
         real_total = int(row["real_total"] or 0)
+        if "pool_tier" in db.table_cols(conn, "questions"):
+            vrow = conn.execute(
+                "SELECT COUNT(*) AS v_total, "
+                "COALESCE(SUM(CASE WHEN is_real=1 THEN 1 ELSE 0 END), 0) AS v_real "
+                "FROM questions WHERE disabled=0 AND pool_tier='variant'"
+            ).fetchone()
+            total = max(0, total - int(vrow["v_total"] or 0))
+            real_total = max(0, real_total - int(vrow["v_real"] or 0))
     finally:
         conn.close()
     return {

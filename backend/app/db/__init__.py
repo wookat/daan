@@ -311,6 +311,18 @@ def init_db():
         "CREATE INDEX IF NOT EXISTS idx_q_pool_tier ON questions(id, pool_tier) "
         "WHERE disabled=0 AND pool_tier IS NOT NULL AND pool_tier!='main'"
     )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_q_variant_counts ON questions(module, submodule, tag3) "
+        "WHERE disabled=0 AND pool_tier='variant'"
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS question_dedupe_index (
+            qid INTEGER PRIMARY KEY,
+            dk TEXT NOT NULL,
+            updated_at REAL
+        )"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_qdi_dk ON question_dedupe_index(dk)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_q_hs_down ON questions(id) WHERE hs_down>0")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_q_disabled_module ON questions(disabled, module)"

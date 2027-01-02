@@ -54,7 +54,7 @@
       </kg-card>
 
       <view class="reg-tip">
-        <kg-button variant="text" size="md" @click="goLogin">登录 / 注册答岸，16万+ 题库免费刷</kg-button>
+        <kg-button variant="text" size="md" @click="goLogin">登录 / 注册答岸，15.9万+ 去重题库免费刷</kg-button>
       </view>
 
       <kg-action-bar layout="actions" primary-text="发起我的 PK 对局" @primary="goChallenge" />

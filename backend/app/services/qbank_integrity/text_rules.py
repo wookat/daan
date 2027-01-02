@@ -127,8 +127,19 @@ _EMBEDDED_OPTS_TAIL_RE = re.compile(
     r"\s+A[.、．]\s*(.+?)\s+B[.、．]\s*(.+?)\s+C[.、．]\s*(.+?)\s+D[.、．]\s*(.+?)\s*$"
 )
 _DEDUPE_LEAD_NOISE_RE = re.compile(
-    r"^(?:[（(](?:19|20)\d{2}[^）)]{0,28}[）)]\s*|\(材料\s*\d+\)\s*|（材料\s*\d+）\s*|材料\s*[①②③④⑤1-9]?\s*|\d+[.、．]\s*)+"
+    r"^(?:"
+    r"材料\s*(?:根据|阅读)以下(?:材料|资料)[，,]\s*回答(?:下列)?\s*(?:\d+\s*[-~～—－到至]\s*\d+|\d+)\s*题[。．.\s]*"
+    r"|(?:根据|阅读)以下(?:材料|资料)[，,]\s*回答(?:下列)?\s*(?:\d+\s*[-~～—－到至]\s*\d+|\d+)\s*题[。．.\s]*"
+    r"|回答\s*\d+\s*[-~～—－到至]\s*\d+\s*题[。．.\s]*"
+    r"|[（(]\s*(?:19|20)\d{2}[^）)]{0,35}[）)]\s*"
+    r"|[（(]\s*(?:单选|单选题|多选|多选题|不定项|真题|例\d*|第?\d+题)\s*[）)]\s*"
+    r"|【\s*(?:(?:19|20)\d{2}[^】]{0,28}|资料|材料\s*\d*|单选|单选题|多选|多选题|真题)\s*】\s*"
+    r"|\(材料\s*\d+\)\s*|（材料\s*\d+）\s*|材料\s*[①②③④⑤⑥⑦⑧⑨⑩1-9]?\s*"
+    r"|\d{1,4}\s*[.、．\)）]\s*"
+    r")+"
 )
+_DEDUPE_IMG_NOTE_RE = re.compile(r"\[图\d*\]|\[图片\d*\]|[（(]图\d*[）)]|[（(]题干与选项见图[）)]")
+_OPT_LEAD_PREFIX_RE = re.compile(r"^[A-Ha-h]\s*[.、．\)）:：]\s*")
 _DEDUPE_NON_WORD_RE = re.compile(r"[^\u4e00-\u9fffA-Za-z0-9]+")
 _TRIVIAL_OPT_RE = re.compile(r"^(?:见?图?[A-D]|[A-D]|[①②③④⑤⑥，,、]+)$")
 _FIGURE_STEM_RE = re.compile(
@@ -197,6 +208,11 @@ def strip_embedded_options_in_stem(question: str | None, options: Any) -> str:
     return head if matched >= 3 else orig
 
 
+def _clean_opt_val(val: Any) -> str:
+    s = _OPT_LEAD_PREFIX_RE.sub("", str(val or "").strip())
+    return _DEDUPE_NON_WORD_RE.sub("", s).lower()
+
+
 def normalized_dedupe_key(
     question: str | None,
     options: Any = None,
@@ -204,39 +220,78 @@ def normalized_dedupe_key(
     image: str | None = None,
     option_imgs: Any = None,
     submodule: str | None = None,
+    image_hash: str | None = None,
 ) -> str:
-    """R30：全库统一的近似重复题规范化指纹（始终纳入选项指纹，绝不误并不同配图/不同选项题目）。"""
-    q = _DEDUPE_LEAD_NOISE_RE.sub("", (question or "").strip())
+    """R30：全库统一的近似重复题规范化指纹（始终纳入选项指纹，绝不误并不同配图/不同选项题目）。
+
+    - 长题干（>=15 字）：归一化题干 + 排序选项值指纹；
+    - 短题干（3–14 字，如类比推理/短常识）：无图且具 >=4 个非平凡选项（拼接 >=8 字）时同样产出指纹；
+    - 含图题：优先用 `image_hash`（内容 MD5），否则用图片路径签名，避免跨图误并或同图异名漏并。
+    """
+    q = _DEDUPE_IMG_NOTE_RE.sub("", (question or "").strip())
+    q = _DEDUPE_LEAD_NOISE_RE.sub("", q)
     q_norm = _DEDUPE_NON_WORD_RE.sub("", q).lower()
-    if len(q_norm) < 15:
+    if len(q_norm) < 3:
         return ""
 
     opts = _parse_options_dict(options)
     opt_vals = [str(v).strip() for v in opts.values() if str(v).strip()]
-    opt_sig = "|".join(sorted(_DEDUPE_NON_WORD_RE.sub("", v).lower() for v in opt_vals))
+    norm_opt_vals = sorted(_clean_opt_val(v) for v in opt_vals if _clean_opt_val(v))
+    opt_sig = "|".join(norm_opt_vals)
 
-    has_img = bool((image and str(image).strip()) or option_imgs)
+    has_opt_imgs = bool(option_imgs and str(option_imgs).strip() not in ("", "{}", "[]", "null"))
+    has_img = bool((image and str(image).strip()) or has_opt_imgs)
+    is_trivial_opts = (
+        not opt_vals
+        or all(_TRIVIAL_OPT_RE.match(v) or len(v) <= 2 for v in opt_vals)
+        or (submodule or "").strip() == "图形推理"
+    )
+
+    if len(q_norm) < 15:
+        if has_img or is_trivial_opts or len(norm_opt_vals) < 4 or len(opt_sig) < 8:
+            return ""
+        return f"{q_norm}##{opt_sig}"
+
     if has_img:
-        is_trivial_opts = (
-            not opt_vals
-            or all(_TRIVIAL_OPT_RE.match(v) or len(v) <= 2 for v in opt_vals)
-            or (submodule or "").strip() == "图形推理"
-        )
-        # 图形推理 / 依赖图示的题目：仅当题干、选项、图片路径全部一致时才视为重复，绝不跨图误并
+        # 图形推理 / 依赖图示的题目：仅当题干、选项、图片内容（或路径）一致时才视为重复，绝不跨图误并
         if is_trivial_opts or _FIGURE_STEM_RE.search(q):
-            img_sig = f"{str(image or '').strip()}::{str(option_imgs or '').strip()}"
+            img_sig = (
+                f"MD5:{image_hash}::{str(option_imgs or '').strip()}"
+                if image_hash
+                else f"{str(image or '').strip()}::{str(option_imgs or '').strip()}"
+            )
             return f"{q_norm}##{opt_sig}##IMG:{img_sig}"
 
     return f"{q_norm}##{opt_sig}" if opt_sig else q_norm
 
 
 def option_value_hash(options: Any) -> str:
-    """规范化选项值集合指纹（忽略选项字母顺序，识别调换 A/B/C/D 后的同题）。"""
+    """规范化选项值集合指纹（忽略选项字母顺序与前导字母编号，识别调换 A/B/C/D 后的同题）。"""
     opts = _parse_options_dict(options)
-    vals = sorted(_DEDUPE_NON_WORD_RE.sub("", str(v)).lower() for v in opts.values() if str(v).strip())
+    vals = sorted(_clean_opt_val(v) for v in opts.values() if _clean_opt_val(v))
     if len(vals) < 2:
         return ""
     return hashlib.sha1("|".join(vals).encode("utf-8")).hexdigest()[:16]
+
+
+def normalize_answer_text(answer: Any, options: Any) -> str:
+    """返回标准答案对应的归一化选项正文（选项调序无关，用于去重簇真冲突裁定）。"""
+    ans_letters = sorted({ch for ch in str(answer or "").strip().upper() if "A" <= ch <= "H"})
+    if not ans_letters:
+        return ""
+    opts = _parse_options_dict(options)
+    if not opts:
+        return "".join(ans_letters)
+    parts = []
+    for ch in ans_letters:
+        val = opts.get(ch)
+        if val is None:
+            return ""
+        cleaned = _clean_opt_val(val)
+        if not cleaned:
+            return ""
+        parts.append(cleaned)
+    return "|".join(sorted(parts))
 
 
 # ---------------------------------------------------------------------------

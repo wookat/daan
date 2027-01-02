@@ -216,10 +216,10 @@ describe('审计 P1 H5 API / SW / Capacitor / 路由 / 计时器 / 数据安全�
     expect(html).not.toContain('background:#f0f2f8');
   });
 
-  it.skipIf(!HAS_LANDING)('landing/index.html 口径统一为 16万+ / 600+ 且移除移动端 hero-visual order:-1', () => {
+  it.skipIf(!HAS_LANDING)('landing/index.html 口径统一为 15.9万+ / 594 且移除移动端 hero-visual order:-1', () => {
     const landing = read('../../landing/index.html');
-    expect(landing).toContain('16万+');
-    expect(landing).toContain('600+');
+    expect(landing).toContain('15.9万+');
+    expect(landing).toContain('594');
     expect(landing).not.toContain('语音输入作答');
     expect(landing).not.toContain('order: -1');
     expect(landing).toContain('aria-label="内测反馈内容"');

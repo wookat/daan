@@ -8,7 +8,7 @@ __all__ = ["questions_by_tag3", "tag3_counts", "tag3_lastmod", "tag3_review_add"
 
 
 def tag3_counts() -> dict:
-    """各三级考点 code 的题目数（不含已下架），进程内 5 分钟缓存。"""
+    """各三级考点 code 的主池题目数（不含已下架与 variant 变式池），进程内 5 分钟缓存。"""
     now = time.time()
     if db._TAG3_COUNTS_CACHE[1] is not None and now - db._TAG3_COUNTS_CACHE[0] < db.TAG3_COUNTS_TTL:
         return db._TAG3_COUNTS_CACHE[1]
@@ -17,8 +17,19 @@ def tag3_counts() -> dict:
         "SELECT tag3, COUNT(*) n FROM questions WHERE tag3 IS NOT NULL AND tag3!='' "
         "AND disabled=0 GROUP BY tag3"
     ).fetchall()
+    var_map: dict[str, int] = {}
+    if "pool_tier" in db.table_cols(conn, "questions"):
+        for r in conn.execute(
+            "SELECT tag3, COUNT(*) n FROM questions "
+            "WHERE disabled=0 AND pool_tier='variant' AND tag3 IS NOT NULL AND tag3!='' GROUP BY tag3"
+        ):
+            var_map[r["tag3"]] = r["n"]
     conn.close()
-    out = {r["tag3"]: r["n"] for r in rows}
+    out = {}
+    for r in rows:
+        net = max(0, int(r["n"]) - int(var_map.get(r["tag3"], 0)))
+        if net > 0:
+            out[r["tag3"]] = net
     db._TAG3_COUNTS_CACHE[0] = now
     db._TAG3_COUNTS_CACHE[1] = out
     return out

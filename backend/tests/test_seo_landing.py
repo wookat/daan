@@ -188,12 +188,12 @@ def test_tiku_copy_claims_xingce_only(client):
 
 
 def test_tiku_footer_count_claim_matches_home(client):
-    """W2：/tiku 页族页脚题量口径与 H5 首页一致，不再出现过时的「13万+」。"""
+    """W2 / Gov4：/tiku 页族页脚题量口径与官网首页一致，使用去重后主库统计。"""
     qids = seed_questions()
     for path in ("/tiku/", "/tiku/yanyu/", f"/tiku/q/{qids[0]}", "/tiku/discuss/"):
         r = client.get(path)
         assert r.status_code == 200, path
-        assert "16万+ 行测题 · 2.3万+ 历年真题" in r.text, path
+        assert "15.9万+ 去重行测题 · 3万+ 历年真题" in r.text, path
         assert "13万+" not in r.text, path
 
 

@@ -754,6 +754,11 @@ def exam_overview(days: int = 90) -> dict:
     ).fetchone()["n"]
 
     total_q = q("SELECT COUNT(*) n FROM questions WHERE COALESCE(disabled,0)=0").fetchone()["n"]
+    if "pool_tier" in db.table_cols(conn, "questions"):
+        v_q = q(
+            "SELECT COUNT(*) n FROM questions WHERE disabled=0 AND pool_tier='variant'"
+        ).fetchone()["n"]
+        total_q = max(0, int(total_q or 0) - int(v_q or 0))
     covered = q(
         f"SELECT COUNT(DISTINCT question_id) n FROM answer_log WHERE question_id IS NOT NULL AND {_REAL}"
     ).fetchone()["n"]

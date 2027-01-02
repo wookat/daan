@@ -228,6 +228,16 @@ def _non_main_tier_qids(conn) -> dict[int, str]:
     }
 
 
+def _original_nonreal_qids(conn) -> frozenset[int]:
+    """返回在架非真题 AI 合成题（source='original'）id 集，命中覆盖索引 idx_q_active_src 免回宽行表。"""
+    return frozenset(
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM questions WHERE disabled=0 AND is_real=0 AND source='original'"
+        )
+    )
+
+
 def _pick_scan(conn, module, submodule, tag3, year, region, exclude_subs: tuple[str, ...] = ()) -> dict:
     where = ["disabled=0"]
     args: list = []
@@ -247,12 +257,14 @@ def _pick_scan(conn, module, submodule, tag3, year, region, exclude_subs: tuple[
         args.extend(exclude_subs)
     tu_ids = _tu_only_qids(conn)
     non_main = _non_main_tier_qids(conn)
+    orig_nonreal = _original_nonreal_qids(conn)
     src = "questions INDEXED BY idx_q_tag3_pick" if tag3 else "questions INDEXED BY idx_q_pick"
-    # tier 2 = 有花生十三干净解析；tier 1 = 干净原解析；tier 0 = 原解析含 [图] 占位符或 warm_up 降权兜底；
+    # 真题层：(1,2) 真题+花生 > (1,1) 真题干净原解析 > (1,0) 真题含[图]
+    # 非真题层：(0,3) 外部模考/精选+花生 > (0,2) 外部模考/精选干净原解析 > (0,1) 去克隆后 original 主池+花生 > (0,0) original 其余 / warm_up / [图]
     # variant 池专供「举一反三」，不进默认主刷题流
     pools: dict = {
         (1, 2): [], (1, 1): [], (1, 0): [],
-        (0, 2): [], (0, 1): [], (0, 0): [],
+        (0, 3): [], (0, 2): [], (0, 1): [], (0, 0): [],
     }
     for r in conn.execute(
         f"SELECT id, is_real, COALESCE(has_hs,0) hs FROM {src} WHERE {' AND '.join(where)}", args
@@ -264,8 +276,15 @@ def _pick_scan(conn, module, submodule, tag3, year, region, exclude_subs: tuple[
         if pt == "warm_up":
             pools[(0, 0)].append(qid)
             continue
-        tier = 2 if r["hs"] else (0 if qid in tu_ids else 1)
-        pools[(1 if r["is_real"] else 0, tier)].append(qid)
+        if r["is_real"]:
+            tier = 2 if r["hs"] else (0 if qid in tu_ids else 1)
+            pools[(1, tier)].append(qid)
+        elif qid in orig_nonreal:
+            tier = 1 if (r["hs"] and qid not in tu_ids) else 0
+            pools[(0, tier)].append(qid)
+        else:
+            tier = 3 if r["hs"] else (0 if qid in tu_ids else 2)
+            pools[(0, tier)].append(qid)
     return pools
 
 
@@ -312,6 +331,7 @@ def random_questions(
     where = []
     args: list = []
     done: list[int] = []
+    vg_done_sibs: set[int] = set()
     excl_qids: set[int] = set()
     order = "CASE WHEN has_hs=1 THEN 2 WHEN COALESCE(explanation,'') LIKE '%[图]%' THEN 0 ELSE 1 END DESC, RANDOM()"
     if adaptive and uid and (module or submodule or tag3):
@@ -351,7 +371,35 @@ def random_questions(
                 (uid,),
             )
         ]
-        skip_ids = list(set(done) | excl_qids)
+        # 做过已软折叠副本时同步排除其 canonical 主题，防止跨次重刷同一题
+        if done:
+            canon_done = resolve_canonical_qids(conn, done)
+            done = list(dict.fromkeys([*done, *canon_done.values()]))
+            if "variant_group_id" in db.table_cols(conn, "questions"):
+                done_vgids: set[str] = set()
+                for cs in range(0, len(done), 900):
+                    ch = done[cs : cs + 900]
+                    done_vgids.update(
+                        r["variant_group_id"]
+                        for r in conn.execute(
+                            f"SELECT DISTINCT variant_group_id FROM questions "
+                            f"WHERE id IN ({','.join('?' * len(ch))}) AND variant_group_id IS NOT NULL",
+                            ch,
+                        )
+                    )
+                if done_vgids:
+                    vg_list = list(done_vgids)
+                    for cs in range(0, len(vg_list), 900):
+                        ch = vg_list[cs : cs + 900]
+                        vg_done_sibs.update(
+                            r["id"]
+                            for r in conn.execute(
+                                f"SELECT id FROM questions "
+                                f"WHERE variant_group_id IN ({','.join('?' * len(ch))}) AND disabled=0",
+                                ch,
+                            )
+                        )
+        skip_ids = list(set(done) | vg_done_sibs | excl_qids)
         if skip_ids:
             where.append(f"id NOT IN ({','.join('?' * len(skip_ids))})")
             args.extend(skip_ids)
@@ -393,16 +441,20 @@ def random_questions(
         pools = _pick_pools(conn, module, submodule, tag3, year, region, excl_subs)
         real_tiers = [pools[(1, 2)], pools[(1, 1)], pools[(1, 0)]]
         any_tiers = [
-            pools[(1, 2)] + pools[(0, 2)],
-            pools[(1, 1)] + pools[(0, 1)],
+            pools[(1, 2)] + pools[(0, 3)],
+            pools[(1, 1)] + pools[(0, 2)],
+            pools[(0, 1)],
             pools[(1, 0)] + pools[(0, 0)],
         ]
-        exclude: set = set(done) | excl_qids
+        exclude: set = set(done) | vg_done_sibs | excl_qids
         if real_only:
             ids = _draw(real_tiers, limit, exclude)
         else:
             ids = _draw(real_tiers, max(1, round(limit * 0.6)), exclude)
             ids += _draw(any_tiers, limit - len(ids), exclude)
+        # 若因同族跨会话排除导致不足，先放宽同族再放宽已做题（绝不放宽手动排除题）
+        if len(ids) < limit and vg_done_sibs:
+            ids += _draw(real_tiers if real_only else any_tiers, limit - len(ids), set(ids) | set(done) | excl_qids)
         if len(ids) < limit and done:
             ids += _draw(real_tiers if real_only else any_tiers, limit - len(ids), set(ids) | excl_qids)
     else:
@@ -606,7 +658,7 @@ def grouped_ziliao_questions(limit: int = 10, uid: str | None = None) -> list[di
 
 
 def question_counts() -> list[dict]:
-    """各模块在架题量（/api/questions 每个响应都附带），进程内 60s 缓存。"""
+    """各模块主池在架题量（不含 variant 变式池克隆题，走覆盖索引+部分索引扣减），进程内 60s 缓存。"""
     now = time.time()
     if db._QCOUNTS_CACHE[1] is not None and now - db._QCOUNTS_CACHE[0] < db._DIM_CACHE_TTL:
         return db._QCOUNTS_CACHE[1]
@@ -614,15 +666,26 @@ def question_counts() -> list[dict]:
     rows = conn.execute(
         "SELECT module, COUNT(*) n FROM questions WHERE disabled=0 GROUP BY module ORDER BY n DESC"
     ).fetchall()
+    var_map: dict[str, int] = {}
+    if "pool_tier" in db.table_cols(conn, "questions"):
+        for r in conn.execute(
+            "SELECT module, COUNT(*) n FROM questions WHERE disabled=0 AND pool_tier='variant' GROUP BY module"
+        ):
+            var_map[r["module"]] = r["n"]
     conn.close()
-    out = [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        net = max(0, int(r["n"]) - int(var_map.get(r["module"], 0)))
+        if net > 0:
+            out.append({"module": r["module"], "n": net})
+    out.sort(key=lambda x: -x["n"])
     db._QCOUNTS_CACHE[0] = now
     db._QCOUNTS_CACHE[1] = out
     return out
 
 
 def submodule_counts(module: str) -> list[dict]:
-    """模块下题型组题量（/api/submodules），进程内 60s 缓存（按 module 分桶）。"""
+    """模块下题型组主池题量（不含 variant 变式池），进程内 60s 缓存（按 module 分桶）。"""
     now = time.time()
     ent = db._SUBMOD_COUNTS_CACHE.get(module)
     if ent is not None and now - ent[0] < db._DIM_CACHE_TTL:
@@ -630,11 +693,27 @@ def submodule_counts(module: str) -> list[dict]:
     conn = db.get_conn()
     rows = conn.execute(
         "SELECT submodule, COUNT(*) n FROM questions WHERE module=? AND disabled=0 AND submodule IS NOT NULL AND submodule!='' "
-        "GROUP BY submodule HAVING n >= 8 OR submodule='图形推理' ORDER BY n DESC LIMIT 30",
+        "GROUP BY submodule ORDER BY n DESC",
         (module,),
     ).fetchall()
+    var_map: dict[str, int] = {}
+    if "pool_tier" in db.table_cols(conn, "questions"):
+        for r in conn.execute(
+            "SELECT submodule, COUNT(*) n FROM questions "
+            "WHERE module=? AND disabled=0 AND pool_tier='variant' AND submodule IS NOT NULL AND submodule!='' "
+            "GROUP BY submodule",
+            (module,),
+        ):
+            var_map[r["submodule"]] = r["n"]
     conn.close()
-    out = [dict(r) for r in rows]
+    out = []
+    for r in rows:
+        sub = r["submodule"]
+        net = max(0, int(r["n"]) - int(var_map.get(sub, 0)))
+        if net >= 8 or (sub == "图形推理" and net > 0):
+            out.append({"submodule": sub, "n": net})
+    out.sort(key=lambda x: -x["n"])
+    out = out[:30]
     if len(db._SUBMOD_COUNTS_CACHE) >= 16:
         db._SUBMOD_COUNTS_CACHE.clear()
     db._SUBMOD_COUNTS_CACHE[module] = (now, out)

@@ -8,7 +8,7 @@
         </view>
         <text class="hero-s">登录后错题、做题记录多端同步，本机记录自动合并</text>
         <view class="hero-pts">
-          <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">16 万+ 历年行测与申论真题 · 600+ 套整卷</text></view>
+          <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">15.9 万+ 去重行测题 · 594 套历年真题整卷</text></view>
           <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">电脑 / iPad 双栏与手机全端实时同步</text></view>
           <view class="hero-pt"><l-icon name="circle-check" :size="16" tone="brand" /><text class="hero-pt-t">花生十三六步法讲解与防遗忘错题本</text></view>
         </view>

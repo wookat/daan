@@ -330,7 +330,7 @@ def _page(
         f'<a class="ftr-brand" href="{_e(SITE_BASE)}/" aria-label="答岸 首页">'
         '<img class="brand-logo" src="/lp-assets/logo.svg" width="24" height="20" alt="" aria-hidden="true">'
         '<img class="brand-wordmark" src="/lp-assets/daan-wordmark.svg" width="30" height="17" alt="答岸"></a>'
-        '<span>16万+ 行测题 · 2.3万+ 历年真题 · 电脑 / iPad 双栏与 Android 原生 App 全端同步</span></div>'
+        '<span>15.9万+ 去重行测题 · 3万+ 历年真题 · 电脑 / iPad 双栏与 Android 原生 App 全端同步</span></div>'
         '<div class="ftr-cols">'
         '<div class="fcol"><b>产品入口</b>'
         '<a href="/">官网首页</a>'
@@ -494,32 +494,51 @@ def _module_name(module: str) -> str | None:
 
 def _count_questions(module: str, submodule: str | None = None) -> int:
     conn = db.get_conn()
-    if submodule:
-        n = conn.execute(
-            "SELECT COUNT(*) FROM questions WHERE module=? AND submodule=? AND disabled=0",
-            (module, submodule),
-        ).fetchone()[0]
-    else:
-        n = conn.execute(
-            "SELECT COUNT(*) FROM questions WHERE module=? AND disabled=0",
-            (module,),
-        ).fetchone()[0]
-    conn.close()
-    return n
+    try:
+        has_tier = "pool_tier" in db.table_cols(conn, "questions")
+        if submodule:
+            n = conn.execute(
+                "SELECT COUNT(*) FROM questions WHERE module=? AND submodule=? AND disabled=0",
+                (module, submodule),
+            ).fetchone()[0]
+            if has_tier:
+                v = conn.execute(
+                    "SELECT COUNT(*) FROM questions WHERE module=? AND submodule=? AND disabled=0 AND pool_tier='variant'",
+                    (module, submodule),
+                ).fetchone()[0]
+                n = max(0, int(n) - int(v))
+        else:
+            n = conn.execute(
+                "SELECT COUNT(*) FROM questions WHERE module=? AND disabled=0",
+                (module,),
+            ).fetchone()[0]
+            if has_tier:
+                v = conn.execute(
+                    "SELECT COUNT(*) FROM questions WHERE module=? AND disabled=0 AND pool_tier='variant'",
+                    (module,),
+                ).fetchone()[0]
+                n = max(0, int(n) - int(v))
+    finally:
+        conn.close()
+    return int(n)
 
 
 def _list_questions(module: str, submodule: str | None, page: int) -> list:
     conn = db.get_conn()
-    cond = "module=? AND disabled=0"
-    args: list = [module]
-    if submodule:
-        cond += " AND submodule=?"
-        args.append(submodule)
-    rows = conn.execute(
-        f"SELECT id, question, submodule, is_real, exam_year, exam_region FROM questions "
-        f"WHERE {cond} ORDER BY id LIMIT ? OFFSET ?",
-        args + [PAGE_SIZE, (page - 1) * PAGE_SIZE],
-    ).fetchall()
-    conn.close()
+    try:
+        cond = "module=? AND disabled=0"
+        if "pool_tier" in db.table_cols(conn, "questions"):
+            cond += " AND COALESCE(pool_tier,'main')!='variant'"
+        args: list = [module]
+        if submodule:
+            cond += " AND submodule=?"
+            args.append(submodule)
+        rows = conn.execute(
+            f"SELECT id, question, submodule, is_real, exam_year, exam_region FROM questions "
+            f"WHERE {cond} ORDER BY id LIMIT ? OFFSET ?",
+            args + [PAGE_SIZE, (page - 1) * PAGE_SIZE],
+        ).fetchall()
+    finally:
+        conn.close()
     return rows
 

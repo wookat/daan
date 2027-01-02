@@ -18,8 +18,8 @@
         <view v-if="showLanding" class="hero-wrap">
           <kg-hero-card
             label="拍题 AI 讲解 · 遗忘曲线复习 · 迷你模考"
-            value="16万+"
-            unit="行测题免费刷，免注册即练"
+            value="15.9万+"
+            unit="去重行测题免费刷，免注册即练"
             :primary="{ text: '免注册立即开练' }"
             @primary="startDaily"
           />

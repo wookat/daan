@@ -5,7 +5,7 @@
       v-else-if="errMsg"
       icon="triangle-alert"
       :title="errMsg"
-      desc="题目可能已被删除或链接不完整，16万+ 题库仍可免费刷"
+      desc="题目可能已被删除或链接不完整，15.9万+ 去重题库仍可免费刷"
       cta-text="去刷题"
       @cta="goHome"
     />
@@ -75,7 +75,7 @@
       </template>
 
       <view class="reg-tip">
-        <kg-button variant="text" size="md" @click="goLogin">登录 / 注册答岸，16万+ 题库免费刷</kg-button>
+        <kg-button variant="text" size="md" @click="goLogin">登录 / 注册答岸，15.9万+ 去重题库免费刷</kg-button>
       </view>
 
       <kg-action-bar v-if="revealed" layout="actions" primary-text="去刷同类题" :secondary-text="d.is_sharer ? '复制分享链接' : ''" @primary="goSimilar" @secondary="copyLink" />
