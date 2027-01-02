@@ -176,6 +176,7 @@
       ref="scratchpad"
       v-model="scratchOpen"
       :question-key="scratchKey"
+      :blocked="scratchBlocked"
       storage-key="kgScratch:exam"
       @stroke-change="onScratchChange"
     />
@@ -258,6 +259,9 @@ export default {
     },
     curHasDraft() {
       return !!this.draftMap[this.scratchKey];
+    },
+    scratchBlocked() {
+      return !!(this.cardOpen || this.resumeOpen || this.submitConfirmOpen || this.kbdOpen || this.terminalErrMsg);
     },
     /** KgQuestionCard 入参：资料分析同材料题组由组件折叠材料，其余题干原样 */
     qCard() {

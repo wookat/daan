@@ -551,6 +551,7 @@
       ref="scratchpad"
       v-model="scratchOpen"
       :question-key="scratchKey"
+      :blocked="scratchBlocked"
       storage-key="kgScratch:practice"
       @stroke-change="onScratchChange"
     />
@@ -569,6 +570,7 @@ import { enqueueAnswers, enqueueMistake, drawOffline, flushOfflineQueue, loadUid
 import { md } from '../../utils/md.js';
 import { normAnswerLetters } from '../../review/review-opts.js';
 import { clearPersistedScratch } from '../../utils/scratchpad.js';
+import { installWakeOnPen, readScratchPrefs } from '../../utils/scratchpad-input.js';
 import { dayKey, loadSzDaily } from '../../home/checkin.js';
 import { dailySetLine, percentileLine } from '../../exam/exam-copy.js';
 import { splitMaterial } from '../../utils/material.js';
@@ -813,6 +815,9 @@ export default {
     curHasDraft() {
       return !!this.draftMap[this.scratchKey];
     },
+    scratchBlocked() {
+      return !!(this.cardOpen || this.toolsOpen || this.quitOpen || this.resumeOpen || this.reportOpen || this.sideAiOpen || this.kbdOpen);
+    },
     sideAiKey() {
       return practiceAiQuestionKey(this.cur, this.idx);
     },
@@ -1005,6 +1010,7 @@ export default {
       window.addEventListener('keydown', this._pkHandler);
     }
     this.bindSelectionAsk();
+    this.bindPreWakePen();
     if (!this._unregNativeBack) {
       this._unregNativeBack = registerNativeBackHandler(() => {
         if (this.sideAiOpen) { this.sideAiOpen = false; return true; }
@@ -1138,6 +1144,7 @@ export default {
     this.stopQTimer();
     // #ifdef H5
     this.unbindSelectionAsk();
+    this.unbindPreWakePen();
     if (this._pkHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._pkHandler);
       this._pkHandler = null;
@@ -1165,6 +1172,7 @@ export default {
     }
     // #ifdef H5
     this.unbindSelectionAsk();
+    this.unbindPreWakePen();
     if (this._pkHandler && typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._pkHandler);
       this._pkHandler = null;
@@ -1214,6 +1222,9 @@ export default {
       if (v) {
         this.scratchEverOpen = true;
         this.sideAiSelPill = null;
+        // #ifdef H5
+        if (!this._wakePending) this.unbindPreWakePen();
+        // #endif
       }
     },
     kbdOpen(v) {
@@ -1294,6 +1305,33 @@ export default {
       this._selChange = null;
       this._selDismiss = null;
       this.sideAiSelPill = null;
+    },
+    bindPreWakePen() {
+      if (this.scratchEverOpen || this._unregPreWakePen || typeof window === 'undefined') return;
+      this._unregPreWakePen = installWakeOnPen({
+        win: window,
+        isBlocked: () => !this.session || !this.cur || this.scratchBlocked,
+        isWakeEnabled: () => readScratchPrefs().wakeOnPen,
+        onWakeStroke: (buf) => {
+          this._wakePending = true;
+          this.scratchEverOpen = true;
+          this.scratchOpen = true;
+          this.sideAiSelPill = null;
+          this.$nextTick(() => {
+            this._wakePending = false;
+            this.unbindPreWakePen();
+            if (this.$refs.scratchpad && typeof this.$refs.scratchpad.adoptWakeStroke === 'function') {
+              this.$refs.scratchpad.adoptWakeStroke(buf);
+            }
+          });
+        },
+      });
+    },
+    unbindPreWakePen() {
+      if (this._unregPreWakePen) {
+        this._unregPreWakePen();
+        this._unregPreWakePen = null;
+      }
     },
     scheduleSelectionPill() {
       if (this._selTimer) clearTimeout(this._selTimer);

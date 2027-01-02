@@ -498,3 +498,23 @@ describe('q-scratchpad.vue: 双层缓存、荧光笔、整笔擦、提笔即写�
     expect(PAD_SRC).toMatch(/questionKey\(\)\s*\{[\s\S]*?this\.finishPointer\(/);
   });
 });
+
+describe('practice.vue & exam.vue: 提笔即写接力与弹层 blocked 守卫', () => {
+  const PRAC_SRC = readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8');
+  const EXAM_SRC = readFileSync(new URL('../src/pkgA/exam/exam.vue', import.meta.url), 'utf8');
+
+  it('practice.vue 保留 scratchEverOpen 延迟挂载，透传 :blocked="scratchBlocked" 并通过 installWakeOnPen/adoptWakeStroke 接力首笔', () => {
+    expect(PRAC_SRC).toContain('v-if="session && cur && (scratchOpen || scratchEverOpen)"');
+    expect(PRAC_SRC).toContain(':blocked="scratchBlocked"');
+    expect(PRAC_SRC).toMatch(/scratchBlocked\(\)\s*\{[\s\S]*?cardOpen[\s\S]*?toolsOpen[\s\S]*?quitOpen[\s\S]*?resumeOpen[\s\S]*?reportOpen[\s\S]*?sideAiOpen[\s\S]*?kbdOpen/);
+    expect(PRAC_SRC).toContain('installWakeOnPen');
+    expect(PRAC_SRC).toContain('adoptWakeStroke');
+    expect(PRAC_SRC).toMatch(/onUnload\(\)\s*\{[\s\S]*?unbindPreWakePen/);
+  });
+
+  it('exam.vue 透传 :blocked="scratchBlocked" 覆盖所有弹层并保留滑切防误触守卫', () => {
+    expect(EXAM_SRC).toContain(':blocked="scratchBlocked"');
+    expect(EXAM_SRC).toMatch(/scratchBlocked\(\)\s*\{[\s\S]*?cardOpen[\s\S]*?resumeOpen[\s\S]*?submitConfirmOpen[\s\S]*?kbdOpen[\s\S]*?terminalErrMsg/);
+    expect(EXAM_SRC).toContain('if (this.scratchOpen) return;');
+  });
+});
