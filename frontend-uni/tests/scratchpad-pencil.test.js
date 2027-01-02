@@ -12,6 +12,27 @@ import {
   writeScratchPref,
   installWakeOnPen,
 } from '../src/utils/scratchpad-input.js';
+import {
+  HIGHLIGHTER_WIDTHS,
+  HIGHLIGHTER_COLORS,
+  HIGHLIGHTER_ALPHA,
+  extractCoalescedEvents,
+  smoothPressure,
+  computePointRadius,
+  highlighterWidth,
+  buildStrokeOutline,
+  pointToSegmentDist,
+  resolveMainAnchorOrigin,
+  resolveAsideAnchorOrigin,
+  toAnchorPoint,
+  hitTestStroke,
+} from '../src/utils/scratchpad-ink.js';
+import {
+  createScratchStore,
+  renderAllStrokes,
+  resolveInkColor,
+  SCRATCH_WIDTHS,
+} from '../src/utils/scratchpad.js';
 
 function mkTarget(matchedSelectors = []) {
   return {
@@ -255,5 +276,187 @@ describe('scratchpad-input.js: 笔手分流、防误触与提笔即写', () => {
     teardown();
     expect(win.listenerCount('pointerdown')).toBe(0);
     expect(win.listenerCount('touchstart')).toBe(0);
+  });
+});
+
+describe('scratchpad-ink.js & scratchpad.js: 压感轮廓、荧光笔、双锚点与整笔撤销', () => {
+  it('extractCoalescedEvents 提取高刷合并采样点并在缺失/空数组时安全回退', () => {
+    const e1 = { clientX: 1, getCoalescedEvents: () => [{ clientX: 1 }, { clientX: 2 }, { clientX: 3 }] };
+    expect(extractCoalescedEvents(e1)).toHaveLength(3);
+
+    const eEmpty = { clientX: 5, getCoalescedEvents: () => [] };
+    expect(extractCoalescedEvents(eEmpty)).toEqual([eEmpty]);
+
+    const eNoFn = { clientX: 9 };
+    expect(extractCoalescedEvents(eNoFn)).toEqual([eNoFn]);
+  });
+
+  it('smoothPressure、computePointRadius 与 highlighterWidth 准确反映压感、速度与倾角', () => {
+    expect(smoothPressure(0.5, 0.9)).toBeCloseTo(0.64, 2);
+
+    const prev = { x: 0, y: 0, p: 0.5, t: 0 };
+    const rLightSlow = computePointRadius(2.4, { x: 4, y: 0, p: 0.15, t: 16 }, prev, 'pen', false);
+    const rHeavySlow = computePointRadius(2.4, { x: 4, y: 0, p: 0.9, t: 16 }, prev, 'pen', false);
+    const rHeavyFast = computePointRadius(2.4, { x: 60, y: 0, p: 0.9, t: 8 }, prev, 'pen', false);
+    expect(rHeavySlow).toBeGreaterThan(rLightSlow);
+    expect(rHeavyFast).toBeLessThan(rHeavySlow);
+
+    expect(HIGHLIGHTER_WIDTHS).toEqual({ thin: 14, thick: 22 });
+    expect(HIGHLIGHTER_COLORS).toEqual(['warn', 'brand', 'bad']);
+    expect(HIGHLIGHTER_ALPHA).toEqual({ light: 0.28, dark: 0.24 });
+
+    expect(highlighterWidth(14, 10, 10, 'pen')).toBe(14);
+    expect(highlighterWidth(14, 60, 0, 'pen')).toBeGreaterThan(14);
+    expect(highlighterWidth(14, 90, 90, 'pen')).toBeLessThanOrEqual(Number((14 * 1.35).toFixed(2)) + 0.05);
+    expect(highlighterWidth(14, 60, 0, 'touch')).toBe(14);
+  });
+
+  it('buildStrokeOutline 为变宽手写笔生成对称左右轮廓且中段比起收笔更宽', () => {
+    const pts = [
+      { x: 0, y: 0, p: 0.15, t: 0 },
+      { x: 10, y: 0, p: 0.5, t: 16 },
+      { x: 20, y: 0, p: 0.9, t: 32 },
+      { x: 30, y: 0, p: 0.2, t: 48 },
+    ];
+    const out = buildStrokeOutline(pts, 3.0, 'pen');
+    expect(out.left).toHaveLength(4);
+    expect(out.right).toHaveLength(4);
+    expect(out.radii[2]).toBeGreaterThan(out.radii[0]);
+    expect(out.radii[2]).toBeGreaterThan(out.radii[3]);
+    expect(pointToSegmentDist(5, 3, 0, 0, 10, 0)).toBeCloseTo(3, 5);
+  });
+
+  it('双锚点原点计算忽略 CSS transform 并支持右侧材料内部滚动与裁剪命中', () => {
+    const parent = { offsetLeft: 100, offsetTop: 60, offsetParent: null };
+    const card = { offsetLeft: 20, offsetTop: 80, offsetParent: parent };
+    const main = resolveMainAnchorOrigin(card, { scrollX: 0, scrollY: 40 });
+    expect(main).toEqual({ originX: 120, originY: 100, clipRect: null });
+
+    const asideEl = {
+      getBoundingClientRect: () => ({ left: 820, top: 72, width: 340, height: 300 }),
+      scrollLeft: 0,
+      scrollTop: 50,
+    };
+    const aside = resolveAsideAnchorOrigin(asideEl);
+    expect(aside).toEqual({
+      originX: 820,
+      originY: 22,
+      clipRect: { x: 820, y: 72, w: 340, h: 300 },
+    });
+
+    const anchors = { main, aside };
+    expect(toAnchorPoint(150, 130, 'main', anchors)).toEqual({ x: 30, y: 30 });
+    expect(toAnchorPoint(850, 102, 'aside', anchors)).toEqual({ x: 30, y: 80 });
+
+    const mainStroke = {
+      id: 'm1', tool: 'pen', colorKey: 'brand', width: 2.4, space: 'anchor', anchor: 'main',
+      points: [{ x: 10, y: 10 }, { x: 60, y: 10 }],
+    };
+    expect(hitTestStroke(mainStroke, { x: 150, y: 112 }, 10, anchors)).toBe(true);
+    expect(hitTestStroke(mainStroke, { x: 150, y: 160 }, 10, anchors)).toBe(false);
+
+    const asideStroke = {
+      id: 'a1', tool: 'highlighter', colorKey: 'warn', width: 14, space: 'anchor', anchor: 'aside',
+      points: [{ x: 20, y: 80 }, { x: 100, y: 80 }],
+    };
+    // 视口 y = 22 + 80 = 102（在 clipRect [72, 372] 内）命中
+    expect(hitTestStroke(asideStroke, { x: 860, y: 102 }, 8, anchors)).toBe(true);
+    // 视口 y = 50（在 clipRect 之外）不可命中
+    expect(hitTestStroke(asideStroke, { x: 860, y: 50 }, 8, anchors)).toBe(false);
+
+    // 旧版无 space 笔迹（视口坐标）也可命中；eraser 笔迹永远不可命中
+    const legacyStroke = { tool: 'pen', colorKey: 'brand', width: 2.4, points: [{ x: 10, y: 10 }, { x: 40, y: 10 }] };
+    expect(hitTestStroke(legacyStroke, { x: 25, y: 11 }, 6, anchors)).toBe(true);
+    const eraserStroke = { id: 'e1', tool: 'eraser', colorKey: 'brand', width: 22, points: [{ x: 10, y: 10 }, { x: 40, y: 10 }] };
+    expect(hitTestStroke(eraserStroke, { x: 25, y: 11 }, 10, anchors)).toBe(false);
+  });
+
+  it('createScratchStore.eraseStrokes 原子批量擦除 3 条笔迹并单次 undo 按原顺序恢复（含无 id 旧笔迹）', () => {
+    const store = createScratchStore(10, 120);
+    store.importStrokes({
+      'q:1': [
+        { tool: 'pen', colorKey: 'brand', width: 2.4, points: [{ x: 1, y: 1 }] },
+        { tool: 'pen', colorKey: 'bad', width: 2.4, points: [{ x: 2, y: 2 }] },
+      ],
+    });
+    store.pushStroke('q:1', { id: 's3', tool: 'highlighter', colorKey: 'warn', width: 14, points: [{ x: 3, y: 3 }] });
+    store.pushStroke('q:1', { id: 's4', tool: 'pen', colorKey: 'ink', width: 2.4, points: [{ x: 4, y: 4 }] });
+
+    const before = store.getStrokes('q:1');
+    expect(before).toHaveLength(4);
+    expect(before[0].id).toBeTruthy();
+    expect(before[1].id).toBeTruthy();
+
+    const erased = store.eraseStrokes('q:1', [before[0].id, before[2].id, before[3].id]);
+    expect(erased).toBe(3);
+    expect(store.getStrokes('q:1').map((s) => s.points[0].x)).toEqual([2]);
+
+    // 一次撤销恢复全部 3 条笔迹，保持原有 z-order [1, 2, 3, 4]
+    store.undo('q:1');
+    expect(store.getStrokes('q:1').map((s) => s.points[0].x)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('renderAllStrokes 支持荧光笔统一透明度、双锚点平移/裁剪、压感轮廓填充与旧版视口笔迹共存', () => {
+    const calls = [];
+    const ctx = {
+      globalCompositeOperation: '',
+      globalAlpha: 1,
+      strokeStyle: '',
+      fillStyle: '',
+      lineWidth: 0,
+      lineCap: '',
+      lineJoin: '',
+      save: () => calls.push('save'),
+      restore: () => calls.push('restore'),
+      translate: (x, y) => calls.push(['translate', x, y]),
+      rect: (x, y, w, h) => calls.push(['rect', x, y, w, h]),
+      clip: () => calls.push('clip'),
+      beginPath: () => calls.push('beginPath'),
+      closePath: () => calls.push('closePath'),
+      moveTo: (x, y) => calls.push(['moveTo', x, y]),
+      quadraticCurveTo: (...a) => calls.push(['quad', ...a]),
+      lineTo: (x, y) => calls.push(['lineTo', x, y]),
+      arc: (...a) => calls.push(['arc', ...a]),
+      stroke: () => calls.push(['stroke', ctx.globalCompositeOperation, ctx.strokeStyle, ctx.globalAlpha, ctx.lineWidth]),
+      fill: () => calls.push(['fill', ctx.globalCompositeOperation, ctx.fillStyle, ctx.globalAlpha]),
+      clearRect: (x, y, w, h) => calls.push(['clear', x, y, w, h]),
+    };
+
+    const palette = { brand: '#2e5bff', bad: '#dc2626', ink: '#17181c', warn: '#d97706' };
+    expect(resolveInkColor('warn', palette)).toBe('#d97706');
+
+    const anchors = {
+      main: { originX: 100, originY: 80, clipRect: null },
+      aside: { originX: 700, originY: 40, clipRect: { x: 700, y: 60, w: 320, h: 280 } },
+    };
+
+    renderAllStrokes(
+      ctx,
+      1200,
+      800,
+      [
+        {
+          id: 'hl1', tool: 'highlighter', colorKey: 'warn', width: 14, space: 'anchor', anchor: 'aside',
+          points: [{ x: 10, y: 30 }, { x: 40, y: 30 }, { x: 80, y: 32 }],
+        },
+        {
+          id: 'pen1', tool: 'pen', colorKey: 'brand', width: SCRATCH_WIDTHS.thin, pointerType: 'pen', space: 'anchor', anchor: 'main',
+          points: [{ x: 0, y: 0, p: 0.2, t: 0 }, { x: 12, y: 4, p: 0.8, t: 16 }, { x: 24, y: 8, p: 0.3, t: 32 }],
+        },
+        {
+          tool: 'pen', colorKey: 'ink', width: 2.4,
+          points: [{ x: 5, y: 5 }, { x: 15, y: 15 }],
+        },
+      ],
+      palette,
+      { anchors, isDark: false }
+    );
+
+    expect(calls).toContainEqual(['rect', 700, 60, 320, 280]);
+    expect(calls).toContain('clip');
+    expect(calls).toContainEqual(['translate', 700, 40]);
+    expect(calls).toContainEqual(['stroke', 'source-over', '#d97706', 0.28, 14]);
+    expect(calls).toContainEqual(['translate', 100, 80]);
+    expect(calls).toContainEqual(['fill', 'source-over', '#2e5bff', 1]);
   });
 });
