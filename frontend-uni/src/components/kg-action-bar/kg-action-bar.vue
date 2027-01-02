@@ -81,6 +81,12 @@ export default {
   .kg-abar__tools :deep(.kg-tool) { width: 30px; }
   .kg-abar--answer :deep(.kg-btn) { padding-left: 10px; padding-right: 10px; font-size: var(--fs-sub); }
 }
+@media (min-width: 768px) and (max-width: 899.9px) {
+  .kg-abar {
+    padding-left: max(var(--page-x), calc((100% - 720px) / 2 + var(--page-x)));
+    padding-right: max(var(--page-x), calc((100% - 720px) / 2 + var(--page-x)));
+  }
+}
 @media (min-width: 900px) {
   .kg-abar {
     position: sticky;

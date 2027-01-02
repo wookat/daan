@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const OPT_SRC = readFileSync(new URL('../src/components/kg-option-group/kg-option-group.vue', import.meta.url), 'utf8');
+const QCARD_SRC = readFileSync(new URL('../src/components/kg-question-card/kg-question-card.vue', import.meta.url), 'utf8');
 const ABAR_SRC = readFileSync(new URL('../src/components/kg-action-bar/kg-action-bar.vue', import.meta.url), 'utf8');
 const PRACTICE_SRC = readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8');
 const SIDE_AI_COMP_SRC = readFileSync(
@@ -90,14 +91,39 @@ describe('practice-side-ai.vue Enter, IME, throttle & retry guards', () => {
     expect(submitInput).toHaveBeenCalledWith('法律里的善意', ePlain.target);
   });
 
-  it('binds native H5 keydown on inner textarea in capture phase, resets textarea via taKey on submit, guards late throttled onInput, disables retry when busy/offline, and uses concise 1-line placeholder', () => {
+  it('binds native H5 keydown on inner textarea in capture phase, resets textarea via taKey on submit, guards late throttled onInput, disables retry when busy/offline, and uses module-aware placeholder & calm chat typography', () => {
     expect(SIDE_AI_COMP_SRC).toContain("querySelector('textarea')");
     expect(SIDE_AI_COMP_SRC).toContain("addEventListener('keydown', this._nativeKd, true)");
     expect(SIDE_AI_COMP_SRC).toContain(':key="taKey"');
     expect(SIDE_AI_COMP_SRC).toContain('this.taKey++');
     expect(SIDE_AI_COMP_SRC).toContain('_justSubmittedAt');
     expect(SIDE_AI_COMP_SRC).toMatch(/<kg-button[^>]*:disabled="offline \|\| isStreaming"[^>]*@click="\$emit\('retry', m\.id\)"/);
-    expect(SIDE_AI_COMP_SRC).not.toContain('问不懂的概念（如“善意”是什么意思）…');
+    expect(SIDE_AI_COMP_SRC).toContain('sideAiPlaceholder');
+    expect(SIDE_AI_COMP_SRC).not.toContain('善意');
+    // Calm bold color & compact bubble typography + aligned composer
+    expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-md\s*:deep\(b\)/);
+    expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-inp\s*\{[^}]*min-height:\s*36px/);
+    expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-chip\s*\{[^}]*box-sizing:\s*border-box/);
+    expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-chip\s*\{[^}]*background:\s*var\(--card\)/);
+  });
+});
+
+describe('practice UX polish: deduplicated module tag, banner/stem spacing, tablet bar alignment', () => {
+  it('hides duplicate module tag inside kg-question-card on practice.vue (topbar already shows cur.module) while defaulting showModule=true elsewhere', () => {
+    expect(QCARD_SRC).toMatch(/showModule:\s*\{\s*type:\s*Boolean,\s*default:\s*true\s*\}/);
+    expect(QCARD_SRC).toContain('v-if="showModule && q.module"');
+    expect(PRACTICE_SRC).toMatch(/<kg-question-card[\s\S]*?:show-module="false"/);
+  });
+
+  it('adds vertical breathing room below practice top banners (.lead-tag/.top-banner) and below .kg-q__stem before options', () => {
+    expect(PRACTICE_SRC).toMatch(/\.lead-tag\s*:deep\(\.kg-banner-clip\)/);
+    expect(PRACTICE_SRC).toMatch(/padding-bottom:\s*var\(--card-gap\)/);
+    expect(QCARD_SRC).toMatch(/\.kg-q__stem:not\(:last-child\)\s*\{[^}]*margin-bottom:\s*var\(--sp-16\)/);
+  });
+
+  it('aligns tablet 768-899px fixed action bar with the 720px centered column and gives mobile/tablet AI button distinct styling', () => {
+    expect(ABAR_SRC).toMatch(/@media\s*\(min-width:\s*768px\)\s*and\s*\(max-width:\s*899\.9px\)/);
+    expect(PRACTICE_SRC).toContain('kg-tool--ai');
   });
 });
 
@@ -118,7 +144,7 @@ describe('practice.vue Side AI integration contracts', () => {
   });
 
   it('mounts mobile toolbar AI trigger and kg-sheet drawer sharing practice-side-ai component', () => {
-    expect(PRACTICE_SRC).toMatch(/class="kg-tool kg-tool--m qsp-trig"[\s\S]*?aria-label="AI 助教"/);
+    expect(PRACTICE_SRC).toMatch(/class="kg-tool kg-tool--m kg-tool--ai qsp-trig"[\s\S]*?aria-label="AI 助教"/);
     expect(PRACTICE_SRC).toMatch(/<kg-sheet v-model="sideAiOpen" title="AI 助教">[\s\S]*?<practice-side-ai[\s\S]*?variant="sheet"/);
   });
 

@@ -1,7 +1,7 @@
 <template>
   <kg-card variant="flat" class="kg-q">
-    <view v-if="showMeta" class="kg-q__meta">
-      <kg-tag v-if="q.module" tone="module" :module="q.module">{{ modLabel }}</kg-tag>
+    <view v-if="showMeta && hasMeta" class="kg-q__meta">
+      <kg-tag v-if="showModule && q.module" tone="module" :module="q.module">{{ modLabel }}</kg-tag>
       <kg-tag v-if="q.multiple" tone="brand">多选题</kg-tag>
       <text v-if="q.tag3" class="kg-q__kp" role="button" @click="$emit('tag', q.tag3)">{{ q.tag3 }}</text>
       <text v-if="stars && !q.difficultyLabel" class="kg-q__stars" aria-label="难度">{{ stars }}</text>
@@ -58,11 +58,25 @@ export default {
     total: { type: Number, default: 0 },
     fontLevel: { type: Number, default: 1 },
     showMeta: { type: Boolean, default: true },
+    showModule: { type: Boolean, default: true },
     lawStatus: { type: String, default: '' },
   },
   emits: ['tag'],
   data() { return { matOpen: true }; },
   computed: {
+    hasMeta() {
+      const q = this.q || {};
+      return !!(
+        (this.showModule && q.module) ||
+        q.multiple ||
+        q.tag3 ||
+        this.stars ||
+        q.difficultyLabel ||
+        this.accText ||
+        q.isReal ||
+        q.dueMix
+      );
+    },
     isDeprecatedLaw() {
       const s = this.lawStatus || (this.q && (this.q.lawStatus || this.q.law_status)) || '';
       return s === 'deprecated';
@@ -127,6 +141,7 @@ export default {
 .kg-q__mat-b { display: block; margin-top: var(--sp-8); font-size: var(--fs-sub); color: var(--ink-2); line-height: var(--lh-question); }
 .kg-q__law { margin-bottom: var(--sp-12); }
 .kg-q__stem { color: var(--ink); line-height: var(--lh-question); }
+.kg-q__stem:not(:last-child) { margin-bottom: var(--sp-16); }
 .kg-q__idx { color: var(--ink-3); margin-right: var(--sp-4); }
 .kg-q__imgs { margin-top: var(--sp-12); display: flex; flex-direction: column; gap: var(--sp-8); }
 .kg-q__imgs:not(:last-child) { margin-bottom: var(--sp-16); }

@@ -34,6 +34,7 @@
             @click="tapQuick(p)"
           >
             <text class="sai-chip-t">{{ p }}</text>
+            <l-icon name="chevron-right" :size="14" tone="faint" />
           </view>
         </view>
       </view>
@@ -105,7 +106,7 @@
 
 <script>
 import { thinkingLabel } from '../../ask/ask-link.js';
-import { hasQuestionVisuals, sideAiQuickPrompts } from '../../practice/side-ai.js';
+import { hasQuestionVisuals, sideAiQuickPrompts, sideAiPlaceholder } from '../../practice/side-ai.js';
 
 export default {
   name: 'PracticeSideAi',
@@ -160,8 +161,11 @@ export default {
       return '读题遇到生僻概念？直接提问，绝不剧透答案';
     },
     inputPlaceholder() {
-      if (this.offline) return '离线模式暂不可用';
-      return this.revealed ? '追问本题解析、易混点…' : '问不懂的概念（如“善意”）…';
+      return sideAiPlaceholder({
+        revealed: this.revealed,
+        offline: this.offline,
+        module: (this.question && this.question.module) || '',
+      });
     },
     scrollSignature() {
       const len = this.messages.length;
@@ -173,9 +177,15 @@ export default {
     scrollSignature() {
       this.$nextTick(() => this.scrollToBottom());
     },
+    inputPlaceholder() {
+      this.$nextTick(() => this.syncTextareaAria());
+    },
   },
   mounted() {
-    this.$nextTick(() => this.scrollToBottom());
+    this.$nextTick(() => {
+      this.scrollToBottom();
+      this.syncTextareaAria();
+    });
     // #ifdef H5
     this.bindNativeKeydown();
     // #endif
@@ -191,6 +201,12 @@ export default {
       const r = this.$refs.compRef;
       const el = (r && r.$el) || r;
       return el && el.querySelector ? el.querySelector('textarea') : null;
+    },
+    syncTextareaAria() {
+      // #ifdef H5
+      const ta = this.nativeTextarea();
+      if (ta && this.inputPlaceholder) ta.setAttribute('aria-label', this.inputPlaceholder);
+      // #endif
     },
     bindNativeKeydown() {
       const r = this.$refs.compRef;
@@ -290,13 +306,14 @@ export default {
 .sai-tip { font-size: var(--fs-caption); color: var(--ink-3); line-height: 1.5; }
 .sai-chips { display: flex; flex-direction: column; gap: var(--sp-8); }
 .sai-chip {
-  display: flex; align-items: center; min-height: 36px; padding: var(--sp-8) var(--sp-12);
-  border-radius: var(--r-sm); background: var(--fill); border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8);
+  box-sizing: border-box; min-height: 36px; padding: var(--sp-8) var(--sp-12);
+  border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--line);
   transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), transform var(--dur-fast) var(--ease-spring-snappy);
 }
 .sai-chip:active:not(.dis) { transform: scale(0.985); }
 .sai-chip.dis { opacity: 0.45; pointer-events: none; }
-.sai-chip-t { font-size: var(--fs-sub); color: var(--ink-2); line-height: 1.4; }
+.sai-chip-t { flex: 1; min-width: 0; font-size: var(--fs-sub); color: var(--ink-2); line-height: 1.4; }
 
 .sai-msg { display: flex; width: 100%; }
 .sai-msg.is-user { justify-content: flex-end; }
@@ -315,7 +332,19 @@ export default {
   border-radius: var(--r-md) var(--r-md) var(--r-md) var(--r-xs);
 }
 .sai-ut { font-size: var(--fs-sub); color: var(--brand-text); white-space: pre-wrap; }
-.sai-md { display: block; font-size: var(--fs-sub); color: var(--ink); line-height: 1.65; }
+.sai-md { display: block; font-size: var(--fs-sub); color: var(--ink); line-height: 1.6; }
+.sai-md :deep(p),
+.sai-md :deep(li) { font-size: var(--fs-sub) !important; line-height: 1.65 !important; }
+.sai-md :deep(b),
+.sai-md :deep(strong) { color: var(--ink) !important; font-weight: 600; }
+.sai-md :deep(ul),
+.sai-md :deep(ol) { margin: var(--sp-4) 0; padding-left: var(--sp-16) !important; }
+.sai-md :deep(p:first-child),
+.sai-md :deep(ul:first-child),
+.sai-md :deep(ol:first-child) { margin-top: 0 !important; }
+.sai-md :deep(p:last-child),
+.sai-md :deep(ul:last-child),
+.sai-md :deep(ol:last-child) { margin-bottom: 0 !important; }
 .sai-spin { display: block; font-size: var(--fs-caption); color: var(--ink-3); }
 .sai-stream-dot { display: block; margin-top: var(--sp-4); font-size: var(--fs-caption); color: var(--ink-3); }
 .sai-err-box { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-top: var(--sp-4); }
@@ -324,13 +353,14 @@ export default {
 .sai-foot { margin-top: var(--sp-8); padding-top: var(--sp-8); border-top: 1px solid var(--line); }
 .sai-comp {
   display: flex; align-items: flex-end; gap: var(--sp-8);
-  padding: var(--sp-8); border-radius: var(--r-sm);
+  padding: 6px var(--sp-8) 6px var(--sp-12); border-radius: var(--r-md);
   background: var(--fill); border: 1px solid var(--line);
 }
 .sai-comp.dis { opacity: 0.6; }
 .sai-inp {
-  flex: 1; min-width: 0; min-height: 24px; max-height: 84px;
-  font-size: var(--fs-sub); line-height: 1.5; color: var(--ink);
+  flex: 1; min-width: 0; min-height: 36px; max-height: 84px;
+  padding: 6px 0; box-sizing: border-box;
+  font-size: var(--fs-sub); line-height: 24px; color: var(--ink);
   background: transparent; overflow-y: auto;
 }
 .sai-send {

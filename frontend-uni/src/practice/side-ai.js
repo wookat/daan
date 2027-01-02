@@ -91,6 +91,17 @@ export function sideAiQuickPrompts({ reveal = false, picked = '', answer = '', b
   return ['用大白话讲讲核心概念', '有更快的秒杀思路吗？', '常考易混点有哪些？'];
 }
 
+export function sideAiPlaceholder({ revealed = false, offline = false, module = '' } = {}) {
+  if (offline) return '离线模式暂不可用';
+  if (revealed) return '追问本题解析、易混点…';
+  if (module === 'ziliao') return '问术语或公式（如基期、同比）…';
+  if (module === 'shuliang') return '问公式或解题切入点…';
+  if (module === 'yanyu') return '问成语词义或语境逻辑…';
+  if (module === 'panduan') return '问逻辑规则或定义要点…';
+  if (module === 'changshi') return '问不懂的术语或背景知识…';
+  return '问不懂的概念或审题思路…';
+}
+
 export function extractSelectionTerm(rawText) {
   if (typeof rawText !== 'string') return null;
   const collapsed = rawText.replace(/\s+/g, ' ').trim();

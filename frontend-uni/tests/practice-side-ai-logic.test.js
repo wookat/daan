@@ -6,6 +6,7 @@ import {
   hasQuestionVisuals,
   buildSideAiContext,
   sideAiQuickPrompts,
+  sideAiPlaceholder,
   extractSelectionTerm,
   buildFollowupHistory,
 } from '../src/practice/side-ai.js';
@@ -86,6 +87,14 @@ describe('practice/side-ai pure logic', () => {
     expect(pWrong.some((s) => s.includes('为什么我选的项不对'))).toBe(true);
     expect(pRight.some((s) => s.includes('秒杀'))).toBe(true);
     expect(pBei.some((s) => s.includes('秒杀'))).toBe(true);
+  });
+
+  it('sideAiPlaceholder adapts to module instead of hardcoding legal term across all modules', () => {
+    expect(sideAiPlaceholder({ offline: true })).toBe('离线模式暂不可用');
+    expect(sideAiPlaceholder({ revealed: true })).toBe('追问本题解析、易混点…');
+    expect(sideAiPlaceholder({ revealed: false, module: 'ziliao' })).toContain('基期');
+    expect(sideAiPlaceholder({ revealed: false, module: 'yanyu' })).toContain('成语');
+    expect(sideAiPlaceholder({ revealed: false, module: 'changshi' })).not.toContain('善意');
   });
 
   it('extractSelectionTerm filters noise and formats valid terms', () => {

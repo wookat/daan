@@ -41,12 +41,12 @@
           </view>
         </view>
 
-        <kg-banner v-if="offline" tone="warn" icon="plane" text="离线题包模式 · 本地判分，作答记录联网后自动同步（AI 讲解等需联网）" :closable="false" />
+        <kg-banner v-if="offline" class="top-banner" tone="warn" icon="plane" text="离线题包模式 · 本地判分，作答记录联网后自动同步（AI 讲解等需联网）" :closable="false" />
         <kg-banner v-if="leadHint && idx === 0" class="lead-tag" tone="info" :text="leadHint" @close="leadHint = ''" />
         <kg-banner v-if="!exclHintDone && !beiMode && !picked && optList.length" class="lead-tag" tone="info" icon="lightbulb" text="提示：长按选项可划掉排除（手机/平板均适用）" @close="dismissExclHint" />
 
         <view :key="qAnimKey" :class="qEnterClass" @touchstart="onSwipeStart" @touchend="onSwipeEnd">
-          <kg-question-card :q="qCard" :index="idx" :total="items.length" :font-level="fontLv" :law-status="cur.law_status || ''">
+          <kg-question-card :q="qCard" :index="idx" :total="items.length" :font-level="fontLv" :show-module="false" :law-status="cur.law_status || ''">
             <template v-if="qSegs && !matInfo" #stem>
               <text v-for="(s, si) in qSegs" :key="si" :class="{ qhl: s.hl }">{{ s.t }}</text>
             </template>
@@ -145,8 +145,8 @@
               <view v-if="curHasDraft && !scratchOpen" class="qsp-dot" />
             </view>
             <!-- #endif -->
-            <view v-if="!examMode" class="kg-tool kg-tool--m qsp-trig" :class="{ 'on-brand': sideAiOpen }" role="button" aria-label="AI 助教" :aria-pressed="sideAiOpen ? 'true' : 'false'" hover-class="tool-hover" @click="openSideAi">
-              <l-icon name="sparkles" :size="22" :tone="sideAiOpen || curHasSideAi ? 'brand-text' : 'ink-2'" />
+            <view v-if="!examMode" class="kg-tool kg-tool--m kg-tool--ai qsp-trig" :class="{ 'on-brand': sideAiOpen }" role="button" aria-label="AI 助教" :aria-pressed="sideAiOpen ? 'true' : 'false'" hover-class="tool-hover" @click="openSideAi">
+              <l-icon name="sparkles" :size="22" tone="brand-text" />
               <view v-if="curHasSideAi && !sideAiOpen" class="qsp-dot" />
             </view>
             <view class="kg-tool" :class="{ on: isFav }" role="button" :aria-label="isFav ? '取消收藏' : '收藏本题'" :aria-pressed="isFav ? 'true' : 'false'" hover-class="tool-hover" @click="toggleFav">
@@ -2556,9 +2556,12 @@ export default {
 .tool-hover { background: var(--fill); }
 .kg-tool.on { background: var(--warn-soft); }
 .kg-tool.on-brand { background: var(--brand-soft); }
+.kg-tool--ai { background: var(--brand-soft); }
 .kg-tool.dis { opacity: 0.35; pointer-events: none; }
 .qsp-trig { position: relative; }
 .qsp-dot { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--brand); }
+.top-banner :deep(.kg-banner-clip),
+.lead-tag :deep(.kg-banner-clip) { padding-bottom: var(--card-gap); }
 
 /* 题面 */
 .qhl { background: var(--warn-soft); color: var(--warn-strong); border-radius: var(--r-xs); padding: 0 2px; font-weight: 600; }
