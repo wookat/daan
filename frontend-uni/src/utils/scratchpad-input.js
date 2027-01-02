@@ -16,18 +16,25 @@ export const EXCLUDED_TARGET_SELECTOR = [
   '.mask',
   'uni-modal',
   'uni-actionsheet',
+  '#u-a-p',
+  '.kg-undo-wrap',
+  '.kg-banner__x',
   '[role="dialog"]',
   '.topbar',
   'uni-page-head',
   '.modechips',
   '.side-ai-card',
+  '.side-kbd-card',
   '.sai-sel-pill',
   '.acard-grid',
   '.autonext-row',
+  '.qsb',
+  '.kg-q__mat-hd',
   'input',
   'textarea',
   'select',
   'button',
+  'uni-button',
   'a',
   '.kg-btn',
   '.kg-sw',
@@ -172,6 +179,7 @@ function snapshotPointerEvent(e) {
  */
 export function installWakeOnPen({
   win = typeof window !== 'undefined' ? window : null,
+  doc = typeof document !== 'undefined' ? document : null,
   isBlocked = () => false,
   isWakeEnabled = () => true,
   onWakeStroke = () => {},
@@ -181,6 +189,18 @@ export function installWakeOnPen({
   let activePenDown = false;
   let activePointerId = null;
   let currentBuf = null;
+  let lastPenUpAt = 0;
+  let lastPenUpPt = null;
+
+  const resetActive = () => {
+    if (currentBuf && !currentBuf.finished) {
+      currentBuf.finished = true;
+      currentBuf.cancelled = true;
+    }
+    activePenDown = false;
+    activePointerId = null;
+    currentBuf = null;
+  };
 
   const onPointerDown = (e) => {
     if (!e || activePenDown) return;
@@ -207,6 +227,8 @@ export function installWakeOnPen({
       moves: [],
       finished: false,
       cancelled: false,
+      upAt: 0,
+      upPt: null,
     };
     onWakeStroke(currentBuf);
   };
@@ -228,6 +250,14 @@ export function installWakeOnPen({
     if (currentBuf) {
       currentBuf.finished = true;
       currentBuf.cancelled = !!cancelled;
+      if (!cancelled) {
+        const now = Date.now();
+        const pt = e ? { x: e.clientX || 0, y: e.clientY || 0 } : null;
+        currentBuf.upAt = now;
+        currentBuf.upPt = pt;
+        lastPenUpAt = now;
+        lastPenUpPt = pt;
+      }
     }
     activePenDown = false;
     activePointerId = null;
@@ -236,6 +266,23 @@ export function installWakeOnPen({
 
   const onPointerUp = (e) => finish(e, false);
   const onPointerCancel = (e) => finish(e, true);
+  const onWinBlur = () => resetActive();
+  const onVisChange = () => {
+    if (doc && doc.hidden) resetActive();
+  };
+
+  const onClickGuard = (e) => {
+    if (!e || !lastPenUpAt || isExcludedTarget(e.target)) return;
+    if (e.pointerType === 'touch' || e.pointerType === 'mouse') return;
+    const maxDt = e.pointerType === 'pen' ? 350 : 180;
+    if (Date.now() - lastPenUpAt > maxDt) return;
+    if (lastPenUpPt && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+      if (Math.hypot(e.clientX - lastPenUpPt.x, e.clientY - lastPenUpPt.y) > 28) return;
+    }
+    lastPenUpAt = 0;
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+    if (typeof e.stopPropagation === 'function') e.stopPropagation();
+  };
 
   const onTouchGuard = (e) => {
     if (!e) return;
@@ -250,7 +297,10 @@ export function installWakeOnPen({
       blocked: !!isBlocked(),
       activePenDown,
     });
-    if (lock && typeof e.preventDefault === 'function') e.preventDefault();
+    if (lock) {
+      if (typeof e.preventDefault === 'function') e.preventDefault();
+      if (typeof e.stopPropagation === 'function') e.stopPropagation();
+    }
   };
 
   win.addEventListener('pointerdown', onPointerDown, { passive: false, capture: true });
@@ -259,16 +309,28 @@ export function installWakeOnPen({
   win.addEventListener('pointercancel', onPointerCancel, true);
   win.addEventListener('touchstart', onTouchGuard, { passive: false, capture: true });
   win.addEventListener('touchmove', onTouchGuard, { passive: false, capture: true });
+  win.addEventListener('click', onClickGuard, true);
+  win.addEventListener('blur', onWinBlur);
+  if (doc && typeof doc.addEventListener === 'function') {
+    doc.addEventListener('visibilitychange', onVisChange);
+  }
 
   return () => {
     activePenDown = false;
     activePointerId = null;
     currentBuf = null;
+    lastPenUpAt = 0;
+    lastPenUpPt = null;
     win.removeEventListener('pointerdown', onPointerDown, true);
     win.removeEventListener('pointermove', onPointerMove, true);
     win.removeEventListener('pointerup', onPointerUp, true);
     win.removeEventListener('pointercancel', onPointerCancel, true);
     win.removeEventListener('touchstart', onTouchGuard, true);
     win.removeEventListener('touchmove', onTouchGuard, true);
+    win.removeEventListener('click', onClickGuard, true);
+    win.removeEventListener('blur', onWinBlur);
+    if (doc && typeof doc.removeEventListener === 'function') {
+      doc.removeEventListener('visibilitychange', onVisChange);
+    }
   };
 }

@@ -495,7 +495,7 @@ describe('q-scratchpad.vue: 双层缓存、荧光笔、整笔擦、提笔即写�
   it('finishPointer 与 questionKey 切题时必然复位 _activePenDown 与 _tempEraser，防取消/切题后锁死手指滚动', () => {
     expect(PAD_SRC).toMatch(/finishPointer\([\s\S]*?this\._activePenDown\s*=\s*false/);
     expect(PAD_SRC).toMatch(/finishPointer\([\s\S]*?this\._tempEraser\s*=\s*false/);
-    expect(PAD_SRC).toMatch(/questionKey\(\)\s*\{[\s\S]*?this\.finishPointer\(/);
+    expect(PAD_SRC).toMatch(/questionKey\([^)]*\)\s*\{[\s\S]*?this\.finishPointer\(/);
   });
 });
 
@@ -516,5 +516,180 @@ describe('practice.vue & exam.vue: 提笔即写接力与弹层 blocked 守卫', 
     expect(EXAM_SRC).toContain(':blocked="scratchBlocked"');
     expect(EXAM_SRC).toMatch(/scratchBlocked\(\)\s*\{[\s\S]*?cardOpen[\s\S]*?resumeOpen[\s\S]*?submitConfirmOpen[\s\S]*?kbdOpen[\s\S]*?terminalErrMsg/);
     expect(EXAM_SRC).toContain('if (this.scratchOpen) return;');
+  });
+});
+
+describe('Whole-branch review fixes (Critical #1-#4 & Important #5-#10)', () => {
+  const PAD_SRC = readFileSync(new URL('../src/components/q-scratchpad/q-scratchpad.vue', import.meta.url), 'utf8');
+  const PRAC_SRC = readFileSync(new URL('../src/pages/practice/practice.vue', import.meta.url), 'utf8');
+  const EXAM_SRC = readFileSync(new URL('../src/pkgA/exam/exam.vue', import.meta.url), 'utf8');
+
+  it('C1: 重载后导入已有 s_1/s_2 笔迹再新画笔迹时 ID 绝不冲突，undo 删除新笔而非旧笔，整笔擦除不误删旧笔', () => {
+    const store = createScratchStore(10, 120);
+    // 模拟上次会话持久化下来的 s_1/s_2，以及同批导入中出现重复 ID 的坏数据
+    store.importStrokes({
+      'q:1': [
+        { id: 's_1', tool: 'pen', colorKey: 'brand', width: 2.4, points: [{ x: 1, y: 1 }] },
+        { id: 's_2', tool: 'pen', colorKey: 'bad', width: 2.4, points: [{ x: 2, y: 2 }] },
+        { id: 's_1', tool: 'pen', colorKey: 'ink', width: 2.4, points: [{ x: 3, y: 3 }] },
+      ],
+    });
+    const imported = store.getStrokes('q:1');
+    expect(new Set(imported.map((s) => s.id)).size).toBe(3);
+
+    // 新画一条无 ID 笔迹（新 ID 必须带会话盐，不与 s_1/s_2 冲突）
+    store.pushStroke('q:1', { tool: 'pen', colorKey: 'brand', width: 2.4, points: [{ x: 99, y: 99 }] });
+    const afterPush = store.getStrokes('q:1');
+    expect(afterPush).toHaveLength(4);
+    expect(new Set(afterPush.map((s) => s.id)).size).toBe(4);
+    expect(afterPush[3].id).not.toBe('s_1');
+
+    // undo 必须撤掉最后一条新笔（x=99），绝不能撤掉第一条旧笔（x=1）
+    store.undo('q:1');
+    expect(store.getStrokes('q:1').map((s) => s.points[0].x)).toEqual([1, 2, 3]);
+  });
+
+  it('C2: pickStrokeAnchor 在「手笔同画」模式下（e.target 为 canvas）通过 clipRect 几何包含仍能识别 aside 粘性材料锚点', () => {
+    expect(PAD_SRC).toMatch(/pickStrokeAnchor\(target,\s*clientX,\s*clientY\)/);
+    expect(PAD_SRC).toMatch(/this\.pickStrokeAnchor\(target \|\| e\.target,\s*e\.clientX \|\| 0,\s*e\.clientY \|\| 0\)/);
+    expect(PAD_SRC).toContain('clip.x + clip.w');
+  });
+
+  it('C3: 锚点查询限定在当前页面容器 pageRoot()，且隐藏栈页（onHide / pageActive=false）彻底屏蔽提笔即写与捕获', () => {
+    expect(PAD_SRC).toContain('pageRoot()');
+    expect(PAD_SRC).toContain('isPageActive()');
+    expect(PAD_SRC).not.toContain('document.querySelector(this.anchorSelector)');
+    expect(PAD_SRC).not.toContain('document.querySelector(this.asideAnchorSelector)');
+    expect(PRAC_SRC).toContain('pageActive:');
+    expect(PRAC_SRC).toMatch(/scratchBlocked\(\)\s*\{[\s\S]*?!this\.pageActive/);
+    expect(EXAM_SRC).toContain('pageActive:');
+    expect(EXAM_SRC).toMatch(/scratchBlocked\(\)\s*\{[\s\S]*?!this\.pageActive/);
+  });
+
+  it('C4: 窗口 blur / 页面 hidden 及鼠标窗口外松开（buttons===0）自动复位 _drawing 与 activePenDown，永不锁死滚动', () => {
+    const win = mkEventTarget();
+    const doc = mkEventTarget();
+    doc.hidden = false;
+    const qTarget = mkTarget(['.kg-q']);
+    const teardown = installWakeOnPen({
+      win,
+      doc,
+      isBlocked: () => false,
+      isWakeEnabled: () => true,
+      onWakeStroke: () => {},
+    });
+
+    win.dispatch('pointerdown', {
+      pointerType: 'pen', pointerId: 21, button: 0, buttons: 1,
+      clientX: 40, clientY: 50, pressure: 0.5, target: qTarget, preventDefault: vi.fn(),
+    });
+    // 模拟系统手势切走丢失 pointercancel，仅触发 window blur
+    win.dispatch('blur', {});
+    const fingerTouch = { touches: [{}], changedTouches: [{}], target: qTarget, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    win.dispatch('touchstart', fingerTouch);
+    expect(fingerTouch.preventDefault).not.toHaveBeenCalled();
+
+    // 模拟 visibilitychange hidden
+    win.dispatch('pointerdown', {
+      pointerType: 'pen', pointerId: 22, button: 0, buttons: 1,
+      clientX: 40, clientY: 50, pressure: 0.5, target: qTarget, preventDefault: vi.fn(),
+    });
+    doc.hidden = true;
+    doc.dispatch('visibilitychange', {});
+    const fingerTouch2 = { touches: [{}], changedTouches: [{}], target: qTarget, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    win.dispatch('touchstart', fingerTouch2);
+    expect(fingerTouch2.preventDefault).not.toHaveBeenCalled();
+
+    teardown();
+    expect(win.listenerCount('blur')).toBe(0);
+    expect(doc.listenerCount('visibilitychange')).toBe(0);
+
+    expect(PAD_SRC).toContain("addEventListener('blur', this._onWinBlur)");
+    expect(PAD_SRC).toContain("addEventListener('visibilitychange', this._onVisChange)");
+    expect(PAD_SRC).toMatch(/e\.pointerType === 'mouse' && e\.buttons === 0/);
+  });
+
+  it('I5: 写到一半切题时 finishPointer(oldKey) 把当前笔迹提交给旧题号 _strokeKey，绝不落到新题上', () => {
+    expect(PAD_SRC).toContain('this._strokeKey = this.questionKey');
+    expect(PAD_SRC).toMatch(/questionKey\(newKey,\s*oldKey\)\s*\{[\s\S]*?this\.finishPointer\(oldKey\)/);
+    expect(PAD_SRC).toMatch(/finishPointer\(targetKey\)/);
+  });
+
+  it('I6: Escape 仅在 !this.blocked && !e.defaultPrevented 时关草稿；canvasPassthrough 含 blocked；补齐 finishSheet 与 submitting', () => {
+    expect(PAD_SRC).toMatch(/e\.key === 'Escape' && this\.modelValue && !this\.blocked && !e\.defaultPrevented/);
+    expect(PAD_SRC).toMatch(/canvasPassthrough\(\)\s*\{[\s\S]*?this\.blocked/);
+    expect(PAD_SRC).toMatch(/adoptWakeStroke\(buf\)\s*\{[\s\S]*?this\.blocked \|\| buf\.cancelled/);
+    expect(PRAC_SRC).toMatch(/scratchBlocked\(\)\s*\{[\s\S]*?this\.finishSheet/);
+    expect(EXAM_SRC).toMatch(/scratchBlocked\(\)\s*\{[\s\S]*?this\.submitting/);
+  });
+
+  it('I7: 锁定手写笔 touchstart/touchmove 时同时 stopPropagation，防止 uni-h5 initLongPress 350ms 误划掉选项', () => {
+    const win = mkEventTarget();
+    const qTarget = mkTarget(['.kg-q']);
+    const teardown = installWakeOnPen({
+      win,
+      isBlocked: () => false,
+      isWakeEnabled: () => true,
+      onWakeStroke: () => {},
+    });
+    const stylusTouch = {
+      touches: [{ touchType: 'stylus' }],
+      changedTouches: [{ touchType: 'stylus' }],
+      target: qTarget,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    };
+    win.dispatch('touchstart', stylusTouch);
+    expect(stylusTouch.preventDefault).toHaveBeenCalledTimes(1);
+    expect(stylusTouch.stopPropagation).toHaveBeenCalledTimes(1);
+    teardown();
+
+    expect(PAD_SRC).toMatch(/onTouchGuard\(e\)\s*\{[\s\S]*?e\.stopPropagation\(\)/);
+  });
+
+  it('I8: observeAnchors 同时监听主列容器（.kg-two__main / .page），上方横幅出现或收起导致位移时自动重绘', () => {
+    expect(PAD_SRC).toMatch(/observeAnchors\(\)\s*\{[\s\S]*?\.kg-two__main/);
+  });
+
+  it('I9: 提笔即写极快轻点在挂载前抬笔时仍记录 upAt/upPt 并拦截后续误触发的选项 click', () => {
+    const win = mkEventTarget();
+    const qTarget = mkTarget(['.kg-q']);
+    const woke = [];
+    const teardown = installWakeOnPen({
+      win,
+      isBlocked: () => false,
+      isWakeEnabled: () => true,
+      onWakeStroke: (buf) => woke.push(buf),
+    });
+    win.dispatch('pointerdown', {
+      pointerType: 'pen', pointerId: 31, button: 0, buttons: 1,
+      clientX: 120, clientY: 160, pressure: 0.5, target: qTarget, preventDefault: vi.fn(),
+    });
+    win.dispatch('pointerup', {
+      pointerType: 'pen', pointerId: 31, clientX: 121, clientY: 161, pressure: 0.2, target: qTarget,
+    });
+    expect(woke[0].upAt).toBeGreaterThan(0);
+    expect(woke[0].upPt).toEqual({ x: 121, y: 161 });
+
+    // 模拟挂载前瞬间触发的合成笔点击必须被拦截，但手指点击不被拦截
+    const penClick = { pointerType: 'pen', clientX: 121, clientY: 161, target: qTarget, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    win.dispatch('click', penClick);
+    expect(penClick.preventDefault).toHaveBeenCalledTimes(1);
+    expect(penClick.stopPropagation).toHaveBeenCalledTimes(1);
+
+    const touchClick = { pointerType: 'touch', clientX: 121, clientY: 161, target: qTarget, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    win.dispatch('click', touchClick);
+    expect(touchClick.preventDefault).not.toHaveBeenCalled();
+
+    teardown();
+    expect(PAD_SRC).toContain('buf.upAt');
+    expect(PAD_SRC).toContain("e.pointerType === 'pen' ? 350 : 180");
+  });
+
+  it('I10: EXCLUDED_TARGET_SELECTOR 补齐图片预览浮层、撤销条、横幅关闭键、快捷键折叠卡、社交栏、移动端材料折头与 uni-button', () => {
+    for (const sel of ['#u-a-p', '.kg-undo-wrap', '.kg-banner__x', '.side-kbd-card', '.qsb', '.kg-q__mat-hd', 'uni-button']) {
+      expect(EXCLUDED_TARGET_SELECTOR, sel).toContain(sel);
+      expect(isExcludedTarget(mkTarget([sel])), sel).toBe(true);
+    }
   });
 });

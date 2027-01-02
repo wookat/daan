@@ -229,6 +229,7 @@ export default {
       autoNext: uni.getStorageSync('examAutoNext') !== '0',
       fontLv: normFontLv(uni.getStorageSync('fontLv')),
       scratchOpen: false,
+      pageActive: true,
       draftMap: {},
       kbdOpen: false,
       shortcutMap: loadShortcuts(),
@@ -261,7 +262,15 @@ export default {
       return !!this.draftMap[this.scratchKey];
     },
     scratchBlocked() {
-      return !!(this.cardOpen || this.resumeOpen || this.submitConfirmOpen || this.kbdOpen || this.terminalErrMsg);
+      return !!(
+        !this.pageActive ||
+        this.cardOpen ||
+        this.resumeOpen ||
+        this.submitConfirmOpen ||
+        this.kbdOpen ||
+        this.submitting ||
+        this.terminalErrMsg
+      );
     },
     /** KgQuestionCard 入参：资料分析同材料题组由组件折叠材料，其余题干原样 */
     qCard() {
@@ -345,6 +354,7 @@ export default {
     await this.start(opt);
   },
   onShow() {
+    this.pageActive = true;
     this.fontLv = normFontLv(uni.getStorageSync('fontLv'));
     this.shortcutMap = loadShortcuts();
     if (this.attemptId && !this.loading && !this.submitting && this._endAt > Date.now() && !this.timer) {
@@ -389,6 +399,7 @@ export default {
   onHide() {
     this.saveProgress();
     this.flushProgress();
+    this.pageActive = false;
     this.stopClock();
     this.flushQSecs();
     if (this._pickTimer) { clearTimeout(this._pickTimer); this._pickTimer = null; }

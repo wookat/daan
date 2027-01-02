@@ -695,6 +695,7 @@ export default {
       exclHintDone: !!uni.getStorageSync('exclHintDone'),
       scratchOpen: false,
       scratchEverOpen: false,
+      pageActive: true,
       draftMap: {},
       kbdOpen: false,
       kbdEverOpen: false,
@@ -816,7 +817,17 @@ export default {
       return !!this.draftMap[this.scratchKey];
     },
     scratchBlocked() {
-      return !!(this.cardOpen || this.toolsOpen || this.quitOpen || this.resumeOpen || this.reportOpen || this.sideAiOpen || this.kbdOpen);
+      return !!(
+        !this.pageActive ||
+        this.cardOpen ||
+        this.toolsOpen ||
+        this.quitOpen ||
+        this.resumeOpen ||
+        this.reportOpen ||
+        this.sideAiOpen ||
+        this.kbdOpen ||
+        this.finishSheet
+      );
     },
     sideAiKey() {
       return practiceAiQuestionKey(this.cur, this.idx);
@@ -1003,6 +1014,7 @@ export default {
     this.backLabel = backLabel(getCurrentPages());
     this._navTitle = '';
     this.syncNavTitle();
+    this.pageActive = true;
     this.shortcutMap = loadShortcuts();
     // #ifdef H5
     if (!this._pkHandler && typeof window !== 'undefined') {
@@ -1137,6 +1149,7 @@ export default {
     }
   },
   onHide() {
+    this.pageActive = false;
     if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; }
     if (this._advTimer) { clearTimeout(this._advTimer); this._advTimer = null; }
     if (this._favPopT) { clearTimeout(this._favPopT); this._favPopT = null; }

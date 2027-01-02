@@ -17,10 +17,11 @@ const DEFAULT_PALETTE = {
   warn: '#d97706',
 };
 
+const SESSION_SALT = Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
 let strokeSeq = 0;
 function ensureStrokeId(stroke) {
   if (stroke && !stroke.id) {
-    stroke.id = 's_' + (++strokeSeq);
+    stroke.id = 's_' + SESSION_SALT + '_' + (++strokeSeq);
   }
   return stroke;
 }
@@ -117,7 +118,13 @@ export function createScratchStore(maxQuestions = 80, maxStrokes = 120) {
         return entry.strokes;
       }
       if (op.type === 'push') {
-        const idx = entry.strokes.findIndex((s) => s && s.id === op.id);
+        let idx = -1;
+        for (let i = entry.strokes.length - 1; i >= 0; i--) {
+          if (entry.strokes[i] && entry.strokes[i].id === op.id) {
+            idx = i;
+            break;
+          }
+        }
         if (idx >= 0) entry.strokes.splice(idx, 1);
         else if (entry.strokes.length > 0) entry.strokes.pop();
       } else if (op.type === 'clear') {
@@ -164,10 +171,17 @@ export function createScratchStore(maxQuestions = 80, maxStrokes = 120) {
       let n = 0;
       for (const [k, arr] of Object.entries(data)) {
         if (!Array.isArray(arr) || !arr.length) continue;
+        const seenIds = new Set();
         const valid = arr
           .filter((s) => s && Array.isArray(s.points) && s.points.length)
           .slice(-maxStrokes)
-          .map((s) => ensureStrokeId({ ...s }));
+          .map((s) => {
+            const copy = { ...s };
+            if (!copy.id || seenIds.has(copy.id)) copy.id = '';
+            ensureStrokeId(copy);
+            seenIds.add(copy.id);
+            return copy;
+          });
         if (!valid.length) continue;
         const entry = ensure(k);
         entry.strokes = valid;

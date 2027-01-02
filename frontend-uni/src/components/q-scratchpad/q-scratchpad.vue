@@ -249,7 +249,7 @@ export default {
       return this.tool === 'highlighter' ? this.hlColorKey : this.penColorKey;
     },
     canvasPassthrough() {
-      return this.passthrough || this.inputMode === 'pen';
+      return this.passthrough || this.inputMode === 'pen' || this.blocked;
     },
     badgeText() {
       if (this.inputMode === 'pen') return '仅笔书写 · 手指直接点选项与滚动';
@@ -266,6 +266,7 @@ export default {
     this._activePenDown = false;
     this._tempEraser = false;
     this._curStroke = null;
+    this._strokeKey = null;
     this._strokeStartTs = 0;
     this._lastPressure = 0.5;
     this._erasedInDrag = [];
@@ -303,9 +304,9 @@ export default {
       }
       // #endif
     },
-    questionKey() {
+    questionKey(newKey, oldKey) {
       // #ifdef H5
-      this.finishPointer();
+      this.finishPointer(oldKey);
       this._hoverPt = null;
       this.syncStats();
       if (this.modelValue) {
@@ -376,18 +377,34 @@ export default {
         muted: read('--ink-3', '#6b7280'),
       };
     },
-    findMainAnchorEl() {
+    pageRoot() {
       if (typeof document === 'undefined') return null;
+      const node = this.hostEl() || (this.$el && (this.$el.nodeType === 1 ? this.$el : this.$el.parentElement));
+      if (node && typeof node.closest === 'function') {
+        const pg = node.closest('uni-page') || node.closest('.page');
+        if (pg) return pg;
+      }
+      return document;
+    },
+    isPageActive() {
+      const root = this.pageRoot();
+      if (!root || typeof document === 'undefined' || root === document) return true;
+      return typeof root.getClientRects === 'function' ? root.getClientRects().length > 0 : true;
+    },
+    findMainAnchorEl() {
+      const root = this.pageRoot();
+      if (!root || typeof root.querySelector !== 'function') return null;
       return (
-        document.querySelector(this.anchorSelector) ||
-        document.querySelector('.kg-two') ||
-        document.querySelector('.page') ||
+        root.querySelector(this.anchorSelector) ||
+        root.querySelector('.kg-two') ||
+        (root !== document && root.classList && root.classList.contains('page') ? root : root.querySelector('.page')) ||
         document.documentElement
       );
     },
     findAsideAnchorEl() {
-      if (typeof document === 'undefined' || !this.asideAnchorSelector) return null;
-      return document.querySelector(this.asideAnchorSelector);
+      const root = this.pageRoot();
+      if (!root || typeof root.querySelector !== 'function' || !this.asideAnchorSelector) return null;
+      return root.querySelector(this.asideAnchorSelector);
     },
     readAnchors() {
       if (typeof window === 'undefined') return { main: { originX: 0, originY: 0, clipRect: null }, aside: null };
@@ -398,8 +415,21 @@ export default {
         aside: resolveAsideAnchorOrigin(asideEl),
       };
     },
-    pickStrokeAnchor(target) {
-      if (!target || !this._anchors || !this._anchors.aside || !this.asideAnchorSelector) return 'main';
+    pickStrokeAnchor(target, clientX, clientY) {
+      if (!this._anchors || !this._anchors.aside || !this.asideAnchorSelector) return 'main';
+      const clip = this._anchors.aside.clipRect;
+      if (
+        clip &&
+        typeof clientX === 'number' &&
+        typeof clientY === 'number' &&
+        clientX >= clip.x &&
+        clientX <= clip.x + clip.w &&
+        clientY >= clip.y &&
+        clientY <= clip.y + clip.h
+      ) {
+        return 'aside';
+      }
+      if (!target) return 'main';
       const el = target.nodeType === 3 ? target.parentElement : target;
       if (el && typeof el.closest === 'function' && el.closest(this.asideAnchorSelector)) {
         return 'aside';
@@ -480,7 +510,11 @@ export default {
       });
       const mainEl = this.findMainAnchorEl();
       const asideEl = this.findAsideAnchorEl();
-      if (mainEl) this._ro.observe(mainEl);
+      if (mainEl) {
+        this._ro.observe(mainEl);
+        const mainWrap = mainEl.closest && (mainEl.closest('.kg-two__main') || mainEl.closest('.page'));
+        if (mainWrap && mainWrap !== mainEl) this._ro.observe(mainWrap);
+      }
       if (asideEl) this._ro.observe(asideEl);
     },
     disconnectAnchors() {
@@ -575,6 +609,10 @@ export default {
       this._onWinCancel = (e) => this.onWindowPointerCancel(e);
       this._onTouchGuard = (e) => this.onTouchGuard(e);
       this._onWinClick = (e) => this.onWindowClickGuard(e);
+      this._onWinBlur = () => this.cancelPointer();
+      this._onVisChange = () => {
+        if (typeof document !== 'undefined' && document.hidden) this.cancelPointer();
+      };
       this._onDocLeave = () => {
         if (this._hoverPt) {
           this._hoverPt = null;
@@ -588,8 +626,10 @@ export default {
       window.addEventListener('touchstart', this._onTouchGuard, { passive: false, capture: true });
       window.addEventListener('touchmove', this._onTouchGuard, { passive: false, capture: true });
       window.addEventListener('click', this._onWinClick, true);
+      window.addEventListener('blur', this._onWinBlur);
       if (typeof document !== 'undefined') {
         document.addEventListener('pointerleave', this._onDocLeave);
+        document.addEventListener('visibilitychange', this._onVisChange);
       }
     },
     unbindGlobalListeners() {
@@ -602,8 +642,10 @@ export default {
       window.removeEventListener('touchstart', this._onTouchGuard, true);
       window.removeEventListener('touchmove', this._onTouchGuard, true);
       window.removeEventListener('click', this._onWinClick, true);
-      if (typeof document !== 'undefined' && this._onDocLeave) {
-        document.removeEventListener('pointerleave', this._onDocLeave);
+      window.removeEventListener('blur', this._onWinBlur);
+      if (typeof document !== 'undefined') {
+        if (this._onDocLeave) document.removeEventListener('pointerleave', this._onDocLeave);
+        if (this._onVisChange) document.removeEventListener('visibilitychange', this._onVisChange);
       }
     },
     bindOpenListeners() {
@@ -616,7 +658,7 @@ export default {
         if (this.modelValue) this.scheduleFrame(true);
       };
       this._onEsc = (e) => {
-        if (e.key === 'Escape' && this.modelValue) {
+        if (e.key === 'Escape' && this.modelValue && !this.blocked && !e.defaultPrevented) {
           e.preventDefault();
           e.stopPropagation();
           this.close();
@@ -649,18 +691,20 @@ export default {
         passthrough: this.passthrough,
         inputMode: this.inputMode,
         wakeOnPen: this.wakeOnPen,
-        blocked: this.blocked,
+        blocked: this.blocked || !this.isPageActive(),
         activePenDown: this._activePenDown,
       });
-      if (lock && typeof e.preventDefault === 'function') {
-        e.preventDefault();
+      if (lock) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
       }
     },
     onWindowClickGuard(e) {
       if (!e || !this._lastPenUpAt || isExcludedTarget(e.target)) return;
       if (e.pointerType === 'touch' || e.pointerType === 'mouse') return;
       const dt = Date.now() - this._lastPenUpAt;
-      if (dt > 120) return;
+      const maxDt = e.pointerType === 'pen' ? 350 : 180;
+      if (dt > maxDt) return;
       if (this._lastPenUpPt && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
         if (Math.hypot(e.clientX - this._lastPenUpPt.x, e.clientY - this._lastPenUpPt.y) > 28) return;
       }
@@ -669,7 +713,7 @@ export default {
       if (typeof e.stopPropagation === 'function') e.stopPropagation();
     },
     onWindowPointerDown(e) {
-      if (!e || this._drawing) return;
+      if (!e || this._drawing || this._pendingWakeDown) return;
       const dec = shouldAcceptPointerDown({
         pointerType: e.pointerType,
         button: e.button,
@@ -679,7 +723,7 @@ export default {
         passthrough: this.passthrough,
         inputMode: this.inputMode,
         wakeOnPen: this.wakeOnPen,
-        blocked: this.blocked,
+        blocked: this.blocked || !this.isPageActive(),
       });
       if (!dec.accept) return;
 
@@ -728,6 +772,11 @@ export default {
     },
     adoptWakeStroke(buf) {
       if (!buf || !buf.downEvent) return;
+      if (this.blocked || buf.cancelled || !this.isPageActive()) {
+        this._activePenDown = false;
+        this._activePointerId = null;
+        return;
+      }
       this.markSeenPen();
       this.inputMode = 'pen';
       this.passthrough = false;
@@ -740,10 +789,9 @@ export default {
         this._activePointerId = null;
         return;
       }
-      if (buf.cancelled) {
-        this._activePenDown = false;
-        this._activePointerId = null;
-        return;
+      if (buf.upAt) {
+        this._lastPenUpAt = buf.upAt;
+        this._lastPenUpPt = buf.upPt || null;
       }
       this.beginStroke(buf.downEvent, { target: buf.target, tempEraser: !!buf.tempEraser });
       const moves = Array.isArray(buf.moves) ? buf.moves : [];
@@ -758,6 +806,7 @@ export default {
     },
     beginStroke(e, { target = null, tempEraser = false } = {}) {
       this._drawing = true;
+      this._strokeKey = this.questionKey;
       this._activePointerId = e.pointerId != null ? e.pointerId : null;
       this._activePenDown = e.pointerType === 'pen';
       this._tempEraser = !!tempEraser;
@@ -776,7 +825,7 @@ export default {
         return;
       }
 
-      const anchorKey = this.pickStrokeAnchor(target || e.target);
+      const anchorKey = this.pickStrokeAnchor(target || e.target, e.clientX || 0, e.clientY || 0);
       const pt = toAnchorPoint(e.clientX || 0, e.clientY || 0, anchorKey, this._anchors);
       const width = activeTool === 'eraser'
         ? ERASER_WIDTH
@@ -855,7 +904,7 @@ export default {
 
       if (!this._drawing) {
         // M2+ iPad / Surface 笔尖悬停预览圆环
-        if (this.modelValue && !this.passthrough && !this.blocked && e.pointerType === 'pen' && !e.buttons) {
+        if (this.modelValue && !this.passthrough && !this.blocked && this.isPageActive() && e.pointerType === 'pen' && !e.buttons) {
           if (isExcludedTarget(e.target)) {
             if (this._hoverPt) {
               this._hoverPt = null;
@@ -870,6 +919,13 @@ export default {
       }
 
       if (this._activePointerId != null && e.pointerId != null && e.pointerId !== this._activePointerId) return;
+      if (
+        (e.pointerType === 'mouse' && e.buttons === 0) ||
+        (e.pointerType === 'pen' && e.buttons === 0 && !(e.pressure > 0))
+      ) {
+        this.finishPointer();
+        return;
+      }
       if (typeof e.preventDefault === 'function') e.preventDefault();
       const samples = extractCoalescedEvents(e);
       for (let i = 0; i < samples.length; i++) {
@@ -882,6 +938,14 @@ export default {
         if (e && this._activePointerId != null && e.pointerId != null && e.pointerId !== this._activePointerId) return;
         this._pendingWakeDown.finished = true;
         this._activePenDown = false;
+        if (e) {
+          const now = Date.now();
+          const pt = { x: e.clientX || 0, y: e.clientY || 0 };
+          this._pendingWakeDown.upAt = now;
+          this._pendingWakeDown.upPt = pt;
+          this._lastPenUpAt = now;
+          this._lastPenUpPt = pt;
+        }
         return;
       }
       if (!this._drawing) return;
@@ -905,7 +969,9 @@ export default {
       this.cancelPointer();
     },
     cancelPointer() {
+      this._pendingWakeDown = null;
       this._drawing = false;
+      this._strokeKey = null;
       this._activePointerId = null;
       this._activePenDown = false;
       this._tempEraser = false;
@@ -918,13 +984,16 @@ export default {
         this.scheduleFrame(false);
       }
     },
-    finishPointer() {
-      if (!this._drawing && !this._activePenDown && !this._tempEraser) return;
+    finishPointer(targetKey) {
+      if (!this._drawing && !this._activePenDown && !this._tempEraser && !this._pendingWakeDown) return;
+      const commitKey = targetKey != null ? targetKey : (this._strokeKey != null ? this._strokeKey : this.questionKey);
       const wasErasing = this._erasedInDrag.length > 0;
       const erasedIds = wasErasing ? this._erasedInDrag.slice() : null;
       const stroke = this._curStroke;
 
+      this._pendingWakeDown = null;
       this._drawing = false;
+      this._strokeKey = null;
       this._activePointerId = null;
       this._activePenDown = false;
       this._tempEraser = false;
@@ -933,10 +1002,10 @@ export default {
       this._erasedInDragSet.clear();
 
       if (erasedIds && erasedIds.length) {
-        this._store.eraseStrokes(this.questionKey, erasedIds);
+        this._store.eraseStrokes(commitKey, erasedIds);
         this.schedulePersist();
       } else if (stroke && stroke.points.length) {
-        this._store.pushStroke(this.questionKey, stroke);
+        this._store.pushStroke(commitKey, stroke);
         this.schedulePersist();
       }
       this.redraw();
