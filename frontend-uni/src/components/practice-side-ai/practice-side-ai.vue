@@ -58,12 +58,13 @@
     </view>
 
     <view class="sai-foot">
-      <view ref="compRef" class="sai-comp" :class="{ dis: offline }">
+      <view ref="compRef" class="sai-comp kg-input" :class="{ dis: offline }">
         <textarea
           :key="taKey"
           class="sai-inp"
           :value="draft"
           :placeholder="inputPlaceholder"
+          placeholder-style="color: var(--ink-4)"
           :disabled="offline || isStreaming"
           :maxlength="500"
           :auto-height="true"
@@ -218,14 +219,29 @@ export default {
         if (!e || !e.target || e.target.tagName !== 'TEXTAREA') return;
         this.onKeydown(e);
       };
+      this._nativeMd = (e) => {
+        if (this.offline || this.isStreaming) return;
+        if (!e || !e.target || e.target.tagName === 'TEXTAREA') return;
+        if (e.target.closest && e.target.closest('.sai-send')) return;
+        const ta = this.nativeTextarea();
+        if (ta && typeof ta.focus === 'function') {
+          e.preventDefault();
+          ta.focus();
+        }
+      };
       el.addEventListener('keydown', this._nativeKd, true);
+      el.addEventListener('mousedown', this._nativeMd);
     },
     unbindNativeKeydown() {
       if (this._nativeHost && this._nativeKd) {
         this._nativeHost.removeEventListener('keydown', this._nativeKd, true);
       }
+      if (this._nativeHost && this._nativeMd) {
+        this._nativeHost.removeEventListener('mousedown', this._nativeMd);
+      }
       this._nativeHost = null;
       this._nativeKd = null;
+      this._nativeMd = null;
     },
     // #endif
     thinkingText(secs) {
@@ -265,6 +281,7 @@ export default {
       this.taKey++;
       // #ifdef H5
       if (ta && typeof ta.value === 'string') ta.value = '';
+      this.$nextTick(() => this.syncTextareaAria());
       // #endif
       this.$emit('send', q, 'input');
     },
@@ -355,12 +372,14 @@ export default {
   display: flex; align-items: center; gap: var(--sp-8);
   padding: 6px var(--sp-8) 6px var(--sp-12); border-radius: var(--r-md);
   background: var(--fill); border: 1px solid var(--line);
+  transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
+.sai-comp:focus-within { background: var(--card); border-color: var(--brand); }
 .sai-comp.dis { opacity: 0.6; }
 .sai-inp {
   flex: 1; min-width: 0; min-height: 24px; max-height: 84px;
   font-size: var(--fs-sub); line-height: 24px; color: var(--ink);
-  background: transparent; overflow-y: auto;
+  caret-color: var(--brand); background: transparent; overflow-y: auto;
 }
 .sai-send {
   width: 36px; height: 36px; flex-shrink: 0; border-radius: var(--r-full);
@@ -377,6 +396,7 @@ export default {
 
 /* #ifdef H5 */
 .sai-chip, .sai-send, .sai-deep { cursor: pointer; }
+.sai-comp:not(.dis) { cursor: text; }
 @media (hover: hover) and (pointer: fine) {
   .sai-chip:hover:not(.dis) { background: var(--brand-soft); border-color: var(--brand-soft-2); }
   .sai-chip:hover:not(.dis) .sai-chip-t { color: var(--brand-text); }

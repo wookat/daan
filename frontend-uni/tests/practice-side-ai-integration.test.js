@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { FOCUS_CSS } from '../src/a11y/a11y-focus.js';
 
 const OPT_SRC = readFileSync(new URL('../src/components/kg-option-group/kg-option-group.vue', import.meta.url), 'utf8');
 const QCARD_SRC = readFileSync(new URL('../src/components/kg-question-card/kg-question-card.vue', import.meta.url), 'utf8');
@@ -105,6 +106,14 @@ describe('practice-side-ai.vue Enter, IME, throttle & retry guards', () => {
     expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-comp\s*\{[^}]*align-items:\s*center/);
     expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-chip\s*\{[^}]*box-sizing:\s*border-box/);
     expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-chip\s*\{[^}]*background:\s*var\(--card\)/);
+  });
+
+  it('marks .sai-comp as .kg-input so a11y-focus moves the focus ring to the outer pill and suppresses the inner uni-textarea box', () => {
+    expect(SIDE_AI_COMP_SRC).toMatch(/<view[^>]*class="sai-comp kg-input"/);
+    expect(SIDE_AI_COMP_SRC).not.toMatch(/<view[^>]*class="sai-comp[^"]*"[^>]*@click/);
+    expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-comp:focus-within\s*\{[^}]*background:\s*var\(--card\)/);
+    expect(FOCUS_CSS).toContain('.kg-input:focus-within');
+    expect(FOCUS_CSS).toContain('.kg-input uni-textarea:focus-within');
   });
 });
 
