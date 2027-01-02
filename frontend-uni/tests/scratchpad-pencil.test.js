@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   SCRATCH_PREF_KEYS,
   EXCLUDED_TARGET_SELECTOR,
@@ -458,5 +459,42 @@ describe('scratchpad-ink.js & scratchpad.js: 压感轮廓、荧光笔、双锚�
     expect(calls).toContainEqual(['stroke', 'source-over', '#d97706', 0.28, 14]);
     expect(calls).toContainEqual(['translate', 100, 80]);
     expect(calls).toContainEqual(['fill', 'source-over', '#2e5bff', 1]);
+  });
+});
+
+describe('q-scratchpad.vue: 双层缓存、荧光笔、整笔擦、提笔即写与无泄漏清理', () => {
+  const PATHS_SRC = readFileSync(new URL('../src/components/l-icon/paths.js', import.meta.url), 'utf8');
+  const PAD_SRC = readFileSync(new URL('../src/components/q-scratchpad/q-scratchpad.vue', import.meta.url), 'utf8');
+
+  it('l-icon/paths.js 已收录 highlighter 图标', () => {
+    expect(PATHS_SRC).toContain('"highlighter"');
+  });
+
+  it('q-scratchpad.vue 暴露 blocked / 双锚点 prop 与 adoptWakeStroke，并集成笔手分流、离屏缓存、捕获滚动、悬停环与工具切换', () => {
+    expect(PAD_SRC).toContain('blocked:');
+    expect(PAD_SRC).toContain('anchorSelector:');
+    expect(PAD_SRC).toContain('asideAnchorSelector:');
+    expect(PAD_SRC).toContain('adoptWakeStroke(');
+    expect(PAD_SRC).toContain('shouldAcceptPointerDown');
+    expect(PAD_SRC).toContain('shouldPreventTouchScroll');
+    expect(PAD_SRC).toContain('extractCoalescedEvents');
+    expect(PAD_SRC).toContain('hitTestStroke');
+    expect(PAD_SRC).toContain('_backingCanvas');
+    expect(PAD_SRC).toContain("addEventListener('scroll', this._onScroll, { passive: true, capture: true })");
+    expect(PAD_SRC).toContain('requestAnimationFrame');
+    expect(PAD_SRC).toContain('drawHoverCursor');
+    expect(PAD_SRC).toContain('_tempEraser');
+    expect(PAD_SRC).toContain('仅笔');
+    expect(PAD_SRC).toContain('整笔');
+    expect(PAD_SRC).toContain('局部');
+    expect(PAD_SRC).toContain('提笔即写');
+    expect(PAD_SRC).toContain('穿透答题');
+    expect(PAD_SRC).toContain('background: transparent');
+  });
+
+  it('finishPointer 与 questionKey 切题时必然复位 _activePenDown 与 _tempEraser，防取消/切题后锁死手指滚动', () => {
+    expect(PAD_SRC).toMatch(/finishPointer\([\s\S]*?this\._activePenDown\s*=\s*false/);
+    expect(PAD_SRC).toMatch(/finishPointer\([\s\S]*?this\._tempEraser\s*=\s*false/);
+    expect(PAD_SRC).toMatch(/questionKey\(\)\s*\{[\s\S]*?this\.finishPointer\(/);
   });
 });
