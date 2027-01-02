@@ -90,8 +90,11 @@ describe('practice-side-ai.vue Enter, IME, throttle & retry guards', () => {
     expect(submitInput).toHaveBeenCalledWith('法律里的善意', ePlain.target);
   });
 
-  it('binds native H5 keydown on inner textarea, guards late throttled onInput after submit, disables retry when busy/offline, and uses concise 1-line placeholder', () => {
+  it('binds native H5 keydown on inner textarea in capture phase, resets textarea via taKey on submit, guards late throttled onInput, disables retry when busy/offline, and uses concise 1-line placeholder', () => {
     expect(SIDE_AI_COMP_SRC).toContain("querySelector('textarea')");
+    expect(SIDE_AI_COMP_SRC).toContain("addEventListener('keydown', this._nativeKd, true)");
+    expect(SIDE_AI_COMP_SRC).toContain(':key="taKey"');
+    expect(SIDE_AI_COMP_SRC).toContain('this.taKey++');
     expect(SIDE_AI_COMP_SRC).toContain('_justSubmittedAt');
     expect(SIDE_AI_COMP_SRC).toMatch(/<kg-button[^>]*:disabled="offline \|\| isStreaming"[^>]*@click="\$emit\('retry', m\.id\)"/);
     expect(SIDE_AI_COMP_SRC).not.toContain('问不懂的概念（如“善意”是什么意思）…');

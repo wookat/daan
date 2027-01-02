@@ -59,6 +59,7 @@
     <view class="sai-foot">
       <view ref="compRef" class="sai-comp" :class="{ dis: offline }">
         <textarea
+          :key="taKey"
           class="sai-inp"
           :value="draft"
           :placeholder="inputPlaceholder"
@@ -126,6 +127,11 @@ export default {
     canDeepExplain: Boolean,
   },
   emits: ['update:draft', 'send', 'stop', 'retry', 'clear', 'deep-explain'],
+  data() {
+    return {
+      taKey: 0,
+    };
+  },
   computed: {
     rootClass() {
       return this.variant === 'card' ? 'sai sai--card' : 'sai sai--sheet';
@@ -196,11 +202,11 @@ export default {
         if (!e || !e.target || e.target.tagName !== 'TEXTAREA') return;
         this.onKeydown(e);
       };
-      el.addEventListener('keydown', this._nativeKd);
+      el.addEventListener('keydown', this._nativeKd, true);
     },
     unbindNativeKeydown() {
       if (this._nativeHost && this._nativeKd) {
-        this._nativeHost.removeEventListener('keydown', this._nativeKd);
+        this._nativeHost.removeEventListener('keydown', this._nativeKd, true);
       }
       this._nativeHost = null;
       this._nativeKd = null;
@@ -240,6 +246,7 @@ export default {
       if (!q) return;
       this._justSubmittedAt = Date.now();
       this.$emit('update:draft', '');
+      this.taKey++;
       // #ifdef H5
       if (ta && typeof ta.value === 'string') ta.value = '';
       // #endif
