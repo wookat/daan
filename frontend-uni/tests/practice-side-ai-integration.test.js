@@ -102,7 +102,7 @@ describe('practice-side-ai.vue Enter, IME, throttle & retry guards', () => {
     expect(SIDE_AI_COMP_SRC).not.toContain('善意');
     // Calm bold color & compact bubble typography + aligned composer
     expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-md\s*:deep\(b\)/);
-    expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-inp\s*\{[^}]*min-height:\s*36px/);
+    expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-comp\s*\{[^}]*align-items:\s*center/);
     expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-chip\s*\{[^}]*box-sizing:\s*border-box/);
     expect(SIDE_AI_COMP_SRC).toMatch(/\.sai-chip\s*\{[^}]*background:\s*var\(--card\)/);
   });

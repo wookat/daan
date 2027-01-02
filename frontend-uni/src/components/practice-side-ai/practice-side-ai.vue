@@ -352,14 +352,13 @@ export default {
 
 .sai-foot { margin-top: var(--sp-8); padding-top: var(--sp-8); border-top: 1px solid var(--line); }
 .sai-comp {
-  display: flex; align-items: flex-end; gap: var(--sp-8);
+  display: flex; align-items: center; gap: var(--sp-8);
   padding: 6px var(--sp-8) 6px var(--sp-12); border-radius: var(--r-md);
   background: var(--fill); border: 1px solid var(--line);
 }
 .sai-comp.dis { opacity: 0.6; }
 .sai-inp {
-  flex: 1; min-width: 0; min-height: 36px; max-height: 84px;
-  padding: 6px 0; box-sizing: border-box;
+  flex: 1; min-width: 0; min-height: 24px; max-height: 84px;
   font-size: var(--fs-sub); line-height: 24px; color: var(--ink);
   background: transparent; overflow-y: auto;
 }
