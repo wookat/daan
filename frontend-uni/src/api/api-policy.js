@@ -143,3 +143,31 @@ export function parseSseEvents(buf) {
   }
   return { rest, events };
 }
+
+// ---------- AI 追问请求载荷 ----------
+
+// 统一构造 /api/followup 与 /api/followup/stream 请求体：仅显式传入布尔 reveal 时写入，向后兼容旧调用方。
+export function buildFollowupBody({
+  uid,
+  questionText,
+  explanation,
+  history,
+  query,
+  reveal,
+  userAnswer,
+  correctAnswer,
+  moduleName,
+} = {}) {
+  const body = {
+    uid: uid || '',
+    question_text: questionText || '',
+    explanation: explanation || '',
+    history: Array.isArray(history) ? history : [],
+    query: query || '',
+  };
+  if (typeof reveal === 'boolean') body.reveal = reveal;
+  if (userAnswer) body.user_answer = userAnswer;
+  if (correctAnswer) body.correct_answer = correctAnswer;
+  if (moduleName) body.module_name = moduleName;
+  return body;
+}

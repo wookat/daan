@@ -1,7 +1,7 @@
 // AI 端点：拍题讲解（流式/上传）/ 答题卡扫描 / AI 面试陪练
 import { BASE_URL, request, rawRequest, anonUid, getAccessCode, authHeader, withAuthRetry, sessionId, clearAuth, getToken } from './client';
 import { fetchNet, readNet, feedSse, makeUtf8Decoder } from './net';
-import { netFailMessage, classifyHttpError } from './api-policy';
+import { netFailMessage, classifyHttpError, buildFollowupBody } from './api-policy';
 
 // #ifdef H5
 // H5 流式讲解：onMeta(meta) 一次，onDelta(fullText) 增量；返回完整讲解文本。
@@ -42,18 +42,35 @@ export async function streamExplain({ file, files, text, userAnswer, questionId,
 }
 
 // H5 流式追问：首字即时上屏，避免 30-45s 干等「思考中…」
-export async function streamFollowup({ questionText, explanation, history, query, onDelta, onThinking, signal }) {
+export async function streamFollowup({
+  questionText,
+  explanation,
+  history,
+  query,
+  reveal,
+  userAnswer,
+  correctAnswer,
+  moduleName,
+  onDelta,
+  onThinking,
+  signal,
+}) {
+  const payload = buildFollowupBody({
+    uid: anonUid(),
+    questionText,
+    explanation,
+    history,
+    query,
+    reveal,
+    userAnswer,
+    correctAnswer,
+    moduleName,
+  });
   const doIt = async () => {
     const resp = await fetchNet(BASE_URL + '/api/followup/stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Access-Code': getAccessCode(), ...authHeader() },
-      body: JSON.stringify({
-        uid: anonUid(),
-        question_text: questionText || '',
-        explanation: explanation || '',
-        history: history || [],
-        query,
-      }),
+      body: JSON.stringify(payload),
       signal,
     });
     if (!resp.ok) {
@@ -163,16 +180,30 @@ export function streamExplain({ filePath, filePaths, text, userAnswer, questionI
 }
 
 // 非 H5 追问回退一次性 POST /api/followup
-export async function streamFollowup({ questionText, explanation, history, query, onDelta }) {
+export async function streamFollowup({
+  questionText,
+  explanation,
+  history,
+  query,
+  reveal,
+  userAnswer,
+  correctAnswer,
+  moduleName,
+  onDelta,
+}) {
   const d = await request('/api/followup', {
     method: 'POST',
-    data: {
+    data: buildFollowupBody({
       uid: anonUid(),
-      question_text: questionText || '',
-      explanation: explanation || '',
-      history: history || [],
+      questionText,
+      explanation,
+      history,
       query,
-    },
+      reveal,
+      userAnswer,
+      correctAnswer,
+      moduleName,
+    }),
   });
   onDelta && onDelta(d.answer || '');
   return d;
